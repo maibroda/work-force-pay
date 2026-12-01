@@ -16,9 +16,10 @@ import { iso } from "@/lib/dates";
 import { computeSettlementLines, settlementTotals } from "@/lib/eos";
 import { Exact } from "@/lib/exact-fraction";
 import { num } from "@/lib/money";
-import { koboFromNaira } from "@/lib/money-exact";
+import { koboFromNaira, koboToString, subKobo, toKobo, type Kobo } from "@/lib/money-exact";
 import { assertCan, BusinessError, db, toJson, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { holidayRecoveryBalance, holidayRecoveryEnabled } from "./holiday-recovery";
 import { eosPolicyOf, getHrPolicy } from "./hr-policy";
 import { outstandingKitValue } from "./inventory";
 import { getLeavePolicy } from "./leave";
@@ -246,7 +247,7 @@ const draftOnly = (s: { status: string }) => {
  * settlement; the description is free text that HR or payroll type, held on the line itself. The audit log, which the administrators and the auditor read, is append-only and cannot be reached when a
  * person is erased.
  */
-const lineAudit = (l: { id: string; kind: string; code: string; amount: unknown; taxable: boolean; manual: boolean; loanId: string | null }) => ({
+const lineAudit = (l: { id: string; kind: string; code: string; amount: unknown; taxable: boolean; manual: boolean; loanId: string | null; holidayAdjustmentId?: string | null }) => ({
   lineId: l.id,
   kind: l.kind,
   code: l.code,
@@ -254,6 +255,7 @@ const lineAudit = (l: { id: string; kind: string; code: string; amount: unknown;
   taxable: l.taxable,
   manual: l.manual,
   ...(l.loanId ? { loanId: l.loanId } : {}),
+  ...(l.holidayAdjustmentId ? { holidayAdjustmentId: l.holidayAdjustmentId } : {}),
 });
 
 /** Loan recovery, unreturned property, ex-gratia payment… anything the policy can't know about. */
@@ -344,6 +346,42 @@ export async function addLoanRecovery(ctx: Ctx, settlementId: string) {
       );
     await recomputeTotals(tx, settlementId);
     await logAudit(ctx, { action: "SETTLEMENT_LOAN_RECOVERY", entity: "ExitSettlement", entityId: settlementId, newValue: { loans: todo.map((l) => l.loanNumber) } }, tx);
+    return lines;
+  });
+}
+
+/**
+ * Offers a leaver's overpaid holiday pay (piece C3): one manual Recovery deduction line for the balance still owed on each overpayment (an approved holiday adjustment with a negative net difference), for the settlement's OWN preparer and
+ * approver to keep or remove. It is never taken silently and never added by itself, and only while the company's recovery switch is on. On release the line becomes a deduction in the payroll period, a cut is recorded against the settlement, and the
+ * adjustment is recovered; a line removed from the settlement leaves the adjustment open (it can still be waived).
+ */
+export async function addHolidayRecovery(ctx: Ctx, settlementId: string) {
+  assertCan(ctx, "settlement.manage");
+  const s = await loadSettlement(ctx, settlementId);
+  draftOnly(s);
+  if (!(await holidayRecoveryEnabled(ctx.orgId))) throw new BusinessError("Recovery of overpaid holiday pay is not switched on for this company (a company administrator switches it on in Payroll, Hourly pay).");
+  const adjustments = await db.holidayAdjustment.findMany({ where: { organizationId: ctx.orgId, employeeId: s.employeeId, status: { in: ["APPROVED", "RECOVERING"] }, netDifference: { lt: 0 } }, orderBy: [{ holidayDate: "asc" }, { id: "asc" }] });
+  const owing: Array<{ adj: (typeof adjustments)[number]; balance: Kobo }> = [];
+  for (const adj of adjustments) {
+    const b = await holidayRecoveryBalance(db, ctx.orgId, adj);
+    if (b.balance > 0) owing.push({ adj, balance: b.balance });
+  }
+  if (!owing.length) throw new BusinessError("This employee has no overpaid holiday pay left to recover.");
+  const already = await db.exitSettlementLine.findMany({ where: { settlementId, holidayAdjustmentId: { in: owing.map((o) => o.adj.id) } }, select: { holidayAdjustmentId: true } });
+  const todo = owing.filter((o) => !already.some((a) => a.holidayAdjustmentId === o.adj.id));
+  if (!todo.length) throw new BusinessError("Every overpayment of holiday pay is already on this settlement.");
+  return db.$transaction(async (tx) => {
+    const max = await tx.exitSettlementLine.aggregate({ where: { settlementId }, _max: { sortOrder: true } });
+    let order = (max._max.sortOrder ?? -1) + 1;
+    const lines = [];
+    for (const o of todo)
+      lines.push(
+        await tx.exitSettlementLine.create({
+          data: { organizationId: ctx.orgId, settlementId, kind: "DEDUCTION", code: "RECOVERY", description: `Overpaid holiday pay (holiday ${iso(o.adj.holidayDate)}) — balance`, amount: koboToString(o.balance), taxable: false, manual: true, holidayAdjustmentId: o.adj.id, sortOrder: order++ },
+        }),
+      );
+    await recomputeTotals(tx, settlementId);
+    await logAudit(ctx, { action: "SETTLEMENT_HOLIDAY_RECOVERY", entity: "ExitSettlement", entityId: settlementId, newValue: { holidayAdjustments: todo.map((o) => o.adj.id) } }, tx);
     return lines;
   });
 }
@@ -479,6 +517,15 @@ export async function releaseSettlement(ctx: Ctx, id: string, periodId: string) 
         });
         await tx.exitSettlementLine.update({ where: { id: l.id }, data: { otherEarningId: e.id } });
       } else {
+        // a line that recovers an overpayment of holiday pay is released only for a balance that is still owed (a payroll may have recovered part of it, or it may have been waived, since the line was added)
+        let holiday: { adjustmentId: string; balance: Kobo } | null = null;
+        if (l.holidayAdjustmentId) {
+          const adj = await tx.holidayAdjustment.findFirst({ where: { id: l.holidayAdjustmentId, organizationId: ctx.orgId } });
+          const b = adj ? await holidayRecoveryBalance(tx, ctx.orgId, adj) : null;
+          if (!adj || !b || !["APPROVED", "RECOVERING"].includes(adj.status) || toKobo(l.amount) > b.balance)
+            throw new BusinessError("The recovery balance has changed since a line for overpaid holiday pay was added to this settlement (a payroll recovered or waived part of it): remove the line and add it again.");
+          holiday = { adjustmentId: adj.id, balance: b.balance };
+        }
         const type = (DEDUCTION_CODES as readonly string[]).includes(l.code) ? l.code : l.code === "NOTICE_RECOVERY" ? "RECOVERY" : "OTHER";
         const ded = await tx.deduction.create({
           data: {
@@ -500,6 +547,14 @@ export async function releaseSettlement(ctx: Ctx, id: string, periodId: string) 
           await tx.loanInstallment.create({
             data: { organizationId: ctx.orgId, loanId: l.loanId, kind: "SETTLEMENT", amount: l.amount, deductionId: ded.id, periodId, createdBy: ctx.name },
           });
+        // an overpayment of holiday pay: a cut recorded against the settlement, and the adjustment recovered (or still recovering when only part of it was on the line)
+        if (holiday) {
+          const taken = toKobo(l.amount);
+          const after = subKobo(holiday.balance, taken);
+          await tx.holidayAdjustmentRecovery.create({ data: { organizationId: ctx.orgId, adjustmentId: holiday.adjustmentId, employeeId: s.employeeId, runId: `settlement:${id}`, recordId: null, amount: koboToString(taken), balanceAfter: koboToString(after) } });
+          await tx.holidayAdjustment.update({ where: { id: holiday.adjustmentId }, data: { status: after <= 0 ? "RECOVERED" : "RECOVERING" } });
+          await logAudit(ctx, { action: "HOLIDAY_RECOVERY_SETTLED", entity: "HolidayAdjustment", entityId: holiday.adjustmentId, newValue: { employeeId: s.employeeId, settlement: s.settlementNumber, amount: koboToString(taken), balanceAfter: koboToString(after) } }, tx);
+        }
       }
     }
     const u = await tx.exitSettlement.update({
@@ -554,7 +609,20 @@ export async function getSettlement(ctx: Ctx, id: string) {
     outstandingClearance: await outstandingClearance(ctx.orgId, s.exitRecordId),
     heldKit: await outstandingKitValue(ctx.orgId, s.employeeId),
     owingLoans: (await employeeLoanBalances(ctx.orgId, s.employeeId)).filter((l) => l.unscheduled > 0),
+    owingHoliday: await owingHolidayPay(ctx.orgId, s.employeeId, s.lines.flatMap((l) => (l.holidayAdjustmentId ? [l.holidayAdjustmentId] : []))),
   };
+}
+
+/** The leaver's overpaid holiday pay still owed and not yet on this settlement (empty while the company's recovery switch is off), for the settlement screen's offer. Read for ONE company. */
+async function owingHolidayPay(orgId: string, employeeId: string, onSettlement: string[]) {
+  if (!(await holidayRecoveryEnabled(orgId))) return [];
+  const adjustments = await db.holidayAdjustment.findMany({ where: { organizationId: orgId, employeeId, status: { in: ["APPROVED", "RECOVERING"] }, netDifference: { lt: 0 }, id: { notIn: onSettlement } }, orderBy: [{ holidayDate: "asc" }, { id: "asc" }] });
+  const out: Array<{ id: string; date: string; balance: number }> = [];
+  for (const adj of adjustments) {
+    const b = await holidayRecoveryBalance(db, orgId, adj);
+    if (b.balance > 0) out.push({ id: adj.id, date: iso(adj.holidayDate), balance: Number(koboToString(b.balance)) });
+  }
+  return out;
 }
 
 export async function settlementForExit(ctx: Ctx, exitRecordId: string) {

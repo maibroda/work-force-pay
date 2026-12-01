@@ -2192,6 +2192,7 @@ What an exiting employee is owed (or owes) beyond their final month's pay. Compu
 | otherEarningId | String |  | Traceability once released: the payroll input rows this line became. |
 | deductionId | String |  |  |
 | loanId | String |  | Set when the line recovers the balance of a staff loan. |
+| holidayAdjustmentId | String |  | Set when the line recovers the balance of an overpayment of holiday pay (a holiday adjustment, piece C3). |
 | sortOrder | Int |  |  |
 | createdAt | DateTime |  |  |
 
@@ -3634,6 +3635,11 @@ A public-holiday shift approved AFTER a payroll of a final period already paid t
 | appliedRunId | String |  | When it was applied: the regular payroll run that paid its net difference, and when. |
 | appliedAt | DateTime |  |  |
 | noticeGivenOn | DateTime |  | The date the person was told about the recovery of an overpayment (shown on the payslip when filled; recovery is not blocked by it). |
+| waivedBy | String |  | A waiver of the balance still owed (piece C3): who approved it, when, the amount waived, and the reason (words kept here, never in the audit log). |
+| waivedByUserId | String |  |  |
+| waivedAt | DateTime |  |  |
+| waivedAmount | Decimal |  |  |
+| waiveNote | String |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 | recoveries | → HolidayAdjustmentRecovery[] |  |  |
@@ -7416,7 +7422,7 @@ Which line of business a contract belongs to. Back-office staff carry no contrac
 
 ### HolidayAdjustmentStatus
 
-`PROPOSED`, `APPROVED`, `REJECTED`, `APPLIED`, `RECOVERING`, `RECOVERED`
+`PROPOSED`, `APPROVED`, `REJECTED`, `APPLIED`, `RECOVERING`, `RECOVERED`, `WAIVED`
 
 ### LeaveStatus
 

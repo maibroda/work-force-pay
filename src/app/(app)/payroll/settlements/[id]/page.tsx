@@ -15,7 +15,7 @@ import { SmartForm } from "@/components/smart-form";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 import { addKitRecoveryAction } from "@/app/actions/inventory";
-import { addLoanRecoveryAction } from "@/app/actions/loans";
+import { addHolidayRecoveryAction, addLoanRecoveryAction } from "@/app/actions/loans";
 import {
   addSettlementLineAction,
   approveSettlementAction,
@@ -191,6 +191,15 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
           {s.employee.firstName} still owes {naira(s.owingLoans.reduce((a, l) => a + l.unscheduled, 0))} on {s.owingLoans.length} staff loan(s)/advance(s) — {s.owingLoans.map((l) => l.loanNumber).join(", ")}.
           <ActionButton action={addLoanRecoveryAction.bind(null, s.id)} variant="outline">
             Recover the loan balance
+          </ActionButton>
+        </p>
+      )}
+
+      {prepare && draft && s.owingHoliday.length > 0 && (
+        <p className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {s.employee.firstName} was overpaid for {s.owingHoliday.length} public holiday(s) and still owes {naira(s.owingHoliday.reduce((a, h) => a + h.balance, 0))} ({s.owingHoliday.map((h) => h.date).join(", ")}). It is not taken unless it is added here, and the approver can remove it.
+          <ActionButton action={addHolidayRecoveryAction.bind(null, s.id)} variant="outline">
+            Recover the overpaid holiday pay
           </ActionButton>
         </p>
       )}

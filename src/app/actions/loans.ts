@@ -54,6 +54,12 @@ export async function writeOffLoanAction(id: string, reason?: string) {
     return { message: "Balance written off." };
   }, PATHS);
 }
+export async function addHolidayRecoveryAction(settlementId: string) {
+  return act("settlement.manage", async (ctx) => {
+    const lines = await eos.addHolidayRecovery(ctx, settlementId);
+    return { message: `${lines.length} overpaid holiday pay line(s) added. The settlement's approver can still remove them.` };
+  }, PATHS);
+}
 export async function addLoanRecoveryAction(settlementId: string) {
   return act("settlement.manage", async (ctx) => {
     const lines = await eos.addLoanRecovery(ctx, settlementId);
