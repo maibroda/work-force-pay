@@ -5,7 +5,7 @@ import { createEmployee } from "@/server/services/employees";
 import { heldShiftDays, listHolidayAdjustments } from "@/server/services/holiday-adjustments";
 import { recordRecoveryNotice, waiveHolidayRecovery } from "@/server/services/holiday-recovery";
 import { approveExit, initiateExit } from "@/server/services/hr";
-import { addHolidayRecovery, prepareSettlement, releaseSettlement, removeManualLine } from "@/server/services/settlements";
+import { addHolidayRecovery, getSettlement, prepareSettlement, releaseSettlement, removeManualLine } from "@/server/services/settlements";
 import { isolatedOrg } from "../helpers";
 
 /**
@@ -160,8 +160,14 @@ describe("a leaver's balance and the exit settlement", () => {
     await expect(addHolidayRecovery(w.prep, w.s.id)).rejects.toThrow(/no overpaid|nothing/i);
     const adj = await w.adjustment();
     await w.partlyRecovered(adj.id);
+    // the settlement screen is offered the balance still owed (and nothing once it is on the settlement, or while the switch is off)
+    expect((await getSettlement(w.prep, w.s.id))!.owingHoliday).toEqual([{ id: adj.id, date: "2071-03-13", balance: 1_333.6 }]);
     const lines = await addHolidayRecovery(w.prep, w.s.id);
     expect(num(lines[0].amount)).toBe(1_333.6);
+    expect((await getSettlement(w.prep, w.s.id))!.owingHoliday).toEqual([]);
+    await db.hourlyPaySetting.update({ where: { organizationId: w.t.org.id }, data: { holidayRecoveryEnabled: false } });
+    await removeManualLine(w.prep, lines[0].id);
+    expect((await getSettlement(w.prep, w.s.id))!.owingHoliday).toEqual([]);
   });
 
   it("when the settlement is released the line becomes a Recovery deduction in the payroll period, a cut is recorded against the settlement, the adjustment is RECOVERED, and it is audited; the late shift stays held", async () => {
