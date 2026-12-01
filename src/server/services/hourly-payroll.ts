@@ -91,7 +91,7 @@ export interface LateHourly extends HourlyForPeriod {
   /** What was overpaid after a correction, to be recovered by a deduction someone enters. */
   decreases: Decrease[];
   /** The days (person and date) whose late holiday shift is held back because a holiday adjustment settles it, with the adjustment's status. */
-  held: Array<{ employeeId: string; date: string; status: "PROPOSED" | "APPROVED" | "APPLIED" | "RECOVERING" | "RECOVERED" }>;
+  held: Array<{ employeeId: string; date: string; status: "PROPOSED" | "APPROVED" | "APPLIED" | "RECOVERING" | "RECOVERED" | "WAIVED" }>;
 }
 
 export async function loadLateHourly(tx: Tx, orgId: string, period: { id: string; startDate: Date; endDate: Date }): Promise<LateHourly> {

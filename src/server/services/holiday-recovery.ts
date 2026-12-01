@@ -6,9 +6,10 @@
  * review of deductions from wages (item P6 of docs/legal-review/hourly-payroll-policies-review.md) is recorded. Everything is for the caller's company only.
  */
 import type { Ctx } from "@/lib/auth/context";
-import { iso } from "@/lib/dates";
+import { d, iso } from "@/lib/dates";
 import { koboToString, subKobo, sumKobo, toKobo, type Kobo } from "@/lib/money-exact";
 import { naira } from "@/lib/payroll/hourly-minimum";
+import { isIsoDate } from "@/lib/pay-rate";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { nextOpenPeriodAfter, originalPeriodEnd } from "./holiday-adjustments";
@@ -59,6 +60,8 @@ export interface RecoveryBalance {
   date: string;
   /** What is still owed before this payroll's cut: the overpayment less the cuts of the EARLIER payrolls. */
   balanceKobo: Kobo;
+  /** The date the person was told about the recovery (YYYY-MM-DD), when it has been recorded. */
+  noticeGivenOn: string | null;
 }
 
 /**
@@ -69,9 +72,9 @@ export interface RecoveryBalance {
 export async function loadRecoveryBalances(tx: Tx, a: { orgId: string; period: { id: string; startDate: Date }; currentRunId?: string | null }): Promise<Map<string, RecoveryBalance[]>> {
   const out = new Map<string, RecoveryBalance[]>();
   if (!(await holidayRecoveryEnabled(a.orgId, tx))) return out;
-  // an adjustment already RECOVERED is still read by the payroll that holds one of its cuts, so calculating that payroll again takes the same cut again instead of dropping it
+  // an adjustment already RECOVERED or WAIVED is still read by the payroll that holds one of its cuts, so calculating that payroll again takes the same cut again instead of dropping it (a waiver only gives up what was still owed)
   const adjustments = await tx.holidayAdjustment.findMany({
-    where: { organizationId: a.orgId, netDifference: { lt: 0 }, OR: [{ status: { in: ["APPROVED", "RECOVERING"] } }, ...(a.currentRunId ? [{ status: "RECOVERED" as const, recoveries: { some: { runId: a.currentRunId } } }] : [])] },
+    where: { organizationId: a.orgId, netDifference: { lt: 0 }, OR: [{ status: { in: ["APPROVED", "RECOVERING"] } }, ...(a.currentRunId ? [{ status: { in: ["RECOVERED", "WAIVED"] as ("RECOVERED" | "WAIVED")[] }, recoveries: { some: { runId: a.currentRunId } } }] : [])] },
     orderBy: [{ holidayDate: "asc" }, { id: "asc" }],
   });
   if (!adjustments.length) return out;
@@ -79,11 +82,12 @@ export async function loadRecoveryBalances(tx: Tx, a: { orgId: string; period: {
   const runs = await tx.payrollRun.findMany({ where: { organizationId: a.orgId, id: { in: [...new Set(cuts.map((c) => c.runId))] }, status: { not: "SUPERSEDED" } }, select: { id: true, period: { select: { startDate: true, endDate: true } } } });
   const runInfo = new Map(runs.map((r) => [r.id, r.period]));
   for (const adj of adjustments) {
-    const prior = cuts.filter((c) => c.adjustmentId === adj.id && c.runId !== a.currentRunId && (runInfo.get(c.runId)?.startDate ?? a.period.startDate) < a.period.startDate && runInfo.has(c.runId));
+    // earlier cuts: those of payrolls in EARLIER periods, and any taken by an exit settlement (the person has left)
+    const prior = cuts.filter((c) => c.adjustmentId === adj.id && c.runId !== a.currentRunId && (isSettlementCut(c.runId) || ((runInfo.get(c.runId)?.startDate ?? a.period.startDate) < a.period.startDate && runInfo.has(c.runId))));
     let anchor: Date | null = null;
     for (const c of prior) {
-      const end = runInfo.get(c.runId)!.endDate;
-      if (!anchor || end > anchor) anchor = end;
+      const end = runInfo.get(c.runId)?.endDate;
+      if (end && (!anchor || end > anchor)) anchor = end;
     }
     if (!anchor) anchor = await originalPeriodEnd(tx, a.orgId, adj.originalRunId);
     if (!anchor) continue;
@@ -92,7 +96,7 @@ export async function loadRecoveryBalances(tx: Tx, a: { orgId: string; period: {
     const owed = subKobo(0 as Kobo, toKobo(adj.netDifference));
     const taken = sumKobo(prior.map((c) => toKobo(c.amount)));
     if (owed <= taken) continue;
-    out.set(adj.employeeId, [...(out.get(adj.employeeId) ?? []), { adjustmentId: adj.id, date: iso(adj.holidayDate), balanceKobo: subKobo(owed, taken) }]);
+    out.set(adj.employeeId, [...(out.get(adj.employeeId) ?? []), { adjustmentId: adj.id, date: iso(adj.holidayDate), balanceKobo: subKobo(owed, taken), noticeGivenOn: adj.noticeGivenOn ? iso(adj.noticeGivenOn) : null }]);
   }
   return out;
 }
@@ -128,8 +132,9 @@ export async function saveRecoveryCuts(ctx: Ctx, tx: Tx, runId: string, recordId
     const all = await tx.holidayAdjustmentRecovery.findMany({ where: { organizationId: ctx.orgId, adjustmentId: id }, select: { runId: true, amount: true } });
     const live = await tx.payrollRun.findMany({ where: { organizationId: ctx.orgId, id: { in: [...new Set(all.map((c) => c.runId))] }, status: { not: "SUPERSEDED" } }, select: { id: true } });
     const liveIds = new Set(live.map((r) => r.id));
-    const recovered = sumKobo(all.filter((c) => liveIds.has(c.runId)).map((c) => toKobo(c.amount)));
+    const recovered = sumKobo(all.filter((c) => isSettlementCut(c.runId) || liveIds.has(c.runId)).map((c) => toKobo(c.amount)));
     const owed = subKobo(0 as Kobo, toKobo(adj.netDifference));
+    if (adj.status === "WAIVED") continue; // a waiver is a decision: what the payrolls take or give back never changes it
     const status = recovered <= 0 ? "APPROVED" : recovered >= owed ? "RECOVERED" : "RECOVERING";
     if (status === adj.status) continue;
     await tx.holidayAdjustment.update({ where: { id }, data: { status } });
@@ -158,4 +163,58 @@ export function recoveryNoPayFinding(a: { employeeId: string; label: string; dat
     code: "HOLIDAY_RECOVERY_BALANCE",
     message: `${a.label} has no pay in ${a.periodName}, so nothing was recovered from the overpayment for the public holiday on ${a.date}; NGN ${naira(a.balanceKobo)} is still owed.`,
   };
+}
+
+// ─────────────── Piece C3: what is still owed, waiving it, and the notice ───────────────
+
+/** A cut taken by an exit settlement (not by a payroll run) is recorded against the run id "settlement:<settlement id>". */
+export const isSettlementCut = (runId: string) => runId.startsWith("settlement:");
+
+/** What an overpayment amounts to, what has been taken so far (by payrolls that stand and by an exit settlement) and what is still owed, in whole kobo. Zero owed for an adjustment with no overpayment. Read for ONE company. */
+export async function holidayRecoveryBalance(tx: Tx, orgId: string, adj: { id: string; netDifference: unknown }): Promise<{ owed: Kobo; recovered: Kobo; balance: Kobo }> {
+  const net = adj.netDifference === null || adj.netDifference === undefined ? (0 as Kobo) : toKobo(adj.netDifference);
+  const owed = net < 0 ? subKobo(0 as Kobo, net) : (0 as Kobo);
+  const cuts = await tx.holidayAdjustmentRecovery.findMany({ where: { organizationId: orgId, adjustmentId: adj.id }, select: { runId: true, amount: true } });
+  const runs = await tx.payrollRun.findMany({ where: { organizationId: orgId, id: { in: [...new Set(cuts.filter((c) => !isSettlementCut(c.runId)).map((c) => c.runId))] }, status: { not: "SUPERSEDED" } }, select: { id: true } });
+  const live = new Set(runs.map((r) => r.id));
+  const recovered = sumKobo(cuts.filter((c) => isSettlementCut(c.runId) || live.has(c.runId)).map((c) => toKobo(c.amount)));
+  return { owed, recovered, balance: owed > recovered ? subKobo(owed, recovered) : (0 as Kobo) };
+}
+
+/**
+ * The company decides NOT to recover the balance still owed on an overpayment. A separate approval: a person with the payroll approval right who is NEVER the person who reviewed the adjustment and NEVER the person it is about, with a reason that
+ * is kept on the record and never in the audit log (which holds ids and numbers only). Only an overpayment that is approved or being recovered, with a balance still owed, can be waived. What was already taken stays taken; the late shift stays
+ * settled by the adjustment (never paid again). The decision is final.
+ */
+export async function waiveHolidayRecovery(ctx: Ctx, id: string, reason: string) {
+  assertCan(ctx, "payroll.inputs.approve");
+  const adj = await db.holidayAdjustment.findFirst({ where: { id, organizationId: ctx.orgId } });
+  if (!adj) throw new BusinessError("Holiday adjustment not found.");
+  if (adj.reviewedByUserId === ctx.userId) throw new BusinessError("You reviewed this adjustment: someone else has to approve waiving its balance.");
+  if (ctx.employeeId && ctx.employeeId === adj.employeeId) throw new BusinessError("This is your own pay: someone else has to approve waiving it.");
+  const why = (reason ?? "").trim();
+  if (why.length < 3) throw new BusinessError("Give a reason for waiving the balance.");
+  return db.$transaction(async (tx) => {
+    const { balance } = await holidayRecoveryBalance(tx, ctx.orgId, adj);
+    if (!["APPROVED", "RECOVERING"].includes(adj.status) || balance <= 0) throw new BusinessError("Only an approved overpayment, or one being recovered, with a balance still owed, can be waived.");
+    const updated = await tx.holidayAdjustment.update({ where: { id }, data: { status: "WAIVED", waivedBy: ctx.name, waivedByUserId: ctx.userId, waivedAt: new Date(), waivedAmount: koboToString(balance), waiveNote: why } });
+    await logAudit(ctx, { action: "HOLIDAY_RECOVERY_WAIVED", entity: "HolidayAdjustment", entityId: id, oldValue: { status: adj.status }, newValue: { employeeId: adj.employeeId, holiday: iso(adj.holidayDate), status: "WAIVED", amount: koboToString(balance) } }, tx);
+    return updated;
+  });
+}
+
+/** Records the date the person was told about the recovery of an overpayment (shown on the payslip's Recovery line once filled; it blocks nothing). Needs the payroll right; the date is not in the future and can be corrected. */
+export async function recordRecoveryNotice(ctx: Ctx, id: string, date: string) {
+  assertCan(ctx, "payroll.run");
+  const text = (date ?? "").trim();
+  if (!isIsoDate(text)) throw new BusinessError("Enter the date as YYYY-MM-DD.");
+  if (text > iso(new Date())) throw new BusinessError("The date the person was told cannot be in the future.");
+  const adj = await db.holidayAdjustment.findFirst({ where: { id, organizationId: ctx.orgId } });
+  if (!adj) throw new BusinessError("Holiday adjustment not found.");
+  if (!["APPROVED", "RECOVERING"].includes(adj.status) || adj.netDifference === null || toKobo(adj.netDifference) >= 0) throw new BusinessError("There is no overpayment being recovered on this adjustment, so there is no notice to record.");
+  return db.$transaction(async (tx) => {
+    const updated = await tx.holidayAdjustment.update({ where: { id }, data: { noticeGivenOn: d(text) } });
+    await logAudit(ctx, { action: "HOLIDAY_RECOVERY_NOTICE", entity: "HolidayAdjustment", entityId: id, oldValue: { noticeGivenOn: adj.noticeGivenOn ? iso(adj.noticeGivenOn) : null }, newValue: { employeeId: adj.employeeId, noticeGivenOn: text } }, tx);
+    return updated;
+  });
 }

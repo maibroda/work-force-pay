@@ -637,7 +637,7 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
         const item = owedHere.find((x) => x.adjustmentId === cut.id)!;
         const after = subKobo(cut.balanceKobo, cut.takenKobo);
         savedCuts.push({ employeeId: emp.id, adjustmentId: cut.id, date: item.date, takenKobo: cut.takenKobo, balanceAfterKobo: after });
-        if (cut.takenKobo > 0) takes.push({ id: cut.id, type: "RECOVERY", amount: koboToNumber(cut.takenKobo), authorityReference: `HOLIDAY-ADJUSTMENT ${cut.id}`, reason: `holiday adjustment (${item.date})${after > 0 ? `; NGN ${koboToString(after)} still owed` : ""}` });
+        if (cut.takenKobo > 0) takes.push({ id: cut.id, type: "RECOVERY", amount: koboToNumber(cut.takenKobo), authorityReference: `HOLIDAY-ADJUSTMENT ${cut.id}`, reason: `holiday adjustment (${item.date})${after > 0 ? `; NGN ${koboToString(after)} still owed` : ""}${item.noticeGivenOn ? `; told on ${item.noticeGivenOn}` : ""}` });
         if (after > 0) issues.push(recoveryFinding({ employeeId: emp.id, label: `${emp.employeeNumber} ${fullName(emp)}`, date: item.date, takenKobo: cut.takenKobo, balanceAfterKobo: after, limitedBy: cut.limitedBy, periodName: period.name }));
       }
       if (takes.length) res = calculateEmployeePayroll(buildInput([...adHocDeductions, ...recurring, ...takes]));

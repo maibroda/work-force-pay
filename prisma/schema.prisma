@@ -507,6 +507,8 @@ enum HolidayAdjustmentStatus {
   RECOVERING
   /// The balance of a negative net difference has been recovered in full (piece C).
   RECOVERED
+  /// The company decided not to recover the balance still owed, by a separate approval (piece C3).
+  WAIVED
 }
 
 enum LeaveStatus {
@@ -3219,6 +3221,8 @@ model ExitSettlementLine {
   deductionId    String?
   /// Set when the line recovers the balance of a staff loan.
   loanId         String?
+  /// Set when the line recovers the balance of an overpayment of holiday pay (a holiday adjustment, piece C3).
+  holidayAdjustmentId String?
   sortOrder      Int                @default(0)
   createdAt      DateTime           @default(now())
 
@@ -4846,6 +4850,12 @@ model HolidayAdjustment {
   appliedAt             DateTime?
   /// The date the person was told about the recovery of an overpayment (shown on the payslip when filled; recovery is not blocked by it).
   noticeGivenOn         DateTime?              @db.Date
+  /// A waiver of the balance still owed (piece C3): who approved it, when, the amount waived, and the reason (words kept here, never in the audit log).
+  waivedBy              String?
+  waivedByUserId        String?
+  waivedAt              DateTime?
+  waivedAmount          Decimal?                @db.Decimal(16, 2)
+  waiveNote             String?
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @updatedAt
   recoveries            HolidayAdjustmentRecovery[]

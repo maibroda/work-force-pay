@@ -13,7 +13,7 @@ import { ActionButton } from "@/components/action-button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { addHolidayAction, confirmHolidayYearAction, removeHolidayAction } from "@/app/actions/holidays";
-import { approveHolidayAdjustmentAction, rejectHolidayAdjustmentAction } from "@/app/actions/holiday-adjustments";
+import { approveHolidayAdjustmentAction, recordRecoveryNoticeAction, rejectHolidayAdjustmentAction, waiveHolidayRecoveryAction } from "@/app/actions/holiday-adjustments";
 import { setHolidayStatesAction } from "@/app/actions/hourly-pay";
 
 export default async function HolidaysPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -96,7 +96,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
           <p className="px-4 pt-3 text-xs text-muted-foreground">
             A shift worked on a public holiday that a payroll had already paid as <b>not worked</b>, approved after that payroll was final. The corrected entitlement is the hours worked at the holiday rate; the net difference is that less what was paid. A payroll reviewer who did not approve the shift
             approves or rejects it. The closed payroll is <b>never touched</b>. While it waits (or once approved) a supplementary payroll does not pay the late shift; an approved adjustment with a positive net difference is paid <b>once</b>, as an extra pay line, by the
-            earliest open payroll after the one that paid the day. A rejected one lets the supplementary payroll pay the shift in full. A negative difference (an overpayment) is recovered only when the company&apos;s recovery switch is on (on the Hourly pay page): each regular payroll then takes up to the cap, never below zero net pay, and the rest is carried forward; while it is off the adjustment stays approved and a finding says so.
+            earliest open payroll after the one that paid the day. A rejected one lets the supplementary payroll pay the shift in full. A negative difference (an overpayment) is recovered only when the company&apos;s recovery switch is on (on the Hourly pay page): each regular payroll then takes up to the cap, never below zero net pay, and the rest is carried forward; while it is off the adjustment stays approved and a finding says so. The balance still owed can be waived by someone other than the reviewer and the person, with a reason, and a leaver&apos;s balance is offered to their exit settlement.
           </p>
           <Table>
             <THead>
@@ -108,7 +108,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
                 <TH className="text-right">Net difference</TH>
                 <TH>Shift approved by</TH>
                 <TH>Status</TH>
-                {review && <TH />}
+                {(review || manage) && <TH />}
               </TR>
             </THead>
             <TBody>
@@ -136,9 +136,16 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
                         Recovered {naira(num(a.recovered))}; {num(a.stillOwed) > 0 ? `${naira(num(a.stillOwed))} still owed` : "nothing owed"}
                       </div>
                     )}
+                    {a.noticeGivenOn && (a.status === "RECOVERING" || a.status === "APPROVED") && <div className="text-xs text-muted-foreground">Person told on {fmtDate(a.noticeGivenOn)}</div>}
+                    {a.status === "WAIVED" && (
+                      <div className="text-xs text-muted-foreground">
+                        {a.waivedAmount !== null ? `${naira(num(a.waivedAmount))} waived` : "Waived"} by {a.waivedBy}
+                        {a.waiveNote ? ` — “${a.waiveNote}”` : ""}
+                      </div>
+                    )}
                     {a.status === "APPLIED" && a.appliedAt && <div className="text-xs text-muted-foreground">Paid in a payroll on {fmtDate(a.appliedAt)}</div>}
                   </TD>
-                  {review && (
+                  {(review || manage) && (
                     <TD className="space-x-1 whitespace-nowrap text-right">
                       {a.status === "PROPOSED" &&
                         (a.shiftApprovedByUserId === ctx.userId || a.employeeId === ctx.employeeId ? (
@@ -153,6 +160,23 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
                             </ActionButton>
                           </>
                         ))}
+                      {(a.status === "RECOVERING" || (a.status === "APPROVED" && num(a.stillOwed) > 0)) && (
+                        <>
+                          {manage && (
+                            <ActionButton action={recordRecoveryNoticeAction.bind(null, a.id)} reason reasonPlaceholder="Date told, YYYY-MM-DD" variant="outline">
+                              {a.noticeGivenOn ? "Change notice date" : "Record notice given"}
+                            </ActionButton>
+                          )}
+                          {review &&
+                            (a.reviewedByUserId === ctx.userId || a.employeeId === ctx.employeeId ? (
+                              <span className="text-xs text-muted-foreground">Another approver can waive it</span>
+                            ) : (
+                              <ActionButton action={waiveHolidayRecoveryAction.bind(null, a.id)} reason variant="outline">
+                                Waive balance
+                              </ActionButton>
+                            ))}
+                        </>
+                      )}
                     </TD>
                   )}
                 </TR>
