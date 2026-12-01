@@ -49,7 +49,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `hourly-holiday-adjustment-bd`, one migration: 20270110090000_holiday_adjustment_apply)
+## Not yet merged (branch `hourly-recovery-c1`, one migration: 20270111090000_holiday_recovery_tables)
+
+- **Recovery of overpaid holiday pay, piece C1 (the rule, the records and the switch). THIS CHANGES NO PAY.** A pure rule works out how much of an overpayment one payroll may take: the **smallest** of what is still owed, the **room under the cap** (33.33% of the payroll's total earnings, rounded half up once, less the other deductions already in it) and the room that keeps **net pay at zero or above** after PAYE, pension, NHF and the other deductions. What is not taken stays owed. Nothing in the pay run calls it yet.
+- **Records, empty for now:** a table of recovery cuts (at most one for each adjustment and payroll run), the statuses "recovering" and "recovered", and a notice date on the adjustment.
+- **The switch, OFF by default:** on the Hourly pay page, changed only by a company administrator, **always with a reason**, only when hourly pay is on, audited (who, when, old and new value, reason). **It changes no payroll yet** (piece C2 makes the pay run read it); the page says so. Recovery must not be switched on for a production company until the legal review of deductions from wages (P6) is recorded.
+- **Migration `20270111090000_holiday_recovery_tables`:** two enum values, six columns, one table, with `down.sql` (destructive once recovery has been used, documented); round-tripped on a copy. Data dictionary regenerated. **Tests (written first):** `tests/unit/holiday-recovery.test.ts` (10), `tests/integration/holiday-recovery-switch.test.ts` (6). Explain-back note: `docs/plans/hourly-holiday-recovery-c1-explain-back.md`.
+
+## Merged in #274 (one migration: 20270110090000_holiday_adjustment_apply)
 
 - **Late-approved public-holiday shifts: the net difference is paid in the next open payroll (piece B) and the supplementary payroll stops paying the late shift (piece D). THIS CHANGES PAY.** An **approved** holiday adjustment is paid **once**, by the regular payroll of the **earliest open period after the one that paid the day as not worked**: an extra pay line **"Holiday adjustment (date)"** (the corrected entitlement less what was paid) at the shift's site, split by that site's salary structure like the hours. The adjustment becomes **applied**, linked to that run and audited; calculating again changes nothing; the closed payroll is never touched. A net of zero is applied with no line.
 - **Piece D:** while a holiday adjustment is waiting for review, approved or applied, a supplementary payroll **does not pay** that late holiday shift (a warning says it is held). A **rejected** adjustment holds nothing: the shift is paid in full as before, with the earlier "paid as not worked and worked" finding.

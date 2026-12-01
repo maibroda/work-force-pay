@@ -503,6 +503,10 @@ enum HolidayAdjustmentStatus {
   REJECTED
   /// Paid as its net difference by a regular payroll of the next open period (pieces B and D).
   APPLIED
+  /// A NEGATIVE net difference (an overpayment) being recovered from later regular payrolls: part of the balance has been taken (piece C).
+  RECOVERING
+  /// The balance of a negative net difference has been recovered in full (piece C).
+  RECOVERED
 }
 
 enum LeaveStatus {
@@ -686,6 +690,7 @@ model Organization {
   leaveRequests             LeaveRequest[]
   sickSpells                SickSpell[]
   holidayAdjustments        HolidayAdjustment[]
+  holidayAdjustmentRecoveries HolidayAdjustmentRecovery[]
   glAccounts                GlAccount[]
   glMappings                PayrollGlMapping[]
   journalEntries            JournalEntry[]
@@ -4839,11 +4844,33 @@ model HolidayAdjustment {
   /// When it was applied: the regular payroll run that paid its net difference, and when.
   appliedRunId          String?
   appliedAt             DateTime?
+  /// The date the person was told about the recovery of an overpayment (shown on the payslip when filled; recovery is not blocked by it).
+  noticeGivenOn         DateTime?              @db.Date
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @updatedAt
+  recoveries            HolidayAdjustmentRecovery[]
 
   @@unique([organizationId, employeeId, holidayDate])
   @@index([organizationId, status])
+}
+
+/// One cut taken from a regular payroll towards a NEGATIVE holiday adjustment (an overpayment), at most one for each adjustment and payroll run, so calculating a payroll again replaces its cut and never adds to it. The balance still owed is the
+/// amount owed less the cuts of the other payrolls; `balanceAfter` is the balance after this cut, kept so every kobo can be traced to a payroll and a payslip. Nothing writes these yet (piece C2).
+model HolidayAdjustmentRecovery {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  adjustmentId   String
+  adjustment     HolidayAdjustment @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
+  employeeId     String
+  runId          String
+  recordId       String?
+  amount         Decimal           @db.Decimal(16, 2)
+  balanceAfter   Decimal           @db.Decimal(16, 2)
+  createdAt      DateTime          @default(now())
+
+  @@unique([adjustmentId, runId])
+  @@index([organizationId, employeeId])
 }
 
 // ─────────────────────────── GENERAL LEDGER ───────────────────────────
@@ -8058,6 +8085,12 @@ model HourlyPaySetting {
   changedBy       String
   changedByUserId String
   changedAt       DateTime     @default(now())
+  /// Recovery of an overpayment of holiday pay from later payrolls (piece C): OFF by default, changed only with a reason, by someone with the settings right. Nothing reads it in the pay run yet (piece C2).
+  holidayRecoveryEnabled         Boolean   @default(false)
+  holidayRecoveryChangedBy       String?
+  holidayRecoveryChangedByUserId String?
+  holidayRecoveryChangedAt       DateTime?
+  holidayRecoveryReason          String?
 }
 
 /// An agreed hourly rate for the three classes of day, effective-dated and approved by a second person (the same maker and checker rule as a personal monthly gross). The scope says whom it is for, and the

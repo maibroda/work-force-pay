@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-285 tables and 216 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+286 tables and 216 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -111,6 +111,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | leaveRequests | → LeaveRequest[] |  |  |
 | sickSpells | → SickSpell[] |  |  |
 | holidayAdjustments | → HolidayAdjustment[] |  |  |
+| holidayAdjustmentRecoveries | → HolidayAdjustmentRecovery[] |  |  |
 | glAccounts | → GlAccount[] |  |  |
 | glMappings | → PayrollGlMapping[] |  |  |
 | journalEntries | → JournalEntry[] |  |  |
@@ -3632,8 +3633,28 @@ A public-holiday shift approved AFTER a payroll of a final period already paid t
 | reviewNote | String |  | The reason for a rejection (words kept here, never in the audit log). |
 | appliedRunId | String |  | When it was applied: the regular payroll run that paid its net difference, and when. |
 | appliedAt | DateTime |  |  |
+| noticeGivenOn | DateTime |  | The date the person was told about the recovery of an overpayment (shown on the payslip when filled; recovery is not blocked by it). |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
+| recoveries | → HolidayAdjustmentRecovery[] |  |  |
+
+### HolidayAdjustmentRecovery
+
+One cut taken from a regular payroll towards a NEGATIVE holiday adjustment (an overpayment), at most one for each adjustment and payroll run, so calculating a payroll again replaces its cut and never adds to it. The balance still owed is the amount owed less the cuts of the other payrolls; `balanceAfter` is the balance after this cut, kept so every kobo can be traced to a payroll and a payslip. Nothing writes these yet (piece C2).
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| adjustmentId | String | yes |  |
+| adjustment | → HolidayAdjustment |  |  |
+| employeeId | String | yes |  |
+| runId | String | yes |  |
+| recordId | String |  |  |
+| amount | Decimal | yes |  |
+| balanceAfter | Decimal | yes |  |
+| createdAt | DateTime |  |  |
 
 ### GlAccount
 
@@ -6020,6 +6041,11 @@ Whether a company pays anyone by the hour (hourly pay, phase 2 of docs/plans/hou
 | changedBy | String | yes |  |
 | changedByUserId | String | yes |  |
 | changedAt | DateTime |  |  |
+| holidayRecoveryEnabled | Boolean |  | Recovery of an overpayment of holiday pay from later payrolls (piece C): OFF by default, changed only with a reason, by someone with the settings right. Nothing reads it in the pay run yet (piece C2). |
+| holidayRecoveryChangedBy | String |  |  |
+| holidayRecoveryChangedByUserId | String |  |  |
+| holidayRecoveryChangedAt | DateTime |  |  |
+| holidayRecoveryReason | String |  |  |
 
 ### HourlyRate
 
@@ -7390,7 +7416,7 @@ Which line of business a contract belongs to. Back-office staff carry no contrac
 
 ### HolidayAdjustmentStatus
 
-`PROPOSED`, `APPROVED`, `REJECTED`, `APPLIED`
+`PROPOSED`, `APPROVED`, `REJECTED`, `APPLIED`, `RECOVERING`, `RECOVERED`
 
 ### LeaveStatus
 
