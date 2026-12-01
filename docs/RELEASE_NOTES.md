@@ -49,7 +49,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `hourly-recovery-c3`, one migration: 20270112090000_holiday_recovery_waiver)
+## Merged in #278 (one migration: 20270112090000_holiday_recovery_waiver)
 
 - **Recovery of overpaid holiday pay, piece C3 (the last piece): waiving a balance, the notice date, and a leaver's balance.** The recovery stays **OFF by default and must not be switched on for a production company until the legal review of deductions from wages (P6) is recorded.**
 - **Waiving:** someone with the payroll approval right who is **never the reviewer of the adjustment and never the person it is about** waives the balance still owed, **with a reason** kept on the record and never in the audit log. The adjustment becomes **waived** with who, when and how much. **What was already taken stays taken**; the payroll that took it, calculated again, takes the same cut again; later payrolls take nothing; the late shift stays settled (never paid again).
