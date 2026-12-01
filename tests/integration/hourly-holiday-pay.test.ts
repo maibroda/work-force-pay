@@ -56,7 +56,8 @@ async function world(tag = uid()) {
     for (const date of ["2046-01-01", "2046-01-02", "2046-01-03", "2046-01-04"]) await shift(employeeId, `${date}T08:00`, `${date}T16:00`);
   };
   const record = (runId: string, employeeId: string) => db.payrollRecord.findFirstOrThrow({ where: { runId, employeeId } });
-  const holidayLines = (recordId: string) => db.hourlyAllowanceLine.findMany({ where: { recordId, kind: "HOLIDAY_NOT_WORKED" }, orderBy: { amount: "asc" } });
+  // by amount, then by the day paid: two holidays of the same amount have no order of their own, and the database may return them either way round
+  const holidayLines = async (recordId: string) => (await db.hourlyAllowanceLine.findMany({ where: { recordId, kind: "HOLIDAY_NOT_WORKED" } })).sort((x, y) => Number(x.amount) - Number(y.amount) || (x.dates[0] ?? "").localeCompare(y.dates[0] ?? ""));
   return { payroll, org, person, shift, usualWeek, record, holidayLines, beat };
 }
 
