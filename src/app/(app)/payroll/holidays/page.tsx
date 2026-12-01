@@ -5,7 +5,7 @@ import { fmtDate } from "@/lib/dates";
 import { listHolidays } from "@/server/services/holidays";
 import { listHolidayAdjustments } from "@/server/services/holiday-adjustments";
 import { holidayStatesOfYear, hourlyPayEnabled } from "@/server/services/hourly-pay";
-import { naira } from "@/lib/money";
+import { naira, num } from "@/lib/money";
 import { fullName } from "@/lib/utils";
 import { Empty, FormPanel, PageHeader, Section } from "@/components/page";
 import { SmartForm } from "@/components/smart-form";
@@ -96,7 +96,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
           <p className="px-4 pt-3 text-xs text-muted-foreground">
             A shift worked on a public holiday that a payroll had already paid as <b>not worked</b>, approved after that payroll was final. The corrected entitlement is the hours worked at the holiday rate; the net difference is that less what was paid. A payroll reviewer who did not approve the shift
             approves or rejects it. The closed payroll is <b>never touched</b>. While it waits (or once approved) a supplementary payroll does not pay the late shift; an approved adjustment with a positive net difference is paid <b>once</b>, as an extra pay line, by the
-            earliest open payroll after the one that paid the day. A rejected one lets the supplementary payroll pay the shift in full. A negative difference (an overpayment) is not recovered yet: it stays approved and a finding on the payroll says so.
+            earliest open payroll after the one that paid the day. A rejected one lets the supplementary payroll pay the shift in full. A negative difference (an overpayment) is recovered only when the company&apos;s recovery switch is on (on the Hourly pay page): each regular payroll then takes up to the cap, never below zero net pay, and the rest is carried forward; while it is off the adjustment stays approved and a finding says so.
           </p>
           <Table>
             <THead>
@@ -131,6 +131,11 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
                       ) : (
                         <div className="text-xs font-medium text-destructive">No open payroll after the original period: open the next period so it can be paid</div>
                       ))}
+                    {(a.status === "RECOVERING" || a.status === "RECOVERED" || (a.status === "APPROVED" && num(a.stillOwed) > 0)) && (
+                      <div className="text-xs text-muted-foreground">
+                        Recovered {naira(num(a.recovered))}; {num(a.stillOwed) > 0 ? `${naira(num(a.stillOwed))} still owed` : "nothing owed"}
+                      </div>
+                    )}
                     {a.status === "APPLIED" && a.appliedAt && <div className="text-xs text-muted-foreground">Paid in a payroll on {fmtDate(a.appliedAt)}</div>}
                   </TD>
                   {review && (

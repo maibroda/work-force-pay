@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { asKobo, MoneyError, type Kobo } from "@/lib/money-exact";
-import { recoveryTake } from "@/lib/payroll/holiday-recovery";
+import { planRecovery, recoveryTake } from "@/lib/payroll/holiday-recovery";
 
 /**
  * Hourly pay, the late-holiday adjustment, PIECE C1 (docs/plans/hourly-holiday-recovery-plan.md; the founder's answers of 2026-11-23): how much of an overpayment of holiday pay ONE payroll may recover. Pure arithmetic in whole kobo,
@@ -79,5 +79,31 @@ describe("how much a payroll may recover", () => {
       const alreadyOver = input.statutoryKobo + input.otherDeductionsKobo > input.totalEarningsKobo;
       expect(alreadyOver ? r.takenKobo : input.totalEarningsKobo - input.statutoryKobo - input.otherDeductionsKobo - r.takenKobo).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+/**
+ * Piece C2: a person with more than one overpayment shares ONE payroll's room. The oldest comes first; each takes what it can of what is left under the cap and net pay, and the next sees the others' cuts as deductions already in the payroll.
+ */
+describe("sharing one payroll's room between several adjustments (planRecovery)", () => {
+  const room = { totalEarningsKobo: n(8_000), capPct: "33.33", otherDeductionsKobo: 0 as Kobo, statutoryKobo: n(640) }; // the cap is 2,666.40
+  it("takes the first in full and the next up to what is left of the cap, and the cuts together never pass the cap (owed 2,000.00 then 3,000.00: takes 2,000.00 then 666.40)", () => {
+    const cuts = planRecovery({ ...room, items: [{ id: "a", balanceKobo: n(2_000) }, { id: "b", balanceKobo: n(3_000) }] });
+    expect(cuts.map((c) => [c.id, c.takenKobo, c.remainingKobo, c.limitedBy])).toEqual([["a", n(2_000), 0, "NONE"], ["b", asKobo(66_640), asKobo(233_360), "CAP"]]);
+    expect(cuts.reduce((s, c) => s + c.takenKobo, 0)).toBe(asKobo(266_640));
+  });
+
+  it("keeps the order it is given, gives the later ones nothing once the room is used up, and still reports each balance", () => {
+    const cuts = planRecovery({ ...room, items: [{ id: "x", balanceKobo: n(5_000) }, { id: "y", balanceKobo: n(100) }] });
+    expect(cuts.map((c) => [c.id, c.takenKobo, c.remainingKobo])).toEqual([["x", asKobo(266_640), asKobo(233_360)], ["y", 0, n(100)]]);
+  });
+
+  it("other deductions already in the payroll come off the room first, and nothing is planned for nobody", () => {
+    expect(planRecovery({ ...room, otherDeductionsKobo: n(2_000), items: [{ id: "a", balanceKobo: n(5_000) }] })[0]).toMatchObject({ takenKobo: asKobo(66_640), limitedBy: "CAP" });
+    expect(planRecovery({ ...room, items: [] })).toEqual([]);
+  });
+
+  it("refuses a negative balance", () => {
+    expect(() => planRecovery({ ...room, items: [{ id: "a", balanceKobo: -1 as Kobo }] })).toThrow(MoneyError);
   });
 });

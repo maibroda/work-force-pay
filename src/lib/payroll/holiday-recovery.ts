@@ -59,3 +59,30 @@ export function recoveryTake(input: RecoveryInput): RecoveryTake {
   const limitedBy = takenKobo === input.owedKobo ? "NONE" : capRoomKobo <= netRoomKobo ? "CAP" : "NET_PAY";
   return { takenKobo, remainingKobo, capKobo, capRoomKobo, netRoomKobo, limitedBy };
 }
+
+export interface RecoveryItem {
+  id: string;
+  /** The balance still owed on this adjustment, in whole kobo. */
+  balanceKobo: Kobo;
+}
+
+export interface PlannedCut extends RecoveryTake {
+  id: string;
+  /** The balance owed before this payroll's cut. */
+  balanceKobo: Kobo;
+}
+
+/**
+ * Piece C2: one person's overpayments share ONE payroll's room. They are taken in the order given (the pay run gives the oldest holiday first); each takes what it can under the cap and net pay, and the next one sees the earlier cuts as
+ * deductions already in the payroll, so together they never pass the cap. Every item is reported, with nothing taken when no room is left.
+ */
+export function planRecovery(input: { items: readonly RecoveryItem[]; totalEarningsKobo: Kobo; capPct: string | number; otherDeductionsKobo: Kobo; statutoryKobo: Kobo }): PlannedCut[] {
+  const cuts: PlannedCut[] = [];
+  let other = input.otherDeductionsKobo;
+  for (const item of input.items) {
+    const r = recoveryTake({ owedKobo: item.balanceKobo, totalEarningsKobo: input.totalEarningsKobo, capPct: input.capPct, otherDeductionsKobo: other, statutoryKobo: input.statutoryKobo });
+    cuts.push({ ...r, id: item.id, balanceKobo: item.balanceKobo });
+    other = sumKobo([other, r.takenKobo]);
+  }
+  return cuts;
+}

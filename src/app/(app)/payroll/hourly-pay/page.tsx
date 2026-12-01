@@ -105,7 +105,7 @@ export default async function HourlyPayPage() {
           )}
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          <b>This switch changes no payroll yet</b>: the pay run does not recover anything, and an overpayment still waits for a deduction entered by hand. It is off by default and is changed only with a reason. Recovery takes money out of a person&apos;s pay: it must not be switched on for a
+          While it is <b>on</b>, a regular payroll recovers an overpayment (up to the cap on deductions, never below zero net pay, the rest carried to the next payroll) as a Recovery deduction; while it is <b>off</b> nothing is recovered and an overpayment waits for a deduction entered by hand. It is off by default and is changed only with a reason. Recovery takes money out of a person&apos;s pay: it must not be switched on for a
           production company until the legal and payroll-tax review of deductions from wages is recorded.
         </p>
       </Section>
