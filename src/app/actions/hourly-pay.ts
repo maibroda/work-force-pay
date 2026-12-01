@@ -1,6 +1,7 @@
 "use server";
 import { actFor } from "./_run";
 import * as hp from "@/server/services/hourly-pay";
+import * as rec from "@/server/services/holiday-recovery";
 const act = actFor("hourly-pay.ts");
 
 type V = Record<string, unknown>;
@@ -12,6 +13,14 @@ export async function setHourlyPayAction(enabled: boolean) {
   return act("settings.manage", async (ctx) => {
     await hp.setHourlyPayEnabled(ctx, enabled);
     return { message: enabled ? "Hourly pay is switched on." : "Hourly pay is switched off. Nothing already agreed is deleted." };
+  }, PATHS);
+}
+
+/** A company administrator switches the recovery of overpaid holiday pay on or off, always with a reason. Nothing in the pay run uses it yet (piece C2). */
+export async function setHolidayRecoveryAction(enabled: boolean, reason?: string) {
+  return act("settings.manage", async (ctx) => {
+    await rec.setHolidayRecoveryEnabled(ctx, enabled, reason ?? "");
+    return { message: enabled ? "Recovery of overpaid holiday pay is switched on." : "Recovery of overpaid holiday pay is switched off." };
   }, PATHS);
 }
 

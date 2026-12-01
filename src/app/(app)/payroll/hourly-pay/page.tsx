@@ -19,8 +19,10 @@ import {
   proposeHourlyRateAction,
   rejectCompensationTypeAction,
   rejectHourlyRateAction,
+  setHolidayRecoveryAction,
   setHourlyPayAction,
 } from "@/app/actions/hourly-pay";
+import { getHolidayRecoverySwitch } from "@/server/services/holiday-recovery";
 
 const SCOPE_LABEL: Record<string, string> = { EMPLOYEE: "One employee", CONTRACT_CATEGORY: "A contract and job role", CATEGORY: "A job role" };
 
@@ -48,7 +50,7 @@ export default async function HourlyPayPage() {
         </Section>
       </>
     );
-  const [{ rates }, { records }, o] = await Promise.all([listHourlyRates(ctx), listCompensationTypes(ctx), options(ctx)]);
+  const [{ rates }, { records }, o, recovery] = await Promise.all([listHourlyRates(ctx), listCompensationTypes(ctx), options(ctx), getHolidayRecoverySwitch(ctx)]);
   const propose = can(ctx.role, "payroll.run");
   const approve = can(ctx.role, "payrate.approve");
   const today = new Date();
@@ -86,6 +88,27 @@ export default async function HourlyPayPage() {
           ) : undefined
         }
       />
+      <Section title="Recovery of overpaid holiday pay" description="A holiday paid as not worked, then worked, can mean a person was paid too much (a holiday adjustment with a negative difference).">
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <StatusBadge status={recovery.enabled ? "ON" : "OFF"} />
+          {recovery.changedBy && recovery.changedAt ? (
+            <span className="text-muted-foreground">
+              Changed by {recovery.changedBy} on {fmtDate(recovery.changedAt)}: {recovery.reason}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">Never switched on.</span>
+          )}
+          {switchRight && (
+            <ActionButton action={setHolidayRecoveryAction.bind(null, !recovery.enabled)} reason variant={recovery.enabled ? "outline" : "success"}>
+              {recovery.enabled ? "Switch recovery off" : "Switch recovery on"}
+            </ActionButton>
+          )}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          <b>This switch changes no payroll yet</b>: the pay run does not recover anything, and an overpayment still waits for a deduction entered by hand. It is off by default and is changed only with a reason. Recovery takes money out of a person&apos;s pay: it must not be switched on for a
+          production company until the legal and payroll-tax review of deductions from wages is recorded.
+        </p>
+      </Section>
       <Section title="Hourly rates in force today" description="The most specific applies: the employee's own, then the contract and job role, then the job role." flush>
         {inForce.length ? (
           <Table>
