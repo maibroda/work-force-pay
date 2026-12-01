@@ -8,7 +8,8 @@ import { loadApprovedBases } from "./pay-basis";
 import { holidayContext } from "./holidays";
 import { getLeavePolicy } from "./leave";
 import { num } from "@/lib/money";
-import { asKobo, koboToString, roundPlaces, sumKobo } from "@/lib/money-exact";
+import { asKobo, koboFromNaira, koboToNumber, koboToString, roundPlaces, subKobo, sumKobo } from "@/lib/money-exact";
+import { planRecovery } from "@/lib/payroll/holiday-recovery";
 import { missingStateSeverity, normaliseState } from "@/lib/nigeria-states";
 import { buildHourlyEarnings, valueOfMinutes } from "@/lib/payroll/hourly-earnings";
 import { addLeavePay, leaveWithoutBasic } from "@/lib/payroll/hourly-leave-pay";
@@ -37,6 +38,7 @@ import { submissionBlockers, varianceIssues } from "./payroll-controls";
 import { loadSickPay, loadWithdrawnSickPay, sickDaysAlreadyPaid, allowanceDaysAlreadyPaid } from "./sick-pay";
 import { holidayPaidAndWorkedFinding, holidayPaidByDate, loadHolidayPay } from "./holiday-pay";
 import { escalatedAdjustments, loadAdjustmentPay, markAdjustmentsApplied } from "./holiday-adjustments";
+import { holidayRecoveryEnabled, loadRecoveryBalances, recoveryFinding, recoveryNoPayFinding, saveRecoveryCuts, type SavedCut } from "./holiday-recovery";
 import { hourlyDecreaseFinding, hourlyFindings, hourlyRateConflict, isHourlyOn, loadHourlyForPeriod, loadLateHourly, loadPayslipAllowances, loadPayslipHourly, monthlyRateWhileHourly, saveHourlyPieces } from "./hourly-payroll";
 import { loadRateBook } from "./rates";
 import { employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from "./statutory";
@@ -453,7 +455,12 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
     structureFor: (q) => a.book.structureFor(q.contractId, q.categoryId, new Date(`${q.date}T00:00:00Z`)),
     namesOf: (beatId) => a.hourly.names.get(beatId) ?? { clientName: "", beatName: "" },
     people: new Map(a.employees.map((x) => [x.id, { categoryId: x.categoryId, label: `${x.employeeNumber} ${fullName(x)}` }])),
+    recoveryOn: await holidayRecoveryEnabled(ctx.orgId),
   });
+  // overpaid holiday pay to recover from this payroll (piece C2): empty unless the company's recovery switch is on, and only for the earliest open period that may take it
+  const recovery = await loadRecoveryBalances(db, { orgId: ctx.orgId, period, currentRunId: run?.id });
+  const recoveredFor = new Set<string>();
+  const savedCuts: SavedCut[] = [];
   for (const f of adjustments.findings) issues.push({ employeeId: f.employeeId, category: f.category, severity: f.severity, code: f.code, message: f.message });
   const piecesByEmp = new Map<string, typeof a.hourly.pieces>();
   for (const p of a.hourly.pieces) {
@@ -613,6 +620,28 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
     // once more with them included. Pure/cheap function; a second pass costs nothing meaningful.
     const recurring = recurringDeductionsFor(a, emp.id, days, res.totalEarnings);
     if (recurring.length) res = calculateEmployeePayroll(buildInput([...adHocDeductions, ...recurring]));
+    // recovery of overpaid holiday pay (piece C2): after PAYE, pension, NHF and the other deductions are known, the person's overpayments share the room under the cap (the payroll rule's percentage of total earnings, less the other deductions) and
+    // the room that keeps net pay at zero or above, oldest holiday first; each cut is a Recovery deduction and the rest stays owed for the next payroll
+    const owedHere = recovery.get(emp.id);
+    if (owedHere?.length) {
+      recoveredFor.add(emp.id);
+      const plan = planRecovery({
+        items: owedHere.map((x) => ({ id: x.adjustmentId, balanceKobo: x.balanceKobo })),
+        totalEarningsKobo: koboFromNaira(res.totalEarnings),
+        capPct: a.rules.maxDeductionPctOfGross,
+        otherDeductionsKobo: koboFromNaira(res.otherDeductions),
+        statutoryKobo: sumKobo([koboFromNaira(res.paye.paye), koboFromNaira(res.employeePension), koboFromNaira(res.employeeNhf)]),
+      });
+      const takes: EngineDeductionInput[] = [];
+      for (const cut of plan) {
+        const item = owedHere.find((x) => x.adjustmentId === cut.id)!;
+        const after = subKobo(cut.balanceKobo, cut.takenKobo);
+        savedCuts.push({ employeeId: emp.id, adjustmentId: cut.id, date: item.date, takenKobo: cut.takenKobo, balanceAfterKobo: after });
+        if (cut.takenKobo > 0) takes.push({ id: cut.id, type: "RECOVERY", amount: koboToNumber(cut.takenKobo), authorityReference: `HOLIDAY-ADJUSTMENT ${cut.id}`, reason: `holiday adjustment (${item.date})${after > 0 ? `; NGN ${koboToString(after)} still owed` : ""}` });
+        if (after > 0) issues.push(recoveryFinding({ employeeId: emp.id, label: `${emp.employeeNumber} ${fullName(emp)}`, date: item.date, takenKobo: cut.takenKobo, balanceAfterKobo: after, limitedBy: cut.limitedBy, periodName: period.name }));
+      }
+      if (takes.length) res = calculateEmployeePayroll(buildInput([...adHocDeductions, ...recurring, ...takes]));
+    }
     // the minimum-pay warning (H13): a person paid only by the hour who earned less from hours than the figure in the payroll rules (0 = no check). A warning only: pay is not blocked and not changed.
     if (a.rules.hourlyMinMonthlyPayKobo > 0 && he.sites.length && res.monthlyGross === 0) {
       const f = minimumPayFinding({ employeeId: emp.id, label: `${emp.employeeNumber} ${fullName(emp)}`, periodName: period.name, hourlyGross: sumKobo(he.sites.flatMap((s) => [...s.lines.map((l) => asKobo(l.amountKobo)), ...(s.allowances ?? []).map((x) => asKobo(x.amountKobo))])), minimum: a.rules.hourlyMinMonthlyPayKobo });
@@ -621,6 +650,11 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
     rows.push({ emp, res });
   }
 
+  for (const [employeeId, items] of recovery) {
+    if (recoveredFor.has(employeeId)) continue;
+    const who = a.employees.find((x) => x.id === employeeId) ?? (await db.employee.findFirst({ where: { id: employeeId, organizationId: ctx.orgId }, select: { employeeNumber: true, firstName: true, middleName: true, lastName: true } }));
+    for (const item of items) issues.push(recoveryNoPayFinding({ employeeId, label: who ? `${who.employeeNumber} ${fullName(who)}` : "A person", date: item.date, balanceKobo: item.balanceKobo, periodName: period.name }));
+  }
   if (holidaysUnconfirmed)
     issues.push({
       employeeId: null,
@@ -707,6 +741,8 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
       if (allowanceData.length) await tx.hourlyAllowanceLine.createMany({ data: allowanceData });
       await tx.hourlyPayPiece.deleteMany({ where: { runId } }); // a recalculation starts again (the records above were deleted, and their marks with them; any that had no record go too)
       await saveHourlyPieces(tx, pieceData);
+      // the recoveries this payroll took, linked to the run and each person's record (a payroll calculated again replaces its own cuts)
+      await saveRecoveryCuts(ctx, tx, runId, new Map(recordData.map((r) => [r.employeeId, r.id as string])), savedCuts);
 
       const overrideKey = (i: { code: string; employeeId: string | null; message: string }) =>
         `${i.code}|${i.employeeId ?? ""}|${i.message}`;
@@ -1448,7 +1484,7 @@ export async function createSupplementaryRun(ctx: Ctx, periodId: string, descrip
   for (const w of withdrawnSick) issues.push({ employeeId: w.employeeId, category: w.category, severity: w.severity, code: w.code, message: w.message });
   const late = a.late!; // a supplementary run always loads the late hours
   // a late shift on a holiday paid as not worked is held back while a holiday adjustment settles it: say so for the ones waiting; approved adjustments with no open payroll to take them are escalated (pieces B and D)
-  for (const h of late.held.filter((x) => x.status !== "APPLIED")) {
+  for (const h of late.held.filter((x) => x.status === "PROPOSED" || x.status === "APPROVED")) {
     const who = await db.employee.findFirst({ where: { id: h.employeeId, organizationId: ctx.orgId }, select: { employeeNumber: true, firstName: true, lastName: true } });
     issues.push({ employeeId: h.employeeId, category: "ATTENDANCE", severity: "WARNING", code: "HOLIDAY_ADJUSTMENT_HELD", message: `${who ? `${who.employeeNumber} ${who.firstName} ${who.lastName}` : "A person"} worked the public holiday on ${h.date} after it was paid as a day not worked. The shift is not paid by this payroll: a holiday adjustment ${h.status === "PROPOSED" ? "is waiting for review" : "is approved and will be paid by the next open payroll"}.` });
   }

@@ -108,11 +108,11 @@ export async function proposeHolidayAdjustments(ctx: Ctx, tx: Tx, entry: { id: s
  * The holiday adjustments of the company (a reader of payroll), newest first. Each one carries `nextOpenPeriod`: the open payroll period that would take it (the earliest open period after the one that paid the day as not
  * worked), or null when there is none (an approved adjustment with none is escalated).
  */
-export async function listHolidayAdjustments(ctx: Ctx, filter: { status?: "PROPOSED" | "APPROVED" | "REJECTED" | "APPLIED" } = {}) {
+export async function listHolidayAdjustments(ctx: Ctx, filter: { status?: "PROPOSED" | "APPROVED" | "REJECTED" | "APPLIED" | "RECOVERING" | "RECOVERED" } = {}) {
   assertCan(ctx, "payroll.view");
   const rows = await db.holidayAdjustment.findMany({
     where: { organizationId: ctx.orgId, ...(filter.status ? { status: filter.status } : {}) },
-    include: { employee: { select: { employeeNumber: true, firstName: true, middleName: true, lastName: true } } },
+    include: { employee: { select: { employeeNumber: true, firstName: true, middleName: true, lastName: true } }, recoveries: { select: { amount: true } } },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
   });
   const ends = new Map<string, Date | null>();
@@ -125,7 +125,10 @@ export async function listHolidayAdjustments(ctx: Ctx, filter: { status?: "PROPO
       const p = end ? await nextOpenPeriodAfter(db, ctx.orgId, end) : null;
       next = p ? { id: p.id, name: p.name } : null;
     }
-    out.push({ ...r, nextOpenPeriod: next });
+    // what a negative adjustment has recovered so far and what is still owed (zero for any other kind)
+    const owed = r.netDifference !== null && toKobo(r.netDifference) < 0 ? subKobo(0 as Kobo, toKobo(r.netDifference)) : (0 as Kobo);
+    const recovered = sumKobo(r.recoveries.map((c) => toKobo(c.amount)));
+    out.push({ ...r, nextOpenPeriod: next, recovered: koboToString(recovered), stillOwed: koboToString(owed > recovered ? subKobo(owed, recovered) : (0 as Kobo)) });
   }
   return out;
 }
@@ -169,7 +172,7 @@ export async function reviewHolidayAdjustment(ctx: Ctx, id: string, decision: "A
 // ─────────────── Pieces B and D: holding back the late shift, and paying the net difference in the next open payroll ───────────────
 
 /** The earliest OPEN period after the one that paid the day as not worked (the founder's "next open payroll"); null when there is none. */
-async function nextOpenPeriodAfter(tx: Tx, orgId: string, originalPeriodEnd: Date) {
+export async function nextOpenPeriodAfter(tx: Tx, orgId: string, originalPeriodEnd: Date) {
   return tx.payrollPeriod.findFirst({
     where: { organizationId: orgId, startDate: { gt: originalPeriodEnd }, status: { notIn: FINAL_PERIOD } },
     orderBy: { startDate: "asc" },
@@ -178,7 +181,7 @@ async function nextOpenPeriodAfter(tx: Tx, orgId: string, originalPeriodEnd: Dat
 }
 
 /** The end of the period of the payroll that paid the day as not worked. */
-async function originalPeriodEnd(tx: Tx, orgId: string, originalRunId: string): Promise<Date | null> {
+export async function originalPeriodEnd(tx: Tx, orgId: string, originalRunId: string): Promise<Date | null> {
   const run = await tx.payrollRun.findFirst({ where: { id: originalRunId, organizationId: orgId }, select: { period: { select: { endDate: true } } } });
   return run?.period.endDate ?? null;
 }
@@ -187,9 +190,9 @@ async function originalPeriodEnd(tx: Tx, orgId: string, originalRunId: string): 
  * Piece D: the days (person and date) whose late shift is HELD BACK from a supplementary payroll because a holiday adjustment settles it: one waiting for review, one approved and waiting for the next open payroll, and one
  * already applied. A REJECTED adjustment holds nothing: its shift is paid by the supplementary payroll as before. Read for ONE company, for the days of one period.
  */
-export async function heldShiftDays(tx: Tx, orgId: string, from: Date, to: Date): Promise<Array<{ employeeId: string; date: string; status: "PROPOSED" | "APPROVED" | "APPLIED" }>> {
-  const rows = await tx.holidayAdjustment.findMany({ where: { organizationId: orgId, holidayDate: { gte: from, lte: to }, status: { in: ["PROPOSED", "APPROVED", "APPLIED"] } }, select: { employeeId: true, holidayDate: true, status: true } });
-  return rows.map((r) => ({ employeeId: r.employeeId, date: iso(r.holidayDate), status: r.status as "PROPOSED" | "APPROVED" | "APPLIED" }));
+export async function heldShiftDays(tx: Tx, orgId: string, from: Date, to: Date): Promise<Array<{ employeeId: string; date: string; status: "PROPOSED" | "APPROVED" | "APPLIED" | "RECOVERING" | "RECOVERED" }>> {
+  const rows = await tx.holidayAdjustment.findMany({ where: { organizationId: orgId, holidayDate: { gte: from, lte: to }, status: { in: ["PROPOSED", "APPROVED", "APPLIED", "RECOVERING", "RECOVERED"] } }, select: { employeeId: true, holidayDate: true, status: true } });
+  return rows.map((r) => ({ employeeId: r.employeeId, date: iso(r.holidayDate), status: r.status as "PROPOSED" | "APPROVED" | "APPLIED" | "RECOVERING" | "RECOVERED" }));
 }
 
 /** Approved adjustments that no open period can take: there is no open period after the original one. A supplementary payroll raises each as a critical finding (an authorised way is needed, for example opening the next period). */
@@ -220,6 +223,8 @@ export interface AdjustmentPayArgs {
   namesOf: (beatId: string) => { clientName: string; beatName: string };
   /** The people in the payroll and their job role. */
   people: ReadonlyMap<string, { categoryId: string; label: string }>;
+  /** The company's recovery switch is ON: an overpayment (a negative net) is then recovered by the payroll's own recovery step, so no "not available yet" finding is raised here. */
+  recoveryOn?: boolean;
 }
 
 /**
@@ -245,6 +250,7 @@ export async function loadAdjustmentPay(tx: Tx, a: AdjustmentPayArgs): Promise<{
     }
     const net = toKobo(adj.netDifference);
     if (net < 0) {
+      if (a.recoveryOn) continue; // recovered by the payroll's recovery step (piece C2)
       out.findings.push({ employeeId: adj.employeeId, category: "DEDUCTIONS", severity: "CRITICAL", code: "HOLIDAY_ADJUSTMENT_RECOVERY_PENDING", message: `${who.label} was paid more for the public holiday on ${date} (as a day not worked) than the shift they worked that day is worth: about NGN ${naira(subKobo(0 as Kobo, net))} too much. Recovering an overpayment from pay is not available yet, so the holiday adjustment stays approved and nothing is taken: enter a deduction by hand if it is to be recovered.` });
       continue;
     }

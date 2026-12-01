@@ -49,7 +49,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `hourly-recovery-c1`, one migration: 20270111090000_holiday_recovery_tables)
+## Not yet merged (branch `hourly-recovery-c2`, no migration)
+
+- **Recovery of overpaid holiday pay, piece C2: THIS CHANGES PAY when the company's recovery switch is ON (it is OFF by default).** A regular payroll recovers an overpayment (an approved holiday adjustment with a **negative net difference**) as a normal **"Recovery" deduction** on the payslip, after PAYE, pension and NHF are known: the **smallest** of what is still owed, the **cap** (33.33% of the payroll's total earnings, less the other deductions already in it) and the room that keeps **net pay at zero or above**. The rest is **carried to the next payroll**. Several overpayments of one person share the room, oldest holiday first; the **earliest open period** takes it, so two open payrolls never take the same one.
+- **Once only, audited:** one cut for each adjustment and payroll run, linked to the run and the person's record; the adjustment becomes **recovering** then **recovered**; calculating the same payroll again **replaces its cut and never adds**; each new or changed cut and each change of status is audited with ids and numbers only. A warning in every payroll while a balance remains; a person with no pay in the payroll gets a warning that nothing was recovered.
+- **The late shift stays settled** (never paid again) while the adjustment is recovering or recovered; **supplementary payrolls take no recovery**. With the switch OFF nothing is taken and the earlier critical finding is raised as before. The Holiday adjustments list shows what has been recovered and what is still owed.
+- **Not built:** waiving a balance, the hand-off of a leaver's balance to the exit settlement and recording the notice date (piece C3). **Recovery must not be switched on for a production company until the legal review of deductions from wages (P6) is recorded.**
+- **No migration.** **Tests (written first):** `tests/unit/holiday-recovery.test.ts` (14) and `tests/integration/holiday-recovery-pay.test.ts` (6). Explain-back note: `docs/plans/hourly-holiday-recovery-c2-explain-back.md`.
+
+## Merged in #276 (one migration: 20270111090000_holiday_recovery_tables)
 
 - **Recovery of overpaid holiday pay, piece C1 (the rule, the records and the switch). THIS CHANGES NO PAY.** A pure rule works out how much of an overpayment one payroll may take: the **smallest** of what is still owed, the **room under the cap** (33.33% of the payroll's total earnings, rounded half up once, less the other deductions already in it) and the room that keeps **net pay at zero or above** after PAYE, pension, NHF and the other deductions. What is not taken stays owed. Nothing in the pay run calls it yet.
 - **Records, empty for now:** a table of recovery cuts (at most one for each adjustment and payroll run), the statuses "recovering" and "recovered", and a notice date on the adjustment.
