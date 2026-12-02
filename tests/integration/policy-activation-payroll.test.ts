@@ -72,6 +72,9 @@ beforeAll(async () => {
   await db.$transaction((tx) => copyStatutoryRules(tx, dss.id, bureauId));
   demo = await buildDemoClient(staff, { name: `Policy Gate Facilities ${uid()}`, code: `PG${uid()}${uid()}` });
   await finishDemoMonth(demo);
+  // The client's payroll rules are copies of the shared demonstration company's, and other tests leave far-future versions of their own there (leave pay 10%, another averaging method). The values a review approves are compared with EVERY
+  // version in force today or later, so keep only what is in force today: this test is about the gate, not about what other tests left behind (found in CI, where those versions are present).
+  await db.payrollRule.deleteMany({ where: { organizationId: demo.client.id, effectiveFrom: { gt: new Date() } } });
   nov = await createPeriod(demo.founder, DEMO_MONTH.year, 11);
   // the founder (super administrator) of the bureau grants the right to record a review to a named person
   const superAdmin = await person(bureauId, "SUPER_ADMIN", "superadmin");
