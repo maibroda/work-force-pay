@@ -246,7 +246,6 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/compliance/access": "core",
   "/compliance/activation": "core",
   "/compliance/findings": "core",
-  "/api/compliance/adviser-pack": "core",
   "/compliance/policies": "core",
   "/compliance/policies/[ref]": "core",
   "/payroll/settlements": "payroll",
@@ -425,6 +424,7 @@ export const ACTION_MODULES: Record<string, EntryModule> = {
 };
 
 export const API_MODULES: Record<string, EntryModule> = {
+  "/api/compliance/adviser-pack": "core",
   "/api/crm/proposals/[id]/pdf": "bureau",
   "/api/data-requests/[id]/export": "core",
   "/api/documents/file": "hr",
