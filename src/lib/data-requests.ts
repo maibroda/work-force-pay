@@ -39,4 +39,5 @@ export const WITHHELD_NOTES = [
   "Other people's personal details: for guarantors and referees only a name, relationship and status are shown, not their contact details or ID numbers.",
   "Security and system logs, and the audit trail of who has used the system.",
   "The words typed about an hourly shift (a rejection note or the reason for a correction); the shift itself, with its times and approved hours, is included.",
+  "The words HR typed when it rejected or cancelled a spell of sickness (the spell itself, with its dates, working days, status and the reference of its certificate, is included). The system holds no diagnosis or health detail.",
 ] as const;

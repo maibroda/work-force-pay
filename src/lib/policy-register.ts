@@ -62,8 +62,8 @@ export const POLICY_DEFINITIONS: readonly PolicyDefinition[] = [
     ref: "P7",
     name: "Sensitive sickness data",
     category: "Privacy",
-    governs: ["Access to medical certificates and sickness records", "Retention of sickness records", "What the audit log may hold"],
-    summary: "As built: medical certificates are in the restricted document store, supervisors do not see sickness records, every opening of a sensitive document is audited, and the audit log holds ids and numbers only, never an illness.",
+    governs: ["Access to medical certificates and sickness records", "The record of who opened sickness records, and who was refused", "Retention of sickness records", "What the audit log may hold"],
+    summary: "As built: medical certificates are in the restricted document store, supervisors do not see sickness records, every opening of a sensitive document is audited, every opening of the sickness records by someone else is recorded by reference and not by person (and a refused attempt is recorded), a person's own data export includes their sickness spells, and the audit log holds ids and numbers only, never an illness.",
   },
 ];
 

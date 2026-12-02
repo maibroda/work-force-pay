@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { sensitiveAccessLog } from "@/server/services/sensitive-access";
-import { ACCESS_KINDS, ACCESS_KIND_LABELS, UNUSUAL_EMPLOYEES_PER_DAY, UNUSUAL_RECORDS_PER_DAY, type AccessKind } from "@/lib/sensitive-access";
+import { ACCESS_KINDS, ACCESS_KIND_LABELS, SICKNESS_OPERATION_LABELS, UNUSUAL_EMPLOYEES_PER_DAY, UNUSUAL_RECORDS_PER_DAY, type AccessKind } from "@/lib/sensitive-access";
 import { fmtDate } from "@/lib/dates";
 import { Empty, FilterBar, FilterField, PageHeader, Section, Stat, StatGrid } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +9,7 @@ import { Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
 /** What a count is a count of, for a list of records. The log shows a record by its own reference (a case number), never by the employee it is about. */
-const COUNT_NOUN: Partial<Record<AccessKind, string>> = { WELFARE_CASE: "welfare cases", CONFIDENTIAL_CASE: "confidential cases", DISCIPLINARY_CASE: "disciplinary cases", SUCCESSION: "successors", SANCTION: "sanction(s)", IMPROVEMENT_PLAN: "plans", CANDIDATE_ASSESSMENT: "candidates" };
+const COUNT_NOUN: Partial<Record<AccessKind, string>> = { SICKNESS: "sickness records or certificates", WELFARE_CASE: "welfare cases", CONFIDENTIAL_CASE: "confidential cases", DISCIPLINARY_CASE: "disciplinary cases", SUCCESSION: "successors", SANCTION: "sanction(s)", IMPROVEMENT_PLAN: "plans", CANDIDATE_ASSESSMENT: "candidates" };
 
 const when = (d: Date) => `${fmtDate(d)} ${d.toISOString().slice(11, 16)} UTC`;
 
@@ -123,6 +123,29 @@ export default async function SensitiveAccessPage({ searchParams }: { searchPara
           </TBody>
         </Table>
         {!log.entries.length && <Empty>Nothing recorded in this period.</Empty>}
+      </Section>
+      <Section title="Refused attempts at sickness records" description="Someone tried to record, approve, cancel or read a sickness record they may not, and was refused. Each is shown by what was tried and the record's own reference, never by the person it was about.">
+        <Table>
+          <THead>
+            <TR>
+              <TH>When</TH>
+              <TH>Who tried</TH>
+              <TH>What</TH>
+              <TH>Record</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {log.refusals.map((r) => (
+              <TR key={r.id}>
+                <TD className="text-xs">{when(r.at)}</TD>
+                <TD>{r.userName}</TD>
+                <TD className="text-xs">{SICKNESS_OPERATION_LABELS[r.operation]}</TD>
+                <TD className="text-xs">{r.reference ?? "—"}</TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+        {!log.refusals.length && <Empty>No refused attempt in this period.</Empty>}
       </Section>
     </>
   );
