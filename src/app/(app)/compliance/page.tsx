@@ -27,7 +27,9 @@ export default async function ComplianceOverviewPage() {
       <Section title="What this register does, and does not, do yet" description="Be careful how you read it.">
         <ul className="list-disc space-y-1 pl-5 text-sm">
           <li>Every policy is <b>OUTSTANDING</b> until a person the founder has authorised records the adviser&apos;s review, with evidence. The software never fills in a reviewer, a date, an outcome or any wording of its own.</li>
-          <li>Recording a review <b>does not yet stop a setting being switched on</b>. That control, the production activation gate, is the next piece. Until it exists, the screens and the review register are the control.</li>
+          <li>
+            In a <b>production company</b>, hourly pay and the recovery of overpaid holiday pay can be switched on only through an <Link className="text-primary underline" href="/compliance/activation">activation request</Link> that a second, granted person approves, and only while the reviews they depend on are recorded as <b>approved as built</b>. In any other company, and for every other setting, a review being recorded <b>does not stop anything being switched on</b>.
+          </li>
           <li>A policy being set up in the software, and a policy being approved in law, are different things. This register shows both and never treats one as the other.</li>
           {!reg.owner.sameCompany && <li>Reviews for this company are kept in the bureau&apos;s register.</li>}
         </ul>

@@ -143,6 +143,7 @@ export const PERMISSIONS = [
   "policy.view", // the register of the payroll policies and their legal reviews (legal governance, piece G1)
   "policy.grants.manage", // grant and revoke the right to record a legal review: the founder only
   "policy.founder.decide", // the founder's decision on a policy the adviser found in conflict: the founder only
+  "policy.production.set", // mark a company as a production company, so the activation gate guards it (legal governance, piece G2): the founder only
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -171,7 +172,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
   SUPER_ADMIN: ALL.filter((p) => p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
-  COMPANY_ADMIN: ALL.filter((p) => p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  COMPANY_ADMIN: ALL.filter((p) => p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [
     "policy.view",
     "probation.view",

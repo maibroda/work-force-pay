@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
+import { isProductionOrg } from "@/server/services/policy-gate";
 import { fmtDate } from "@/lib/dates";
 import { naira, num } from "@/lib/money";
 import { compensationTypeOn } from "@/lib/payroll/hourly-rates";
@@ -30,6 +32,7 @@ export default async function HourlyPayPage() {
   const ctx = await requirePage("payroll.view");
   const enabled = await hourlyPayEnabled(ctx.orgId);
   const switchRight = can(ctx.role, "settings.manage");
+  const production = await isProductionOrg(ctx.orgId); // a production company switches on only through an activation request (legal governance, piece G2)
   if (!enabled)
     return (
       <>
@@ -38,7 +41,11 @@ export default async function HourlyPayPage() {
           <p className="text-sm text-muted-foreground">
             Nothing here is in use. When it is switched on you can agree hourly rates (proposed by the payroll team, approved by a payroll manager) and record who is paid by the hour; the pay run then pays the approved hours of those people at the agreed rates. Until then every employee is paid as before.
           </p>
-          {switchRight ? (
+          {production ? (
+            <p className="mt-3 text-sm">
+              This is a production company, so hourly pay can be switched on only through an <Link className="text-primary underline" href="/compliance/activation">activation request</Link> (the legal reviews recorded as approved, and a second person to approve).
+            </p>
+          ) : switchRight ? (
             <div className="mt-3">
               <ActionButton action={setHourlyPayAction.bind(null, true)} confirm="Switch hourly pay on for this company?" variant="success">
                 Switch hourly pay on
@@ -98,15 +105,20 @@ export default async function HourlyPayPage() {
           ) : (
             <span className="text-muted-foreground">Never switched on.</span>
           )}
-          {switchRight && (
+          {switchRight && (recovery.enabled || !production) && (
             <ActionButton action={setHolidayRecoveryAction.bind(null, !recovery.enabled)} reason variant={recovery.enabled ? "outline" : "success"}>
               {recovery.enabled ? "Switch recovery off" : "Switch recovery on"}
             </ActionButton>
           )}
+          {production && !recovery.enabled && (
+            <Link className="text-primary underline" href="/compliance/activation">
+              Ask for it through an activation request
+            </Link>
+          )}
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          While it is <b>on</b>, a regular payroll recovers an overpayment (up to the cap on deductions, never below zero net pay, the rest carried to the next payroll) as a Recovery deduction; while it is <b>off</b> nothing is recovered and an overpayment waits for a deduction entered by hand. It is off by default and is changed only with a reason. Recovery takes money out of a person&apos;s pay: it must not be switched on for a
-          production company until the legal and payroll-tax review of deductions from wages is recorded.
+          While it is <b>on</b>, a regular payroll recovers an overpayment (up to the cap on deductions, never below zero net pay, the rest carried to the next payroll) as a Recovery deduction; while it is <b>off</b> nothing is recovered and an overpayment waits for a deduction entered by hand. It is off by default and is changed only with a reason. Recovery takes money out of a person&apos;s pay: in a production company it can be switched on only through an
+          activation request, while the legal and payroll-tax review of deductions from wages (P6) is recorded as approved as built, and a second person approves it.
         </p>
       </Section>
       <Section title="Hourly rates in force today" description="The most specific applies: the employee's own, then the contract and job role, then the job role." flush>

@@ -14,6 +14,7 @@ import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { nextOpenPeriodAfter, originalPeriodEnd } from "./holiday-adjustments";
 import { hourlyPayEnabled } from "./hourly-pay";
+import { refuseDirectSwitchOn } from "./policy-gate";
 
 export async function holidayRecoveryEnabled(orgId: string, client: Tx | typeof db = db): Promise<boolean> {
   const row = await client.hourlyPaySetting.findUnique({ where: { organizationId: orgId }, select: { holidayRecoveryEnabled: true } });
@@ -35,21 +36,30 @@ export async function getHolidayRecoverySwitch(ctx: Ctx) {
   };
 }
 
-/** Switches the recovery of overpaid holiday pay on or off for the company, with a reason. A change that changes nothing is refused (and not audited). */
+/** Makes the change and audits it, with its checks (hourly pay on, a reason, a real change). NO activation gate: the callers are `setHolidayRecoveryEnabled` (which applies it) and the approval of an activation request (piece G2), which has checked it itself. */
+export async function applyHolidayRecoveryEnabled(ctx: Ctx, tx: Tx, enabled: boolean, reason: string) {
+  const why = (reason ?? "").trim();
+  if (!(await hourlyPayEnabled(ctx.orgId, tx))) throw new BusinessError("Hourly pay is not switched on for this company. A company administrator can switch it on.");
+  if (why.length < 3) throw new BusinessError("Give a reason for switching the recovery of overpaid holiday pay on or off.");
+  const current = await holidayRecoveryEnabled(ctx.orgId, tx);
+  if (current === enabled) throw new BusinessError(`The recovery of overpaid holiday pay is already ${enabled ? "on" : "off"}.`);
+  const row = await tx.hourlyPaySetting.update({
+    where: { organizationId: ctx.orgId },
+    data: { holidayRecoveryEnabled: enabled, holidayRecoveryChangedBy: ctx.name, holidayRecoveryChangedByUserId: ctx.userId, holidayRecoveryChangedAt: new Date(), holidayRecoveryReason: why },
+  });
+  await logAudit(ctx, { action: "HOLIDAY_RECOVERY_SWITCH", entity: "HourlyPaySetting", entityId: row.id, oldValue: { enabled: current }, newValue: { enabled }, reason: why }, tx);
+  return row;
+}
+
+/**
+ * Switches the recovery of overpaid holiday pay on or off for the company, with a reason. A change that changes nothing is refused (and not audited).
+ * In a PRODUCTION company it can only be switched ON through an activation request that a second person approves, and only while the review of P6 is recorded as approved as built (legal governance, piece G2); switching it off is always allowed.
+ */
 export async function setHolidayRecoveryEnabled(ctx: Ctx, enabled: boolean, reason: string) {
   assertCan(ctx, "settings.manage");
-  const why = (reason ?? "").trim();
   return db.$transaction(async (tx) => {
-    if (!(await hourlyPayEnabled(ctx.orgId, tx))) throw new BusinessError("Hourly pay is not switched on for this company. A company administrator can switch it on.");
-    if (why.length < 3) throw new BusinessError("Give a reason for switching the recovery of overpaid holiday pay on or off.");
-    const current = await holidayRecoveryEnabled(ctx.orgId, tx);
-    if (current === enabled) throw new BusinessError(`The recovery of overpaid holiday pay is already ${enabled ? "on" : "off"}.`);
-    const row = await tx.hourlyPaySetting.update({
-      where: { organizationId: ctx.orgId },
-      data: { holidayRecoveryEnabled: enabled, holidayRecoveryChangedBy: ctx.name, holidayRecoveryChangedByUserId: ctx.userId, holidayRecoveryChangedAt: new Date(), holidayRecoveryReason: why },
-    });
-    await logAudit(ctx, { action: "HOLIDAY_RECOVERY_SWITCH", entity: "HourlyPaySetting", entityId: row.id, oldValue: { enabled: current }, newValue: { enabled }, reason: why }, tx);
-    return row;
+    if (enabled) await refuseDirectSwitchOn(ctx.orgId, "HOLIDAY_RECOVERY_ON", tx);
+    return applyHolidayRecoveryEnabled(ctx, tx, enabled, reason);
   });
 }
 

@@ -43,6 +43,7 @@ import { hourlyDecreaseFinding, hourlyFindings, hourlyRateConflict, isHourlyOn, 
 import { loadRateBook } from "./rates";
 import { employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from "./statutory";
 import { enforceVerifiedRules } from "./statutory-verification";
+import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "./policy-gate";
 
 const FROZEN_STATUSES = ["APPROVED", "LOCKED", "PAID", "CLOSED"] as const;
 const EXITED = ["TERMINATED", "RESIGNED", "EXITED"];
@@ -744,6 +745,8 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
       // the recoveries this payroll took, linked to the run and each person's record (a payroll calculated again replaces its own cuts)
       await saveRecoveryCuts(ctx, tx, runId, new Map(recordData.map((r) => [r.employeeId, r.id as string])), savedCuts);
 
+      // a payroll that PAYS hourly pay or takes a recovery in a production company without that policy's legal review recorded as approved says so (legal governance, piece G2); one that pays neither is never touched
+      issues.push(...(await payrollPolicyFindings(ctx.orgId, { hourlyInUse: hourlyData.length + allowanceData.length > 0, recoveryInUse: savedCuts.length > 0 }, tx)).map((f) => ({ employeeId: null, category: f.category, severity: f.severity, code: f.code, message: f.message })));
       const overrideKey = (i: { code: string; employeeId: string | null; message: string }) =>
         `${i.code}|${i.employeeId ?? ""}|${i.message}`;
       const kept = new Map(keptOverrides.map((k) => [overrideKey(k), k]));
@@ -1268,6 +1271,7 @@ export async function submitForApproval(ctx: Ctx, runId: string) {
   if (run.status !== "CALCULATED")
     throw new BusinessError("Only a calculated payroll can be submitted for approval.");
   await enforceVerifiedRules(ctx, run.period.endDate, "submit");
+  await enforcePolicyGate(ctx, "submit", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   const blockers = await submissionBlockers(ctx.orgId, run);
   if (blockers.length) throw new BusinessError(`This payroll can't be submitted yet. ${blockers.join(" ")}`);
   await db.payrollRun.update({
@@ -1288,6 +1292,7 @@ export async function approveRun(ctx: Ctx, runId: string) {
   if (run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId)
     throw new BusinessError("You prepared or submitted this payroll, so someone else has to approve it.");
   await enforceVerifiedRules(ctx, run.period.endDate, "approve");
+  await enforcePolicyGate(ctx, "approve", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   const critical = await openCriticalCount(runId);
   if (critical)
     throw new BusinessError(
@@ -1347,6 +1352,7 @@ export async function lockRun(ctx: Ctx, runId: string) {
   const run = await getRun(ctx, runId);
   if (run.status !== "APPROVED") throw new BusinessError("Only an approved payroll can be locked.");
   await enforceVerifiedRules(ctx, run.period.endDate, "lock");
+  await enforcePolicyGate(ctx, "lock", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   if (run.type === "REGULAR" && (await db.organization.findUnique({ where: { id: ctx.orgId }, select: { clientApprovalRequired: true } }))?.clientApprovalRequired) {
     const last = await db.payrollClientApproval.findFirst({ where: { runId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
     if (!last || last.decision !== "APPROVED" || last.calculationCount !== run.calculationCount)
@@ -1451,6 +1457,7 @@ export async function createSupplementaryRun(ctx: Ctx, periodId: string, descrip
   const a = await assemble(ctx, period, { supplementary: true });
   const rows: Array<{ emp: Assembled["employees"][number]; res: EngineResult }> = [];
   const issues: Issue[] = [];
+  let hourlyPaid = 0; // the hourly pay lines this payroll saves (legal governance, piece G2: a payroll that pays none is never held back by the hourly pay reviews)
   // sick days approved after the lock (H14 piece 2): paid here, never twice (the days the period's other payrolls paid are left out)
   const sickPay = await loadSickPay(db, {
     orgId: ctx.orgId,
@@ -1654,6 +1661,7 @@ export async function createSupplementaryRun(ctx: Ctx, periodId: string, descrip
         });
       // the hours paid here: their pay lines, and the marks that make sure they are never paid twice; the pieces of a shift that a correction replaced are marked as credited once their pay has been set against what is owed
       const hr = hourlyRowsFor(ctx.orgId, run.id, id, emp.id, res, a.hourly.names);
+      hourlyPaid += hr.lines.length + hr.allowances.length;
       if (hr.lines.length) await tx.hourlyPayLine.createMany({ data: hr.lines });
       if (hr.allowances.length) await tx.hourlyAllowanceLine.createMany({ data: hr.allowances });
       const priced = new Set(hr.pieces.map((p) => p.segmentId));
@@ -1673,6 +1681,8 @@ export async function createSupplementaryRun(ctx: Ctx, periodId: string, descrip
       ...g.creditSegmentIds.map((segmentId) => ({ organizationId: ctx.orgId, runId: run.id, recordId: null, employeeId: g.employeeId, segmentId, kind: "CREDITED" as const })),
     ]);
     if (settledMarks.length) await tx.hourlyPayPiece.createMany({ data: settledMarks });
+    // a supplementary payroll for a name or a salary left out of a closed month pays no hourly pay and is never held back; one that pays hourly hours says so when that policy's review is not recorded as approved (legal governance, piece G2)
+    issues.push(...(await payrollPolicyFindings(ctx.orgId, { hourlyInUse: hourlyPaid > 0, recoveryInUse: false }, tx)).map((f) => ({ employeeId: null, category: f.category, severity: f.severity, code: f.code, message: f.message })));
     if (issues.length)
       await tx.payrollValidationIssue.createMany({
         data: issues.map((i) => ({ organizationId: ctx.orgId, runId: run.id, employeeId: i.employeeId, category: i.category, severity: i.severity, code: i.code, message: i.message, requiresExplanation: Boolean(i.requiresExplanation) })),

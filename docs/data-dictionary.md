@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-291 tables and 219 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+292 tables and 221 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -18,8 +18,12 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | email | String |  |  |
 | currency | String |  | ISO 4217 currency code this organization reports and bills in. See CURRENCIES in src/lib/money.ts for the supported set and their symbol/locale. Changing this is purely a display setting for now — amounts are not converted, and most of the app still assumes NGN. |
 | isDemo | Boolean |  | True for a FICTIONAL company made by the seed (demo data, the founder approved on 2026-11-14 and 2026-11-19). Set only by the seed. A demo company shows a visible banner, cannot produce a bank payment file or a statutory remittance, and is the only kind of company the scoped demo reset may delete. Never set by a screen. |
+| isProduction | Boolean |  | A company a SUPER ADMINISTRATOR has marked as a production company (legal governance, piece G2): the activation gate then guards the switches of hourly pay and of the recovery of overpaid holiday pay. A bureau's client with an ACTIVE engagement is production without this flag (the existing definition). Never set by the seed, never read for or against the demonstration flag. |
+| productionSetBy | String |  |  |
+| productionSetAt | DateTime |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
+| policyActivations | → PolicyActivation[] |  |  |
 | users | → User[] |  |  |
 | numberingRules | → NumberingRule[] |  |  |
 | departments | → Department[] |  |  |
@@ -7279,6 +7283,28 @@ Who may record a review (granted by the founder to a named person, with a reason
 | revokedByUserId | String |  |  |
 | revokedBy | String |  |  |
 
+### PolicyActivation
+
+Every attempt to switch hourly pay or the recovery ON in a production company, whatever came of it (piece G2): who asked and why, what the gate said (the policies and their statuses, ids and words of the gate only), who approved or declined and why. The switch itself is made ONLY when a second person approves a request while the gate is open. A row is never deleted; a decision is written once.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| kind | ActivationKind | yes |  |
+| status | ActivationStatus |  |  |
+| reason | String | yes |  |
+| requestedBy | String | yes |  |
+| requestedByUserId | String | yes |  |
+| requestedAt | DateTime |  |  |
+| gateAtRequest | Json | yes | The gate as it stood when the request was made: [{ ref, status, open }]. |
+| decidedBy | String |  |  |
+| decidedByUserId | String |  |  |
+| decidedAt | DateTime |  |  |
+| decisionReason | String |  |  |
+| gateAtDecision | Json |  | The gate as it stood when it was decided (or refused): [{ ref, status, open }]. |
+
 ## Fixed sets of values
 
 ### Role
@@ -8195,5 +8221,17 @@ The formal outcomes of a legal or payroll-tax review. OUTSTANDING is the state b
 
 What a named person may be granted (the founder grants it; a role never carries it).
 
-`RECORD_REVIEW`
+`RECORD_REVIEW`, `APPROVE_ACTIVATION`
+
+### ActivationKind
+
+The two switches the activation gate guards in a production company (piece G2).
+
+`HOURLY_PAY_ON`, `HOLIDAY_RECOVERY_ON`
+
+### ActivationStatus
+
+REQUESTED waits for a second person; APPLIED = approved and switched on; DECLINED = the approver said no; REFUSED = the gate was closed (the attempt is kept).
+
+`REQUESTED`, `APPLIED`, `DECLINED`, `REFUSED`
 

@@ -598,9 +598,15 @@ model Organization {
   /// True for a FICTIONAL company made by the seed (demo data, the founder approved on 2026-11-14 and 2026-11-19). Set only by the seed. A demo company shows a visible banner, cannot produce a bank payment file
   /// or a statutory remittance, and is the only kind of company the scoped demo reset may delete. Never set by a screen.
   isDemo    Boolean  @default(false)
+  /// A company a SUPER ADMINISTRATOR has marked as a production company (legal governance, piece G2): the activation gate then guards the switches of hourly pay and of the recovery of overpaid holiday pay. A bureau's client with an ACTIVE engagement is
+  /// production without this flag (the existing definition). Never set by the seed, never read for or against the demonstration flag.
+  isProduction      Boolean   @default(false)
+  productionSetBy   String?
+  productionSetAt   DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  policyActivations         PolicyActivation[]
   users                     User[]
   numberingRules            NumberingRule[]
   departments               Department[]
@@ -9656,6 +9662,22 @@ enum FounderDecisionKind {
 /// What a named person may be granted (the founder grants it; a role never carries it).
 enum PolicyCapability {
   RECORD_REVIEW
+  /// Approve (or decline) another person's request to switch hourly pay or the recovery on in a production company (piece G2).
+  APPROVE_ACTIVATION
+}
+
+/// The two switches the activation gate guards in a production company (piece G2).
+enum ActivationKind {
+  HOURLY_PAY_ON
+  HOLIDAY_RECOVERY_ON
+}
+
+/// REQUESTED waits for a second person; APPLIED = approved and switched on; DECLINED = the approver said no; REFUSED = the gate was closed (the attempt is kept).
+enum ActivationStatus {
+  REQUESTED
+  APPLIED
+  DECLINED
+  REFUSED
 }
 
 /// One of the seven policies P1 to P7 of docs/legal-review/hourly-payroll-policies-review.md. Kept for the company that owns the register: a bureau's own organization, and for a bureau's client the bureau (the same pattern as the statutory rule library).
@@ -9747,4 +9769,28 @@ model UserPolicyGrant {
   revokedBy       String?
 
   @@index([organizationId, userId])
+}
+
+/// Every attempt to switch hourly pay or the recovery ON in a production company, whatever came of it (piece G2): who asked and why, what the gate said (the policies and their statuses, ids and words of the gate only), who approved or declined and why.
+/// The switch itself is made ONLY when a second person approves a request while the gate is open. A row is never deleted; a decision is written once.
+model PolicyActivation {
+  id               String           @id @default(cuid())
+  organizationId   String
+  organization     Organization     @relation(fields: [organizationId], references: [id])
+  kind             ActivationKind
+  status           ActivationStatus @default(REQUESTED)
+  reason           String
+  requestedBy      String
+  requestedByUserId String
+  requestedAt      DateTime         @default(now())
+  /// The gate as it stood when the request was made: [{ ref, status, open }].
+  gateAtRequest    Json
+  decidedBy        String?
+  decidedByUserId  String?
+  decidedAt        DateTime?
+  decisionReason   String?
+  /// The gate as it stood when it was decided (or refused): [{ ref, status, open }].
+  gateAtDecision   Json?
+
+  @@index([organizationId, kind, status])
 }
