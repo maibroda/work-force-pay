@@ -11,6 +11,11 @@ const TONES = {
 export type Tone = keyof typeof TONES;
 
 const STATUS_TONE: Record<string, Tone> = {
+  // the outcomes of a legal review of a payroll policy: nothing is shown as approved until a review says so
+  OUTSTANDING: "amber",
+  APPROVED_AS_BUILT: "green",
+  APPROVED_WITH_AMENDMENTS: "blue",
+  CONFLICT: "red",
   ACTIVE: "green",
   MAPPED: "green",
   APPROVED: "green",

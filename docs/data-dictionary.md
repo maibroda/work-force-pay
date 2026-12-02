@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-286 tables and 216 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+291 tables and 219 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -112,6 +112,11 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | sickSpells | → SickSpell[] |  |  |
 | holidayAdjustments | → HolidayAdjustment[] |  |  |
 | holidayAdjustmentRecoveries | → HolidayAdjustmentRecovery[] |  |  |
+| payrollPolicies | → PayrollPolicy[] |  |  |
+| policyReviews | → PolicyReview[] |  |  |
+| policyReviewEvidence | → PolicyReviewEvidence[] |  |  |
+| founderPolicyDecisions | → FounderPolicyDecision[] |  |  |
+| userPolicyGrants | → UserPolicyGrant[] |  |  |
 | glAccounts | → GlAccount[] |  |  |
 | glMappings | → PayrollGlMapping[] |  |  |
 | journalEntries | → JournalEntry[] |  |  |
@@ -1128,6 +1133,7 @@ Which bureau staff may work in which client organization. Whoever manages the bu
 | external | Boolean |  | An outsourced HR officer or administrator (not an employee of the company): requires two-factor sign-in and an end date. |
 | accessEndsOn | DateTime |  | The last day this person can sign in (required for an external user). Null = no end. |
 | functionGrants | → UserFunctionGrant[] |  |  |
+| policyGrants | → UserPolicyGrant[] |  |  |
 | probationDeciderRows | → ProbationDecider[] |  |  |
 | totpSecret | String |  |  |
 | totpEnabled | Boolean |  |  |
@@ -7176,6 +7182,103 @@ What one run covered, one row per person (or per record): the ledger that stops 
 | clearedAt | DateTime |  |  |
 | skippedReason | String |  |  |
 
+### PayrollPolicy
+
+One of the seven policies P1 to P7 of docs/legal-review/hourly-payroll-policies-review.md. Kept for the company that owns the register: a bureau's own organization, and for a bureau's client the bureau (the same pattern as the statutory rule library).
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| ref | String | yes | P1 to P7. |
+| name | String | yes |  |
+| category | String | yes |  |
+| createdAt | DateTime |  |  |
+| reviews | → PolicyReview[] |  |  |
+
+### PolicyReview
+
+One review record of a policy. Never edited: a new review is a new row, and a policy's status is its latest row. The first row of every policy is the OUTSTANDING one the software makes; every other row is entered by a person who has been granted the right, from the adviser's written advice, with evidence.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| policyId | String | yes |  |
+| policy | → PayrollPolicy |  |  |
+| outcome | PolicyReviewOutcome |  |  |
+| reviewerName | String |  |  |
+| reviewerFirm | String |  |  |
+| reviewerCapacity | String |  |  |
+| submittedOn | DateTime |  |  |
+| reviewedOn | DateTime |  |  |
+| approvedWording | String |  |  |
+| requiredAmendments | String |  |  |
+| enteredBy | String |  | Who entered the record (a person with the right; never the software). |
+| enteredByUserId | String |  |  |
+| createdAt | DateTime |  |  |
+| evidence | → PolicyReviewEvidence[] |  |  |
+| founderDecision | → FounderPolicyDecision |  |  |
+
+### PolicyReviewEvidence
+
+A reference to the advice or document a review rests on. The document itself is kept by whoever holds it; a later piece can attach the file.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| reviewId | String | yes |  |
+| review | → PolicyReview |  |  |
+| title | String | yes |  |
+| reference | String | yes |  |
+| description | String |  |  |
+| addedBy | String | yes |  |
+| addedByUserId | String | yes |  |
+| createdAt | DateTime |  |  |
+
+### FounderPolicyDecision
+
+The founder's response to a CONFLICT: amend the policy or accept a documented difference. It is not an approval of the policy.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| reviewId | String | yes | (unique) |
+| review | → PolicyReview |  |  |
+| kind | FounderDecisionKind | yes |  |
+| decision | String | yes |  |
+| supportingReference | String | yes |  |
+| decidedBy | String | yes |  |
+| decidedByUserId | String | yes |  |
+| decidedAt | DateTime |  |  |
+
+### UserPolicyGrant
+
+Who may record a review (granted by the founder to a named person, with a reason, for a time; revoked rather than deleted).
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| userId | String | yes |  |
+| user | → User |  |  |
+| capability | PolicyCapability | yes |  |
+| reason | String | yes |  |
+| grantedByUserId | String | yes |  |
+| grantedBy | String | yes |  |
+| grantedAt | DateTime |  |  |
+| endsOn | DateTime |  | The last day it counts (null = no end). |
+| revokedAt | DateTime |  |  |
+| revokedByUserId | String |  |  |
+| revokedBy | String |  |  |
+
 ## Fixed sets of values
 
 ### Role
@@ -8077,4 +8180,20 @@ An engagement survey: a few five-point statements and optional comments, for eve
 ### RetentionRunStatus
 
 `PROPOSED`, `EXECUTED`, `REJECTED`
+
+### PolicyReviewOutcome
+
+The formal outcomes of a legal or payroll-tax review. OUTSTANDING is the state before any review: nobody can record it.
+
+`OUTSTANDING`, `APPROVED_AS_BUILT`, `APPROVED_WITH_AMENDMENTS`, `CONFLICT`
+
+### FounderDecisionKind
+
+`AMEND_POLICY`, `ACCEPT_DOCUMENTED_DIFFERENCE`
+
+### PolicyCapability
+
+What a named person may be granted (the founder grants it; a role never carries it).
+
+`RECORD_REVIEW`
 

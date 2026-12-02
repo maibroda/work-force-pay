@@ -86,6 +86,11 @@ export const NAV: NavGroup[] = [
     items: [{ href: "/reports", label: "Reports", perm: "reports.view", area: "reports" }],
   },
   {
+    title: "Compliance",
+    // One entry: the register of the payroll policies and their legal reviews, as tabs (COMPLIANCE_AREA below)
+    items: [{ href: "/compliance", label: "Compliance", perm: "policy.view", area: "compliance" }],
+  },
+  {
     title: "Settings",
     // One entry: company, people and access, plan and modules, audit and security as tabs (SETTINGS_AREA below)
     items: [{ href: "/settings/organization", label: "Settings", perm: "dashboard.view", area: "settings" }],
@@ -541,6 +546,18 @@ export const SETTINGS_AREA: Area = {
   ],
 };
 
+/** Legal governance (docs/plans/legal-governance-plan.md): one sidebar entry; more tabs arrive with their pieces. */
+export const COMPLIANCE_AREA: Area = {
+  key: "compliance",
+  title: "Compliance",
+  home: "/compliance",
+  sections: [
+    { group: "Overview", href: "/compliance", label: "Compliance overview", perm: "policy.view" },
+    { group: "Policies", href: "/compliance/policies", label: "Payroll policy register", perm: "policy.view" },
+    { group: "Access", href: "/compliance/access", label: "Who may record a review", perm: "policy.grants.manage" },
+  ],
+};
+
 export const ANALYTICS_AREA: Area = {
   key: "analytics",
   title: "Analytics",
@@ -593,7 +610,7 @@ export const MY_AREA: Area = {
   ],
 };
 
-export const AREAS: Area[] = [PAYROLL_AREA, OPERATIONS_AREA, HR_AREA, CLIENTS_AREA, FINANCE_AREA, ACCOUNTING_AREA, REPORTS_AREA, SALES_AREA, BUREAU_AREA, PORTAL_AREA, SETTINGS_AREA, ANALYTICS_AREA, MY_AREA];
+export const AREAS: Area[] = [PAYROLL_AREA, OPERATIONS_AREA, HR_AREA, CLIENTS_AREA, FINANCE_AREA, ACCOUNTING_AREA, REPORTS_AREA, SALES_AREA, BUREAU_AREA, PORTAL_AREA, SETTINGS_AREA, ANALYTICS_AREA, COMPLIANCE_AREA, MY_AREA];
 
 export interface EmployeeSection {
   href: string;

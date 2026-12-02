@@ -140,6 +140,9 @@ export const PERMISSIONS = [
   "pricebook.manage", // keep the software price book (what each module costs) and verify a version: platform staff only, and never the person who made it. Withheld from COMPANY_ADMIN below
   "blueprint.manage", // configure a prospect and quote it from the price book: platform staff and sales people in a bureau (the service also checks the organization is a bureau)
   "pricing.manage", // set the rate card (the bureau's costs, margin target, package prices and add-ons) and approve a proposal priced below the target margin
+  "policy.view", // the register of the payroll policies and their legal reviews (legal governance, piece G1)
+  "policy.grants.manage", // grant and revoke the right to record a legal review: the founder only
+  "policy.founder.decide", // the founder's decision on a policy the adviser found in conflict: the founder only
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -168,8 +171,9 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
   SUPER_ADMIN: ALL.filter((p) => p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
-  COMPANY_ADMIN: ALL.filter((p) => p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  COMPANY_ADMIN: ALL.filter((p) => p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [
+    "policy.view",
     "probation.view",
     "dashboard.view",
     "employee.view",
@@ -256,6 +260,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "self.security",
   ],
   PAYROLL_ADMIN: [
+    "policy.view",
     "probation.view",
     "payrate.approve",
     "healthcheck.view",
@@ -288,6 +293,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "query.respond",
   ],
   FINANCE: [
+    "policy.view",
     "probation.view",
     "sales.view",
     "sales.view.all", // read-only: they see the sales records but change nothing
@@ -313,7 +319,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "payslip.distribute",
     "query.respond",
   ],
-  AUDITOR: [...READ_ALL, "discipline.view", "document.view", "pip.view", "probation.view"], // audit needs the whole file, misconduct included
+  AUDITOR: [...READ_ALL, "policy.view", "discipline.view", "document.view", "pip.view", "probation.view"], // audit needs the whole file, misconduct included
   SUPERVISOR: [
     "probation.view",
     "dashboard.view",

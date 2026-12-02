@@ -1,0 +1,64 @@
+"use server";
+import { actFor } from "./_run";
+import * as pr from "@/server/services/policy-register";
+const act = actFor("policy-register.ts");
+
+const PATHS = ["/compliance", "/compliance/policies", "/compliance/access"];
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** A person the founder has granted the right records the adviser's review, from the written advice, with evidence. The software never fills it in. */
+export async function recordPolicyReviewAction(ref: string, v: Record<string, unknown>) {
+  return act(
+    "policy.view",
+    async (ctx) => {
+      const evidence = [{ title: text(v.evidenceTitle), reference: text(v.evidenceReference), description: text(v.evidenceDescription) }].filter((e) => e.title.trim() || e.reference.trim() || e.description.trim());
+      await pr.recordPolicyReview(ctx, ref, {
+        outcome: text(v.outcome) as never,
+        reviewerName: text(v.reviewerName),
+        reviewerFirm: text(v.reviewerFirm),
+        reviewerCapacity: text(v.reviewerCapacity),
+        submittedOn: text(v.submittedOn),
+        reviewedOn: text(v.reviewedOn),
+        approvedWording: text(v.approvedWording),
+        requiredAmendments: text(v.requiredAmendments),
+        evidence,
+      });
+      return { message: "The review is recorded. It does not change any setting." };
+    },
+    PATHS,
+  );
+}
+
+/** The founder's decision on a conflict (not an approval of the policy). */
+export async function recordFounderDecisionAction(reviewId: string, v: Record<string, unknown>) {
+  return act(
+    "policy.founder.decide",
+    async (ctx) => {
+      await pr.recordFounderDecision(ctx, reviewId, { kind: text(v.kind) as never, decision: text(v.decision), supportingReference: text(v.supportingReference) });
+      return { message: "The founder's decision is recorded. The policy stays in conflict until a later review says otherwise." };
+    },
+    PATHS,
+  );
+}
+
+export async function grantPolicyCapabilityAction(v: Record<string, unknown>) {
+  return act(
+    "policy.grants.manage",
+    async (ctx) => {
+      await pr.grantPolicyCapability(ctx, text(v.userId), { capability: "RECORD_REVIEW", reason: text(v.reason), endsOn: text(v.endsOn) || null });
+      return { message: "The right to record a legal review is granted." };
+    },
+    PATHS,
+  );
+}
+
+export async function revokePolicyCapabilityAction(grantId: string) {
+  return act(
+    "policy.grants.manage",
+    async (ctx) => {
+      await pr.revokePolicyCapability(ctx, grantId);
+      return { message: "The right is revoked." };
+    },
+    PATHS,
+  );
+}

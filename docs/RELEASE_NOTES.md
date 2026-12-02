@@ -49,7 +49,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `fix-hourly-screen-findings`, no migration)
+## Not yet merged (branch `governance-g1`, one migration: 20270113090000_policy_register)
+
+- **Legal governance, piece G1: the register of the seven payroll policies (P1 to P7). THIS CHANGES NO PAY, and it does not yet stop any setting being switched on (that is piece G2).** A new sidebar entry, **Compliance**, with tabs: the overview, the payroll policy register (a page for each policy) and who may record a review. Plans for this and for the HR analytics specification: `docs/plans/legal-governance-plan.md` and `docs/plans/hr-analytics-plan.md`.
+- **Every policy starts OUTSTANDING**, with no reviewer, dates, outcome or wording: the software never fills any in. A review is a **new record** (outcome approved as built, approved with amendments or conflict; reviewer, firm and capacity; dates; approved wording; amendments; **evidence**) that someone **the founder has granted the right** enters from the adviser's written advice. OUTSTANDING can never be recorded. A policy's status is its latest record; the earlier ones stay as the history.
+- **No role carries the right to record a review**, not even the company administrator or the founder without a grant. The founder grants it to a named, active user, with a reason and an optional last day, and can revoke it. A **conflict goes to the founder**, who records a decision (amend the policy, or accept a documented difference) with the supporting documentation: **a decision is not an approval**. What each policy is set up as today is shown beside it for information and never changes a review. A bureau's client uses the bureau's register. The audit log holds ids, the policy, the outcome and the dates only.
+- **Migration `20270113090000_policy_register`:** three types and five new tables, with `down.sql` (destructive once used, documented); round-tripped on a copy. Three new permissions (`policy.view`, `policy.grants.manage`, `policy.founder.decide`; the last two kept away from the company administrator). Data dictionary regenerated. **Tests (written first):** `tests/unit/policy-register.test.ts` (8) and `tests/integration/policy-register.test.ts` (10). Explain-back note: `docs/plans/legal-governance-g1-explain-back.md`.
+
+## Merged in #281 (no migration)
 
 - **Five small fixes found by the hourly pay walkthrough** (`docs/walkthrough/hourly-pay-walkthrough.md`, section 8). **No pay figure changes.**
   1. **Holiday adjustments screen:** an **overpayment** no longer says "Paid by the April 2027 payroll". It says "Recovery starts with the <payroll> payroll" when the company's recovery switch is on, "Recovery is switched off: nothing is taken from pay" when it is off, and warns when no payroll is open. A positive difference is worded as before. The wording is a small tested function (`src/lib/payroll/holiday-adjustment-note.ts`).
