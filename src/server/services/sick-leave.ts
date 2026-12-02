@@ -12,13 +12,15 @@
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
-import { can } from "@/lib/auth/permissions";
+import { can, ForbiddenError } from "@/lib/auth/permissions";
 import { d, fmtDate, iso } from "@/lib/dates";
 import { leaveEligibility, workingDatesBetween } from "@/lib/leave";
 import { compensationTypeOn } from "@/lib/payroll/hourly-rates";
 import { sickBalance, sickCycleFor } from "@/lib/sick-leave";
+import type { SicknessOperation } from "@/lib/sensitive-access";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { recordSensitiveAccess, recordSicknessRefusal } from "./sensitive-access";
 import { getLeavePolicy } from "./leave";
 
 const NOT_ON_LEAVE = ["TERMINATED", "RESIGNED", "EXITED", "INACTIVE", "SUSPENDED"];
@@ -44,6 +46,16 @@ async function loadSpell(ctx: Ctx, id: string) {
 
 const facts = (s: { employeeId: string; startDate: Date; endDate: Date; workingDays: number; certificateDocumentId: string }) => ({ employeeId: s.employeeId, from: iso(s.startDate), to: iso(s.endDate), workingDays: s.workingDays, certificate: s.certificateDocumentId });
 
+/**
+ * HR (leave.manage) only. When someone else tries, the attempt is KEPT in the record of access (legal governance, piece G5: by the spell's own reference or the kind of attempt, never the person it was about) and then refused exactly as before. The spell id is logged only
+ * if it is really one of this company's, and the answer does not say whether it is.
+ */
+async function requireHr(ctx: Ctx, operation: SicknessOperation, spellId?: string) {
+  if (can(ctx.role, "leave.manage")) return;
+  await recordSicknessRefusal(ctx, { operation, spellId });
+  throw new ForbiddenError("leave.manage");
+}
+
 // ───────────────────────────── Record ─────────────────────────────
 
 export async function recordSickSpell(ctx: Ctx, raw: z.input<typeof sickSpellSchema>) {
@@ -53,7 +65,7 @@ export async function recordSickSpell(ctx: Ctx, raw: z.input<typeof sickSpellSch
   // HR may record for anyone; a person only for themselves
   if (!can(ctx.role, "leave.manage")) {
     assertCan(ctx, "leave.apply");
-    if (employeeId !== ctx.employeeId) assertCan(ctx, "leave.manage");
+    if (employeeId !== ctx.employeeId) await requireHr(ctx, "record");
   }
   const emp = await db.employee.findFirst({ where: { id: employeeId, organizationId: ctx.orgId } });
   if (!emp) throw new BusinessError("Employee not found.");
@@ -92,7 +104,7 @@ export async function recordSickSpell(ctx: Ctx, raw: z.input<typeof sickSpellSch
 
 /** HR approves or rejects, and never the person who recorded the spell or the person it is about. */
 export async function decideSickSpell(ctx: Ctx, id: string, decision: "APPROVED" | "REJECTED", note?: string) {
-  assertCan(ctx, "leave.manage");
+  await requireHr(ctx, "decide", id);
   const spell = await loadSpell(ctx, id);
   if (spell.status !== "PENDING") throw new BusinessError(`This spell is already ${spell.status.toLowerCase()}.`);
   if (spell.recordedByUserId === ctx.userId) throw new BusinessError("You recorded this spell, so someone else must approve or reject it.");
@@ -115,11 +127,14 @@ export async function decideSickSpell(ctx: Ctx, id: string, decision: "APPROVED"
 export async function cancelSickSpell(ctx: Ctx, id: string, reason?: string) {
   const spell = await loadSpell(ctx, id);
   if (spell.status === "APPROVED") {
-    assertCan(ctx, "leave.manage");
+    await requireHr(ctx, "cancel", id);
     if (spell.employeeId === ctx.employeeId) throw new BusinessError("You cannot cancel your own sickness.");
     if (!reason || reason.trim().length < 3) throw new BusinessError("Give a reason when cancelling an approved spell of sickness.");
   } else if (spell.status === "PENDING") {
-    if (spell.recordedByUserId !== ctx.userId && !can(ctx.role, "leave.manage")) throw new BusinessError("Only the person who recorded this spell, or HR, may cancel it.");
+    if (spell.recordedByUserId !== ctx.userId && !can(ctx.role, "leave.manage")) {
+      await recordSicknessRefusal(ctx, { operation: "cancel", spellId: id });
+      throw new BusinessError("Only the person who recorded this spell, or HR, may cancel it.");
+    }
   } else {
     throw new BusinessError(`This spell is already ${spell.status.toLowerCase()} and cannot be cancelled.`);
   }
@@ -140,7 +155,12 @@ export async function cancelSickSpell(ctx: Ctx, id: string, reason?: string) {
 export async function listSickSpells(ctx: Ctx, filter: { employeeId?: string; status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" } = {}) {
   const base: Prisma.SickSpellWhereInput = { organizationId: ctx.orgId, ...(filter.status ? { status: filter.status } : {}) };
   const include = { employee: { select: { employeeNumber: true, firstName: true, lastName: true } } } as const;
-  if (can(ctx.role, "leave.manage")) return db.sickSpell.findMany({ where: { ...base, ...(filter.employeeId ? { employeeId: filter.employeeId } : {}) }, include, orderBy: [{ startDate: "desc" }, { id: "asc" }] });
+  if (can(ctx.role, "leave.manage")) {
+    const rows = await db.sickSpell.findMany({ where: { ...base, ...(filter.employeeId ? { employeeId: filter.employeeId } : {}) }, include, orderBy: [{ startDate: "desc" }, { id: "asc" }] });
+    // opening other people's sickness is recorded by a reference and a count, never by the person (legal governance, piece G5); reading your own is not recorded
+    await recordSensitiveAccess(ctx, { kind: "SICKNESS", ref: "sickness-spells", count: rows.length, subjectEmployeeId: filter.employeeId });
+    return rows;
+  }
   if (!ctx.employeeId) return [];
   return db.sickSpell.findMany({ where: { ...base, employeeId: ctx.employeeId }, include, orderBy: [{ startDate: "desc" }, { id: "asc" }] });
 }
@@ -149,7 +169,11 @@ export async function listSickSpells(ctx: Ctx, filter: { employeeId?: string; st
 export async function sickLeaveBalance(ctx: Ctx, employeeId: string, onDate?: string) {
   const emp = await db.employee.findFirst({ where: { id: employeeId, organizationId: ctx.orgId }, select: { id: true, employmentDate: true } });
   if (!emp) throw new BusinessError("Employee not found.");
-  if (!can(ctx.role, "leave.manage") && employeeId !== ctx.employeeId) throw new BusinessError("Employee not found.");
+  if (!can(ctx.role, "leave.manage") && employeeId !== ctx.employeeId) {
+    await recordSicknessRefusal(ctx, { operation: "balance" });
+    throw new BusinessError("Employee not found.");
+  }
+  await recordSensitiveAccess(ctx, { kind: "SICKNESS", ref: "sickness-balance", count: 1, subjectEmployeeId: employeeId });
   const policy = await getLeavePolicy(ctx.orgId);
   const date = onDate ? d(onDate) : d(iso(new Date()));
   const { cycle, nextDueDate } = leaveEligibility(emp.employmentDate, date, policy.eligibilityMonths);
@@ -164,8 +188,9 @@ export async function sickLeaveBalance(ctx: Ctx, employeeId: string, onDate?: st
  * The medical documents that can be attached to a spell as its certificate: HR sees the company's (newest first, at most 300) with whose they are; a person sees their own; nobody else sees any. Archived documents and
  * documents that are not in the medical category are left out. Only the document's kind and date are shown, never its contents.
  */
-export async function listMedicalCertificates(ctx: Ctx) {
-  const hr = can(ctx.role, "leave.manage");
+export async function listMedicalCertificates(ctx: Ctx, opts: { ownOnly?: boolean } = {}) {
+  // HR reading the company's list is recorded; "My leave" asks for the person's own only, so an HR person is not shown everyone's there
+  const hr = can(ctx.role, "leave.manage") && !opts.ownOnly;
   if (!hr && !ctx.employeeId) return [];
   const rows = await db.employeeDocument.findMany({
     where: { organizationId: ctx.orgId, archivedAt: null, type: { category: "MEDICAL" }, ...(hr ? {} : { employeeId: ctx.employeeId! }) },
@@ -173,12 +198,13 @@ export async function listMedicalCertificates(ctx: Ctx) {
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     take: 300,
   });
+  if (hr) await recordSensitiveAccess(ctx, { kind: "SICKNESS", ref: "medical-certificates", count: rows.length });
   return rows.map((r) => ({ id: r.id, employeeId: r.employeeId, employeeNumber: r.employee.employeeNumber, employeeName: `${r.employee.firstName} ${r.employee.lastName}`, typeName: r.type?.name ?? "Medical document", createdAt: r.createdAt }));
 }
 
 /** HR records a spell by choosing the certificate, which says whose it is (the employee is taken from it). Everything else is as in `recordSickSpell`. */
 export async function recordSickSpellFromCertificate(ctx: Ctx, raw: { certificateDocumentId: string; startDate: string; endDate: string }) {
-  assertCan(ctx, "leave.manage");
+  await requireHr(ctx, "certificate");
   const doc = await db.employeeDocument.findFirst({ where: { id: raw.certificateDocumentId, organizationId: ctx.orgId, archivedAt: null }, select: { employeeId: true } });
   if (!doc) throw new BusinessError("The medical certificate was not found.");
   return recordSickSpell(ctx, { employeeId: doc.employeeId, startDate: raw.startDate, endDate: raw.endDate, certificateDocumentId: raw.certificateDocumentId });
@@ -197,6 +223,6 @@ export async function mySickLeave(ctx: Ctx) {
   const comp = await db.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId: emp.id, status: "APPROVED", effectiveFrom: { lte: today } }, select: { type: true, effectiveFrom: true, status: true } });
   const none = { show: false, entitled: policy.sickDaysPerYear, balance: null, spells: [] as Awaited<ReturnType<typeof listSickSpells>>, certificates: [] as Awaited<ReturnType<typeof listMedicalCertificates>> };
   if (policy.sickDaysPerYear <= 0 || compensationTypeOn(comp, today) !== "HOURLY") return none;
-  const [balance, spells, certificates] = await Promise.all([sickLeaveBalance(ctx, emp.id), listSickSpells(ctx, {}), listMedicalCertificates(ctx)]);
+  const [balance, spells, certificates] = await Promise.all([sickLeaveBalance(ctx, emp.id), listSickSpells(ctx, { employeeId: emp.id }), listMedicalCertificates(ctx, { ownOnly: true })]);
   return { show: true, entitled: policy.sickDaysPerYear, balance, spells, certificates };
 }

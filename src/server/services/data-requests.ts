@@ -122,6 +122,9 @@ export async function compileEmployeeData(orgId: string, employeeId: string): Pr
       db.timeEntry.findMany({ where, select: { clockIn: true, clockOut: true, status: true, payableMinutes: true, beat: { select: { name: true } } }, orderBy: { clockIn: "asc" } }),
     ]);
 
+  // their spells of sickness (legal governance, piece G5): the dates, the working days, the status and the reference of the certificate; never the words HR typed when it rejected or cancelled one (the system holds no diagnosis)
+  const sickSpells = await db.sickSpell.findMany({ where, select: { startDate: true, endDate: true, workingDays: true, status: true, certificateDocumentId: true }, orderBy: [{ startDate: "asc" }, { id: "asc" }] });
+
   // a reconsideration of a failed probation, once it is in effect: what they were told (the statement and the conditions) and their response; never what the supervisor or HR wrote
   const reconsiderations = await db.probationReconsideration.findMany({
     where: { ...where, status: "EFFECTIVE" },
@@ -203,6 +206,7 @@ export async function compileEmployeeData(orgId: string, employeeId: string): Pr
     },
     loans: { title: "Staff loans and advances", records: loans.map((l) => ({ loanNumber: l.loanNumber, type: words(l.type), principal: money(l.principal), instalments: l.installmentCount, instalmentAmount: money(l.installmentAmount), status: words(l.status), paidOutOn: dt(l.disbursedOn), reason: l.reason, writtenOff: money(l.writtenOffAmount) })) },
     leave: { title: "Leave", records: leave.map((l) => ({ from: dt(l.startDate), to: dt(l.endDate), workingDays: l.workingDays, status: words(l.status), reason: l.reason })) },
+    sickness: { title: "Sickness (paid sick leave)", records: sickSpells.map((x) => ({ from: dt(x.startDate), to: dt(x.endDate), workingDays: x.workingDays, status: words(x.status), certificate: x.certificateDocumentId })) },
     training: { title: "Training and certificates", records: training.map((t) => ({ course: t.courseName, provider: t.provider, certificateNumber: t.certificateNumber, issued: dt(t.issueDate), expires: dt(t.expiryDate), status: words(t.status) })) },
     documents: { title: "Documents on file (descriptions only — the files themselves are available on request)", records: documents.map((x) => ({ type: words(x.documentType), number: x.documentNumber, issued: dt(x.issueDate), expires: dt(x.expiryDate), reference: x.fileReference, notes: x.notes })) },
     conduct: {

@@ -4,11 +4,13 @@
  * organization's own audit log under the person's own name (and, for bureau staff working in a client, tagged with the bureau).
  */
 import type { Ctx } from "@/lib/auth/context";
-import { ACCESS_KINDS, DEDUPE_MINUTES, isRecordKind, summariseAccess, type AccessKind } from "@/lib/sensitive-access";
+import { ACCESS_KINDS, DEDUPE_MINUTES, isRecordKind, SICKNESS_OPERATIONS, summariseAccess, type AccessKind, type SicknessOperation } from "@/lib/sensitive-access";
 import { assertCan, db } from "./_base";
 import { logAudit } from "./audit";
 
 export const SENSITIVE_VIEW = "SENSITIVE_VIEW";
+/** A refused attempt at a sickness record (legal governance, piece G5). */
+export const SICKNESS_REFUSED = "SICKNESS_ACCESS_REFUSED";
 
 export interface AccessTarget {
   kind: AccessKind;
@@ -45,6 +47,22 @@ export async function recordSensitiveAccess(ctx: Ctx, t: AccessTarget): Promise<
   await logAudit(ctx, { action: SENSITIVE_VIEW, entity, entityId, newValue: { kind: t.kind, ...(t.count !== undefined ? { count: t.count } : {}), ...(reader?.external ? { external: true } : {}) } });
 }
 
+/**
+ * Notes that someone tried to do something to a sickness record that they may not, BEFORE the refusal is raised, so the attempt is kept even though the request fails. Logged by the record's reference (a spell's own id, when it is one of this company's) or by
+ * the kind of attempt, NEVER by the person it was about, so the log cannot reveal that a named person has a spell. Repeating the same attempt within a few minutes is one entry.
+ */
+export async function recordSicknessRefusal(ctx: Ctx, t: { operation: SicknessOperation; spellId?: string }): Promise<void> {
+  if (!(SICKNESS_OPERATIONS as readonly string[]).includes(t.operation)) return;
+  // an id typed into a request is logged only when it is really a spell of this company: never arbitrary text
+  const known = t.spellId ? await db.sickSpell.findFirst({ where: { id: t.spellId, organizationId: ctx.orgId }, select: { id: true } }) : null;
+  const entity = known ? "SickSpell" : "SensitiveList";
+  const entityId = known ? known.id : `sickness-${t.operation}`;
+  const since = new Date(Date.now() - DEDUPE_MINUTES * 60_000);
+  const recent = await db.auditLog.findFirst({ where: { organizationId: ctx.orgId, userId: ctx.userId, action: SICKNESS_REFUSED, entity, entityId, createdAt: { gte: since }, newValue: { path: ["operation"], equals: t.operation } }, select: { id: true } });
+  if (recent) return;
+  await logAudit(ctx, { action: SICKNESS_REFUSED, entity, entityId, newValue: { operation: t.operation } });
+}
+
 /** Who looked at what over the last `days` days, newest first, with a summary per person. For auditors and administrators. */
 export async function sensitiveAccessLog(ctx: Ctx, f: { days?: number; userId?: string; kind?: string } = {}) {
   assertCan(ctx, "audit.view");
@@ -62,6 +80,16 @@ export async function sensitiveAccessLog(ctx: Ctx, f: { days?: number; userId?: 
     orderBy: { createdAt: "desc" },
     take: 1000,
   });
+  // the refused attempts at sickness records, in the same window and for the same person if one is chosen (legal governance, piece G5): the operation and a reference, never the person it was about
+  const refusedRows = await db.auditLog.findMany({ where: { organizationId: ctx.orgId, action: SICKNESS_REFUSED, createdAt: { gte: since }, ...(f.userId ? { userId: f.userId } : {}) }, orderBy: { createdAt: "desc" }, take: 500 });
+  const refusals = refusedRows.map((r) => ({
+    id: r.id,
+    at: r.createdAt,
+    userId: r.userId,
+    userName: r.userName,
+    operation: ((r.newValue ?? {}) as { operation?: SicknessOperation }).operation ?? "record",
+    reference: r.entity === "SickSpell" && r.entityId ? `Sickness record ${r.entityId.slice(-6)}` : null,
+  }));
   const employeeIds = [...new Set(rows.filter((r) => r.entity === "Employee" && r.entityId).map((r) => r.entityId!))];
   const people = employeeIds.length
     ? await db.employee.findMany({ where: { id: { in: employeeIds }, organizationId: ctx.orgId }, select: { id: true, employeeNumber: true, firstName: true, lastName: true } })
@@ -124,5 +152,5 @@ export async function sensitiveAccessLog(ctx: Ctx, f: { days?: number; userId?: 
   const summary = summariseAccess(
     entries.map((e) => ({ userId: e.userId, userName: e.userName, employeeId: e.employeeId, kind: e.kind, at: e.at, ref: e.recordId, list: isRecordKind(e.kind) && e.count !== null, external: e.external })),
   );
-  return { days, entries, summary, truncated: rows.length === 1000 };
+  return { days, entries, refusals, summary, truncated: rows.length === 1000 };
 }

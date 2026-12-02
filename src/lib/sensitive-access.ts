@@ -8,7 +8,7 @@
  * a named person has a welfare case or is on a succession list. Governance step 5 added the sanctions register (read as a list, counted) and a data export for a data access request
  * (logged by the request, shown as its request number), on the same rule.
  */
-export const RECORD_KINDS = ["WELFARE_CASE", "CONFIDENTIAL_CASE", "DISCIPLINARY_CASE", "SUCCESSION", "IMPROVEMENT_PLAN", "SANCTION", "DATA_EXPORT", "CANDIDATE_ASSESSMENT", "HR_ENQUIRY"] as const;
+export const RECORD_KINDS = ["WELFARE_CASE", "CONFIDENTIAL_CASE", "DISCIPLINARY_CASE", "SUCCESSION", "IMPROVEMENT_PLAN", "SANCTION", "DATA_EXPORT", "CANDIDATE_ASSESSMENT", "HR_ENQUIRY", "SICKNESS"] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 export const ACCESS_KINDS = ["IDENTIFIERS", "BANK", "PENSION", "TAX", "PERSONAL_RECORDS", "PAYSLIP", "PAYMENTS", "REPORT", ...RECORD_KINDS] as const;
@@ -34,6 +34,7 @@ export const ACCESS_KIND_LABELS: Record<AccessKind, string> = {
   DATA_EXPORT: "A data export for a data access request",
   CANDIDATE_ASSESSMENT: "A candidate's interview feedback and scorecards, or a requisition's comparison",
   HR_ENQUIRY: "An employee's enquiry to HR",
+  SICKNESS: "The sickness records, the list of medical certificates, or a balance of sick days",
 };
 
 /** Opening the same thing again within this many minutes is one entry, so refreshing a page doesn't flood the record. */
@@ -45,8 +46,8 @@ export const UNUSUAL_EMPLOYEES_PER_DAY = 25;
 /** ...and so is opening this many different welfare, confidential, disciplinary, succession or improvement-plan records in a single day. */
 export const UNUSUAL_RECORDS_PER_DAY = 10;
 
-/** Report columns that carry bank, tax or pension identifiers. */
-export const SENSITIVE_COLUMN_KEYS = ["accountNumber", "pensionPin", "taxId"] as const;
+/** Report columns that carry bank, tax or pension identifiers, or a person's sick pay (which says they were off sick: legal governance, piece G5). */
+export const SENSITIVE_COLUMN_KEYS = ["accountNumber", "pensionPin", "taxId", "sickPay"] as const;
 
 export const isSensitiveReport = (columns: readonly { key: string }[]) => columns.some((c) => (SENSITIVE_COLUMN_KEYS as readonly string[]).includes(c.key));
 
@@ -118,3 +119,14 @@ export function summariseAccess(rows: readonly AccessRow[], limit = UNUSUAL_EMPL
       b.employees + b.lists + b.records - (a.employees + a.lists + a.records),
   );
 }
+
+/** What was tried at a sickness record and refused (legal governance, piece G5). The log holds the operation and a reference, never the person it was about. */
+export const SICKNESS_OPERATIONS = ["record", "decide", "cancel", "certificate", "balance"] as const;
+export type SicknessOperation = (typeof SICKNESS_OPERATIONS)[number];
+export const SICKNESS_OPERATION_LABELS: Record<SicknessOperation, string> = {
+  record: "Recording a spell of sickness for someone else",
+  decide: "Approving or rejecting a spell of sickness",
+  cancel: "Cancelling a spell of sickness that someone else recorded",
+  certificate: "Recording a spell from a medical certificate",
+  balance: "Reading someone else's balance of sick days",
+};
