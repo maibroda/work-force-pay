@@ -35,15 +35,23 @@ const today = () => iso(new Date());
 
 // ─────────────── who may record a review ───────────────
 
-/** Whether this person holds an active grant to record a review (not revoked, not ended). The founder grants it to named people; no role carries it. */
-export async function canRecordPolicyReview(ctx: Ctx): Promise<boolean> {
+export type PolicyCapabilityName = "RECORD_REVIEW" | "APPROVE_ACTIVATION";
+
+/** Whether this person holds an active grant of the right (not revoked, not ended). The founder grants it to named people; no role carries it. */
+export async function hasPolicyGrant(ctx: Ctx, capability: PolicyCapabilityName): Promise<boolean> {
   const owner = await policyOwnerOrgId(ctx.orgId);
   const grant = await db.userPolicyGrant.findFirst({
-    where: { organizationId: owner, userId: ctx.userId, capability: "RECORD_REVIEW", revokedAt: null, OR: [{ endsOn: null }, { endsOn: { gte: d(today()) } }] },
+    where: { organizationId: owner, userId: ctx.userId, capability, revokedAt: null, OR: [{ endsOn: null }, { endsOn: { gte: d(today()) } }] },
     select: { id: true },
   });
   return Boolean(grant);
 }
+
+/** Whether this person holds an active grant to record a review (not revoked, not ended). */
+export const canRecordPolicyReview = (ctx: Ctx) => hasPolicyGrant(ctx, "RECORD_REVIEW");
+
+/** Whether this person holds an active grant to approve or decline an activation request (piece G2). */
+export const canApproveActivation = (ctx: Ctx) => hasPolicyGrant(ctx, "APPROVE_ACTIVATION");
 
 export async function listPolicyGrants(ctx: Ctx) {
   assertCan(ctx, "policy.grants.manage");
@@ -51,11 +59,12 @@ export async function listPolicyGrants(ctx: Ctx) {
   return db.userPolicyGrant.findMany({ where: { organizationId: owner }, include: { user: { select: { name: true, email: true, role: true, external: true } } }, orderBy: [{ grantedAt: "desc" }, { id: "asc" }] });
 }
 
-/** The founder grants a named, active user of the owning company the right to record a review, with a reason and (optionally) a last day. */
-export async function grantPolicyCapability(ctx: Ctx, userId: string, input: { capability: "RECORD_REVIEW"; reason: string; endsOn?: string | null }) {
+/** The founder grants a named, active user of the owning company the right to record a review (or to approve an activation), with a reason and (optionally) a last day. */
+export async function grantPolicyCapability(ctx: Ctx, userId: string, input: { capability: PolicyCapabilityName; reason: string; endsOn?: string | null }) {
   assertCan(ctx, "policy.grants.manage");
+  if (input.capability !== "RECORD_REVIEW" && input.capability !== "APPROVE_ACTIVATION") throw new BusinessError("Choose which right to grant.");
   const reason = (input.reason ?? "").trim();
-  if (reason.length < 3) throw new BusinessError("Give a reason for granting the right to record a legal review.");
+  if (reason.length < 3) throw new BusinessError("Give a reason for granting this right.");
   if (input.endsOn && (!/^\d{4}-\d{2}-\d{2}$/.test(input.endsOn) || input.endsOn < today())) throw new BusinessError("The last day must be a date today or later (YYYY-MM-DD).");
   const owner = await policyOwnerOrgId(ctx.orgId);
   return db.$transaction(async (tx) => {

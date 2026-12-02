@@ -554,7 +554,8 @@ export const COMPLIANCE_AREA: Area = {
   sections: [
     { group: "Overview", href: "/compliance", label: "Compliance overview", perm: "policy.view" },
     { group: "Policies", href: "/compliance/policies", label: "Payroll policy register", perm: "policy.view" },
-    { group: "Access", href: "/compliance/access", label: "Who may record a review", perm: "policy.grants.manage" },
+    { group: "Activation", href: "/compliance/activation", label: "Activation", perm: "policy.view" },
+    { group: "Access", href: "/compliance/access", label: "Who may record or approve", perm: "policy.grants.manage" },
   ],
 };
 

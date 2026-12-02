@@ -45,8 +45,9 @@ export async function grantPolicyCapabilityAction(v: Record<string, unknown>) {
   return act(
     "policy.grants.manage",
     async (ctx) => {
-      await pr.grantPolicyCapability(ctx, text(v.userId), { capability: "RECORD_REVIEW", reason: text(v.reason), endsOn: text(v.endsOn) || null });
-      return { message: "The right to record a legal review is granted." };
+      const capability = text(v.capability) === "APPROVE_ACTIVATION" ? "APPROVE_ACTIVATION" : "RECORD_REVIEW";
+      await pr.grantPolicyCapability(ctx, text(v.userId), { capability, reason: text(v.reason), endsOn: text(v.endsOn) || null });
+      return { message: capability === "APPROVE_ACTIVATION" ? "The right to approve an activation is granted." : "The right to record a legal review is granted." };
     },
     PATHS,
   );

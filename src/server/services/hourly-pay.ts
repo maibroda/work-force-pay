@@ -9,6 +9,7 @@ import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { unconfirm } from "./holidays";
 import { assertPeriodEditable } from "./operations";
+import { refuseDirectSwitchOn } from "./policy-gate";
 
 /**
  * Hourly pay, phase 2 (docs/plans/hourly-payroll-assessment.md; the founder's answers of 2026-11-19): the company switch, effective-dated hourly rates, how a person is paid from a date, and public holidays
@@ -30,17 +31,26 @@ async function assertOn(ctx: Ctx, client: Tx | typeof db = db) {
   if (!(await hourlyPayEnabled(ctx.orgId, client))) throw new BusinessError("Hourly pay is not switched on for this company. A company administrator can switch it on.");
 }
 
-/** Switches hourly pay on or off for the company. Off hides and refuses everything hourly; nothing already agreed is deleted. */
+/** Makes the change and audits it. NO checks: the callers are `setHourlyPayEnabled` (which applies the activation gate) and the approval of an activation request (piece G2), which has checked the gate itself. */
+export async function applyHourlyPayEnabled(ctx: Ctx, tx: Tx, enabled: boolean) {
+  const row = await tx.hourlyPaySetting.upsert({
+    where: { organizationId: ctx.orgId },
+    create: { organizationId: ctx.orgId, enabled, changedBy: ctx.name, changedByUserId: ctx.userId },
+    update: { enabled, changedBy: ctx.name, changedByUserId: ctx.userId, changedAt: new Date() },
+  });
+  await logAudit(ctx, { action: "HOURLY_PAY_SWITCH", entity: "HourlyPaySetting", entityId: row.id, newValue: { enabled } }, tx);
+  return row;
+}
+
+/**
+ * Switches hourly pay on or off for the company. Off hides and refuses everything hourly; nothing already agreed is deleted.
+ * In a PRODUCTION company it can only be switched ON through an activation request that a second person approves (legal governance, piece G2); switching it off is always allowed.
+ */
 export async function setHourlyPayEnabled(ctx: Ctx, enabled: boolean) {
   assertCan(ctx, "settings.manage");
   return db.$transaction(async (tx) => {
-    const row = await tx.hourlyPaySetting.upsert({
-      where: { organizationId: ctx.orgId },
-      create: { organizationId: ctx.orgId, enabled, changedBy: ctx.name, changedByUserId: ctx.userId },
-      update: { enabled, changedBy: ctx.name, changedByUserId: ctx.userId, changedAt: new Date() },
-    });
-    await logAudit(ctx, { action: "HOURLY_PAY_SWITCH", entity: "HourlyPaySetting", entityId: row.id, newValue: { enabled } }, tx);
-    return row;
+    if (enabled) await refuseDirectSwitchOn(ctx.orgId, "HOURLY_PAY_ON", tx);
+    return applyHourlyPayEnabled(ctx, tx, enabled);
   });
 }
 

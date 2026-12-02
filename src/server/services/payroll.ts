@@ -43,6 +43,7 @@ import { hourlyDecreaseFinding, hourlyFindings, hourlyRateConflict, isHourlyOn, 
 import { loadRateBook } from "./rates";
 import { employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from "./statutory";
 import { enforceVerifiedRules } from "./statutory-verification";
+import { enforcePolicyGate, payrollPolicyFindings } from "./policy-gate";
 
 const FROZEN_STATUSES = ["APPROVED", "LOCKED", "PAID", "CLOSED"] as const;
 const EXITED = ["TERMINATED", "RESIGNED", "EXITED"];
@@ -667,6 +668,8 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
   if (!a.holidaysConfirmed && a.hourly.compByEmp.size > 0)
     issues.push({ employeeId: null, category: "ATTENDANCE", severity: "WARNING", code: "HOURLY_HOLIDAY_PAY_UNCONFIRMED", message: `The company's public holidays for ${period.year} have not been confirmed, so pay for public holidays not worked, for staff paid by the hour, may be missing from ${period.name}. Confirm them (Payroll > Pay setup > Public holidays) and calculate again.` });
   issues.push(...(await validate(ctx, period, a, rows)));
+  // a switch that is ON in a production company without its legal review recorded as approved (legal governance, piece G2): said here, and refused at submit, approve and lock
+  issues.push(...(await payrollPolicyFindings(ctx.orgId)).map((f) => ({ employeeId: null, category: f.category, severity: f.severity, code: f.code, message: f.message })));
 
   const totals = summarize(rows.map((r) => r.res));
   const result = await db.$transaction(
@@ -1268,6 +1271,7 @@ export async function submitForApproval(ctx: Ctx, runId: string) {
   if (run.status !== "CALCULATED")
     throw new BusinessError("Only a calculated payroll can be submitted for approval.");
   await enforceVerifiedRules(ctx, run.period.endDate, "submit");
+  await enforcePolicyGate(ctx, "submit"); // legal governance, piece G2: no override
   const blockers = await submissionBlockers(ctx.orgId, run);
   if (blockers.length) throw new BusinessError(`This payroll can't be submitted yet. ${blockers.join(" ")}`);
   await db.payrollRun.update({
@@ -1288,6 +1292,7 @@ export async function approveRun(ctx: Ctx, runId: string) {
   if (run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId)
     throw new BusinessError("You prepared or submitted this payroll, so someone else has to approve it.");
   await enforceVerifiedRules(ctx, run.period.endDate, "approve");
+  await enforcePolicyGate(ctx, "approve"); // legal governance, piece G2: no override
   const critical = await openCriticalCount(runId);
   if (critical)
     throw new BusinessError(
@@ -1347,6 +1352,7 @@ export async function lockRun(ctx: Ctx, runId: string) {
   const run = await getRun(ctx, runId);
   if (run.status !== "APPROVED") throw new BusinessError("Only an approved payroll can be locked.");
   await enforceVerifiedRules(ctx, run.period.endDate, "lock");
+  await enforcePolicyGate(ctx, "lock"); // legal governance, piece G2: no override
   if (run.type === "REGULAR" && (await db.organization.findUnique({ where: { id: ctx.orgId }, select: { clientApprovalRequired: true } }))?.clientApprovalRequired) {
     const last = await db.payrollClientApproval.findFirst({ where: { runId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
     if (!last || last.decision !== "APPROVED" || last.calculationCount !== run.calculationCount)
@@ -1447,6 +1453,7 @@ export async function createSupplementaryRun(ctx: Ctx, periodId: string, descrip
       "Supplementary payroll is only for locked periods — recalculate the open payroll instead.",
     );
   await enforceVerifiedRules(ctx, period.endDate, "supplementary");
+  await enforcePolicyGate(ctx, "supplementary"); // legal governance, piece G2: no override
   const base = await currentRun(ctx, periodId);
   const a = await assemble(ctx, period, { supplementary: true });
   const rows: Array<{ emp: Assembled["employees"][number]; res: EngineResult }> = [];
