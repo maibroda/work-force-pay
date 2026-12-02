@@ -36,7 +36,7 @@ export default async function HourlyPayPage() {
         <PageHeader title="Hourly pay" description="Paying some employees by the hour, at one rate for weekdays, one for weekends and one for public holidays." />
         <Section title="Hourly pay is not switched on for this company">
           <p className="text-sm text-muted-foreground">
-            Nothing here is in use. When it is switched on you can agree hourly rates (proposed by the payroll team, approved by a payroll manager) and record who is paid by the hour. The pay run does not use them yet: it still pays every employee as it always has.
+            Nothing here is in use. When it is switched on you can agree hourly rates (proposed by the payroll team, approved by a payroll manager) and record who is paid by the hour; the pay run then pays the approved hours of those people at the agreed rates. Until then every employee is paid as before.
           </p>
           {switchRight ? (
             <div className="mt-3">
@@ -79,7 +79,7 @@ export default async function HourlyPayPage() {
     <>
       <PageHeader
         title="Hourly pay"
-        description="The hourly rates agreed for weekdays, weekends and public holidays, and who is paid by the hour. The pay run does not use these yet: it still pays every employee as it always has. A rate counts only when a second person has approved it, and nothing is overwritten."
+        description="The hourly rates agreed for weekdays, weekends and public holidays, and who is paid by the hour. The pay run pays the approved hours of the people paid by the hour at these rates; everyone else is paid as before. A rate counts only when a second person has approved it, and nothing is overwritten."
         actions={
           switchRight ? (
             <ActionButton action={setHourlyPayAction.bind(null, false)} confirm="Switch hourly pay off? Nothing already agreed is deleted." variant="outline">

@@ -209,6 +209,8 @@ export function Payslip({
           </p>
         </div>
       )}
+      {/* nothing to list when no day was worked at any place in the month (the PDF leaves the section out too) */}
+      {summary.size > 0 && (
       <div className="border-t py-3">
         <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Work locations — {period.name}
@@ -240,6 +242,7 @@ export function Payslip({
           </tbody>
         </table>
       </div>
+      )}
       <div className="grid grid-cols-2 gap-2 border-t pt-3 text-xs sm:grid-cols-4">
         <p>
           Days worked: <b>{num(rec.daysWorked)}</b>

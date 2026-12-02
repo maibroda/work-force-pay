@@ -4,6 +4,8 @@ import { can } from "@/lib/auth/permissions";
 import { fmtDate } from "@/lib/dates";
 import { listHolidays } from "@/server/services/holidays";
 import { listHolidayAdjustments } from "@/server/services/holiday-adjustments";
+import { getHolidayRecoverySwitch } from "@/server/services/holiday-recovery";
+import { adjustmentNote } from "@/lib/payroll/holiday-adjustment-note";
 import { holidayStatesOfYear, hourlyPayEnabled } from "@/server/services/hourly-pay";
 import { naira, num } from "@/lib/money";
 import { fullName } from "@/lib/utils";
@@ -30,6 +32,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
   const review = can(ctx.role, "payroll.inputs.approve");
   // a public-holiday shift approved after the day was paid as not worked, waiting for (or already given) a payroll review
   const adjustments = hourly ? await listHolidayAdjustments(ctx, {}) : [];
+  const recoveryOn = hourly ? (await getHolidayRecoverySwitch(ctx)).enabled : false;
   return (
     <>
       <PageHeader
@@ -108,11 +111,12 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
                 <TH className="text-right">Net difference</TH>
                 <TH>Shift approved by</TH>
                 <TH>Status</TH>
-                {(review || manage) && <TH />}
               </TR>
             </THead>
             <TBody>
-              {adjustments.map((a) => (
+              {adjustments.map((a) => {
+                const note = adjustmentNote({ status: a.status, netDifference: a.netDifference === null ? null : num(a.netDifference), nextOpenPeriodName: a.nextOpenPeriod?.name ?? null, recoveryOn, appliedPeriodName: a.appliedPeriodName });
+                return (
                 <TR key={a.id}>
                   <TD>
                     {a.employee.employeeNumber} {fullName(a.employee)}
@@ -125,12 +129,7 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
                   <TD>
                     <StatusBadge status={a.status} />
                     {a.reviewedBy && <div className="text-xs text-muted-foreground">by {a.reviewedBy}{a.reviewNote ? ` — “${a.reviewNote}”` : ""}</div>}
-                    {(a.status === "PROPOSED" || a.status === "APPROVED") &&
-                      (a.nextOpenPeriod ? (
-                        <div className="text-xs text-muted-foreground">{a.status === "APPROVED" ? "Paid by" : "Would be paid by"} the {a.nextOpenPeriod.name} payroll</div>
-                      ) : (
-                        <div className="text-xs font-medium text-destructive">No open payroll after the original period: open the next period so it can be paid</div>
-                      ))}
+                    {note && <div className={note.tone === "warn" ? "text-xs font-medium text-destructive" : "text-xs text-muted-foreground"}>{note.text}</div>}
                     {(a.status === "RECOVERING" || a.status === "RECOVERED" || (a.status === "APPROVED" && num(a.stillOwed) > 0)) && (
                       <div className="text-xs text-muted-foreground">
                         Recovered {naira(num(a.recovered))}; {num(a.stillOwed) > 0 ? `${naira(num(a.stillOwed))} still owed` : "nothing owed"}
@@ -143,44 +142,44 @@ export default async function HolidaysPage({ searchParams }: { searchParams: Pro
                         {a.waiveNote ? ` — “${a.waiveNote}”` : ""}
                       </div>
                     )}
-                    {a.status === "APPLIED" && a.appliedAt && <div className="text-xs text-muted-foreground">Paid in a payroll on {fmtDate(a.appliedAt)}</div>}
-                  </TD>
-                  {(review || manage) && (
-                    <TD className="space-x-1 whitespace-nowrap text-right">
-                      {a.status === "PROPOSED" &&
-                        (a.shiftApprovedByUserId === ctx.userId || a.employeeId === ctx.employeeId ? (
-                          <span className="text-xs text-muted-foreground">Needs another reviewer</span>
-                        ) : (
-                          <>
-                            <ActionButton action={approveHolidayAdjustmentAction.bind(null, a.id)} variant="success">
-                              Approve
-                            </ActionButton>
-                            <ActionButton action={rejectHolidayAdjustmentAction.bind(null, a.id)} reason variant="outline">
-                              Reject
-                            </ActionButton>
-                          </>
-                        ))}
-                      {(a.status === "RECOVERING" || (a.status === "APPROVED" && num(a.stillOwed) > 0)) && (
-                        <>
-                          {manage && (
-                            <ActionButton action={recordRecoveryNoticeAction.bind(null, a.id)} reason reasonPlaceholder="Date told, YYYY-MM-DD" variant="outline">
-                              {a.noticeGivenOn ? "Change notice date" : "Record notice given"}
-                            </ActionButton>
-                          )}
-                          {review &&
-                            (a.reviewedByUserId === ctx.userId || a.employeeId === ctx.employeeId ? (
-                              <span className="text-xs text-muted-foreground">Another approver can waive it</span>
+                    {(review || manage) && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1">
+                        {a.status === "PROPOSED" &&
+                            (a.shiftApprovedByUserId === ctx.userId || a.employeeId === ctx.employeeId ? (
+                              <span className="text-xs text-muted-foreground">Needs another reviewer</span>
                             ) : (
-                              <ActionButton action={waiveHolidayRecoveryAction.bind(null, a.id)} reason variant="outline">
-                                Waive balance
-                              </ActionButton>
+                              <>
+                                <ActionButton action={approveHolidayAdjustmentAction.bind(null, a.id)} variant="success">
+                                  Approve
+                                </ActionButton>
+                                <ActionButton action={rejectHolidayAdjustmentAction.bind(null, a.id)} reason variant="outline">
+                                  Reject
+                                </ActionButton>
+                              </>
                             ))}
-                        </>
-                      )}
-                    </TD>
-                  )}
+                          {(a.status === "RECOVERING" || (a.status === "APPROVED" && num(a.stillOwed) > 0)) && (
+                            <>
+                              {manage && (
+                                <ActionButton action={recordRecoveryNoticeAction.bind(null, a.id)} reason reasonPlaceholder="Date told, YYYY-MM-DD" variant="outline">
+                                  {a.noticeGivenOn ? "Change notice date" : "Record notice given"}
+                                </ActionButton>
+                              )}
+                              {review &&
+                                (a.reviewedByUserId === ctx.userId || a.employeeId === ctx.employeeId ? (
+                                  <span className="text-xs text-muted-foreground">Another approver can waive it</span>
+                                ) : (
+                                  <ActionButton action={waiveHolidayRecoveryAction.bind(null, a.id)} reason variant="outline">
+                                    Waive balance
+                                  </ActionButton>
+                                ))}
+                            </>
+                          )}
+                      </div>
+                    )}
+                  </TD>
                 </TR>
-              ))}
+                );
+              })}
             </TBody>
           </Table>
         </Section>

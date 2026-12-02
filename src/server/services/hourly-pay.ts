@@ -12,7 +12,7 @@ import { assertPeriodEditable } from "./operations";
 
 /**
  * Hourly pay, phase 2 (docs/plans/hourly-payroll-assessment.md; the founder's answers of 2026-11-19): the company switch, effective-dated hourly rates, how a person is paid from a date, and public holidays
- * limited to states. NOTHING here is read by the pay run yet (phase 4): these are the agreed facts, kept with their history, ready for it.
+ * limited to states. These are the agreed facts, kept with their history: the pay run has read them since phase 4.
  *
  * Who may do what (no new permission was made; the same people as for a personal monthly gross): the payroll people PROPOSE (`payroll.run`), the payroll manager APPROVES (`payrate.approve`), never the
  * person who proposed it and never for their own pay; a company administrator switches the module on (`settings.manage`). With the switch OFF (the default) every action here refuses with a plain message.
