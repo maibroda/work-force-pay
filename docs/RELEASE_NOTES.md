@@ -49,7 +49,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `governance-g6`, no migration)
+## Not yet merged (branch `analytics-a1`, no migration)
+
+- **HR analytics, piece A1: the Executive dashboard (Analytics > Executive dashboard). THIS CHANGES NO PAY AND NO RECORD: it reads what the system already holds.** Explain-back note: `docs/plans/hr-analytics-a1-explain-back.md`.
+- **Four cards for a chosen month** (opening on the last complete month): headcount of direct employees (permanent, fixed-term, probation, casual; consultants and interns on a separate line), staff turnover, workforce cost (approved, locked or paid payrolls only) and invoiced revenue (issued invoices, excluding VAT). Each shows its written definition, the previous month, the change, six months of trend and "No target set". The status says only better, worse, unchanged or changed against the previous month.
+- **A figure built on missing data shows why and no number** (no approved payroll that month; no invoice ever issued). **Data-quality warnings** cover people with no contract, people marked as gone with no exit date, leavers with no reason, exits awaiting approval, a payroll not yet locked, draft invoices, and the standing note that outsourced staff cannot be separated.
+- **One rule changed, on the founder's decision: retirement is now a voluntary exit**, in the Attrition report and the dashboard alike (one shared rule, so they cannot disagree). The Attrition report's voluntary and involuntary counts move for any period with a retirement.
+- **No migration.** Tests: `tests/unit/hr-metrics.test.ts` (written first), the changed rule in `tests/unit/attrition.test.ts`, `tests/integration/executive-dashboard.test.ts` (15 checks).
+
+## Merged in #287 (no migration)
 
 - **Legal governance, piece G6: the compliance dashboard, four reports and the Legal Adviser Pack. THIS CHANGES NO PAY, NO SETTING, AND DETECTS NOTHING NEW: it presents what G1 to G5 already record.** Explain-back note: `docs/plans/legal-governance-g6-explain-back.md`.
 - **A dashboard** (the Compliance overview): the seven policies and the status of the latest review of each, how the company's settings compare with the values that review approved, activation requests waiting, and open payroll findings, with **filters** on the review status, the category and the date range of the latest review.
