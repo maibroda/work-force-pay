@@ -742,7 +742,8 @@ export function calculateEmployeePayroll(input: EngineInput): EngineResult {
   // ── 9. Locations worked (for payslip) ──
   const locations = [
     ...buildLocationRanges(days),
-    ...hourlySites.map((h) => ({ clientName: h.clientName, beatName: h.beatName, days: h.dates.length, from: h.from, to: h.to })),
+    // a site where nothing was worked in the month (only an extra pay line there, such as a holiday adjustment) has no day to show
+    ...hourlySites.filter((h) => h.dates.length > 0).map((h) => ({ clientName: h.clientName, beatName: h.beatName, days: h.dates.length, from: h.from, to: h.to })),
   ];
 
   // ── 10. Allocation by client / contract / beat ──

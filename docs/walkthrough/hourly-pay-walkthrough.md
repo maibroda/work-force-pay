@@ -109,7 +109,7 @@ When a shift on a public holiday is approved **after a payroll with a final peri
 - Each adjustment is linked to the shift, **who approved it and when**, the original payroll run and the original line.
 - A **payroll reviewer approves or rejects it: never the person who approved the shift, and never the person it is about.** A rejection needs a reason, kept on the record and never in the audit log. The decision is final.
 - While an adjustment waits, or after it is approved, a **supplementary payroll does not pay the late shift** (that would pay the day again). If it is **rejected**, the supplementary payroll pays the shift in full as it always did (and an earlier warning says the day was paid as not worked and worked).
-- The red words under each status are accurate for that moment: **no April payroll period existed yet**, so nothing could pay the adjustment. An approved adjustment is paid by the **earliest open payroll period after the one that paid the day**; if there is none, it is flagged here and in the supplementary payroll instead of being forgotten.
+- The words under each status say what will happen to it. Adaeze's difference is **owed to her**, and at this moment **no April payroll period existed yet**, so nothing could pay it: the screen says so in red. An approved adjustment is paid by the **earliest open payroll period after the one that paid the day**; if there is none, it is flagged here and in the supplementary payroll instead of being forgotten. The three overpayments say **"Recovery is switched off: nothing is taken from pay"**, because the recovery switch (section 2) was still off. Once it is on, they say which payroll starts the recovery. The Approve and Reject buttons sit under the status.
 
 The reviewer approved all four. After April and May had been calculated, the same screen reads:
 
@@ -198,18 +198,20 @@ Every step above is written to the append-only audit log, with **ids and numbers
 
 ## 8. Findings from making this walkthrough
 
-Small things I noticed while reading the screens. **None has been changed** (this is a documentation-only change); each can be a small pull request if you want it.
+Reading the screens of the first version of this walkthrough turned up six things. **Five were real and have been fixed** in a follow-up change (the release notes entry "five small fixes found by the hourly pay walkthrough"); **one was my mistake** and is withdrawn. The screens in this document were retaken after the fixes.
 
-1. **A wrong word on the adjustments screen.** For an **overpayment** that has not yet been recovered (Dayo, "APPROVED"), the status says "**Paid by the April 2027 payroll**". Nothing is paid: it should say the balance is to be **recovered**, or say nothing.
-2. **A stale sentence on the Hourly pay page.** The header still says "**The pay run does not use these yet: it still pays every employee as it always has.**" That was true when the page was first built; the pay run has used hourly pay for a long time.
-3. **"Paid in a payroll on 02 Dec 2026"** under an applied adjustment is the day the payroll was **calculated** (the demonstration ran in December 2026 for April 2027), not the payroll period. In real use the two are close; the screen could name the payroll period instead.
-4. **The payslip says "status CALCULATED"** even for a locked period (an older behaviour).
-5. **The April payslip's "Work locations" table** shows "08 Mar to 08 Mar, 0 days" for the site of an adjustment, which is correct (no day was worked in April) but may look odd.
-6. **On a normal screen the adjustments table scrolls sideways**, and the **Reject** button sits off the right-hand edge.
+| # | What was found | Outcome |
+|---|---|---|
+| 1 | For an **overpayment** not yet recovered, the adjustments screen said "Paid by the April 2027 payroll" | **Fixed.** It now says "Recovery starts with the April 2027 payroll" (or "Recovery is switched off: nothing is taken from pay"), and warns when no payroll is open. A positive difference is worded as before. The wording is a small tested rule |
+| 2 | The Hourly pay page said "The pay run does not use these yet" | **Fixed**, on both views of the page, and in two code comments and three schema comments that said the same |
+| 3 | An applied adjustment said "Paid in a payroll on <date>", the day it was **calculated** | **Fixed.** It names the payroll that paid it ("Paid by the April 2027 payroll") |
+| 4 | The payslip said "status CALCULATED" for a locked period | **Withdrawn: not a product problem.** The real lock sets the run to LOCKED. This demonstration locked March by changing the period directly, which leaves the run at CALCULATED. The "CALCULATED" you can still see in the payslip screens above comes from that shortcut |
+| 5 | The April payslip listed "Alpha Bank, 08 Mar to 08 Mar, 0 days" under Work locations for an adjustment | **Fixed.** A place where nothing was worked in the month is no longer listed, and a payslip with no place to list leaves the section out (as the PDF already did). The Client line and every figure are unchanged |
+| 6 | The adjustments table scrolled sideways, so the Reject button was off screen | **Fixed.** The buttons sit under the status |
 
 ## 9. How these screens were made
 
-A script built the demonstration company in a throwaway database (the five guards, the two clients, the March payroll, the late shifts, the reviews, April and May, the waiver and Dayo's exit). The screens were then photographed with Chrome, and **the figures in this document were read from them**, not typed from memory. The script is not part of the product and is not kept in the repository; it can be rerun on request, for example if a screen changes.
+The screens were taken twice: first for the original version of this walkthrough, then again after the fixes of section 8 (the screens of the adjustments, the Hourly pay page and Adaeze's payslips). The same script built the demonstration company both times, so the figures did not change. A script built the demonstration company in a throwaway database (the five guards, the two clients, the March payroll, the late shifts, the reviews, April and May, the waiver and Dayo's exit). The screens were then photographed with Chrome, and **the figures in this document were read from them**, not typed from memory. The script is not part of the product and is not kept in the repository; it can be rerun on request, for example if a screen changes.
 
 ## 10. Where to read more
 

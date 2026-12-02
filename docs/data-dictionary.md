@@ -6047,7 +6047,7 @@ Whether a company pays anyone by the hour (hourly pay, phase 2 of docs/plans/hou
 | changedBy | String | yes |  |
 | changedByUserId | String | yes |  |
 | changedAt | DateTime |  |  |
-| holidayRecoveryEnabled | Boolean |  | Recovery of an overpayment of holiday pay from later payrolls (piece C): OFF by default, changed only with a reason, by someone with the settings right. Nothing reads it in the pay run yet (piece C2). |
+| holidayRecoveryEnabled | Boolean |  | Recovery of an overpayment of holiday pay from later payrolls (piece C): OFF by default, changed only with a reason, by someone with the settings right. The regular pay run reads it (piece C2). |
 | holidayRecoveryChangedBy | String |  |  |
 | holidayRecoveryChangedByUserId | String |  |  |
 | holidayRecoveryChangedAt | DateTime |  |  |
@@ -6055,7 +6055,7 @@ Whether a company pays anyone by the hour (hourly pay, phase 2 of docs/plans/hou
 
 ### HourlyRate
 
-An agreed hourly rate for the three classes of day, effective-dated and approved by a second person (the same maker and checker rule as a personal monthly gross). The scope says whom it is for, and the founder's precedence (H1, 2026-11-19) is: the employee's own rate, then the contract and job role, then the job role. A rate is never edited once decided: a change is a new row, and approval ends the previous one the day before. Nothing reads these in the pay run yet (phase 4).
+An agreed hourly rate for the three classes of day, effective-dated and approved by a second person (the same maker and checker rule as a personal monthly gross). The scope says whom it is for, and the founder's precedence (H1, 2026-11-19) is: the employee's own rate, then the contract and job role, then the job role. A rate is never edited once decided: a change is a new row, and approval ends the previous one the day before. The pay run reads these (since phase 4).
 
 | Field | Type | Required | What it holds |
 | --- | --- | --- | --- |
@@ -6086,7 +6086,7 @@ An agreed hourly rate for the three classes of day, effective-dated and approved
 
 ### EmployeeCompensationType
 
-How a person is paid from a date: monthly (every employee, until a row says otherwise) or by the hour. Proposed by one person and approved by another; the type on a day is the latest APPROVED row starting on or before it. Nothing reads it in the pay run yet (phase 4).
+How a person is paid from a date: monthly (every employee, until a row says otherwise) or by the hour. Proposed by one person and approved by another; the type on a day is the latest APPROVED row starting on or before it. The pay run reads it (since phase 4).
 
 | Field | Type | Required | What it holds |
 | --- | --- | --- | --- |

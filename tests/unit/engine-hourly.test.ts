@@ -145,6 +145,16 @@ describe("what the payslip and the records show for an hourly person", () => {
     expect(r.allocations[0].days).toBe(3);
   });
 
+  it("lists no work location for a site where nothing was worked in the month (only an extra pay line there, for example a holiday adjustment): there is no day to show, and the pay is still in the gross", () => {
+    const worked = site({ dates: ["2026-10-02"], from: "2026-10-02", to: "2026-10-02" });
+    const adjustmentOnly = site({ key: "b1|k0|std", beatId: "b1", beatName: "Beat 1", dates: [], from: "2026-03-08", to: "2026-03-08", allowances: [{ kind: "HOLIDAY_ADJUSTMENT", amountKobo: 800_000, minutes: 480, dates: ["2026-03-08"] }] }, []);
+    const both = calculateEmployeePayroll(base({ hourly: [worked, adjustmentOnly] }));
+    expect(both.locations).toEqual([{ clientName: "Client 0", beatName: "Beat 0", days: 1, from: "2026-10-02", to: "2026-10-02" }]);
+    const alone = calculateEmployeePayroll(base({ hourly: [adjustmentOnly] }));
+    expect(alone.locations).toEqual([]);
+    expect(alone.earnedGross).toBe(8_000);
+  });
+
   it("keeps the hourly lines (class, minutes, rate, amount) on the site's piece of pay, for the stored breakdown", () => {
     const r = calculateEmployeePayroll(base({ hourly: [site()] }));
     expect(r.segments).toHaveLength(1);

@@ -116,6 +116,9 @@ export async function listHolidayAdjustments(ctx: Ctx, filter: { status?: "PROPO
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
   });
   const ends = new Map<string, Date | null>();
+  // the payroll period of the run that paid an applied adjustment (not the day it was calculated)
+  const appliedRuns = await db.payrollRun.findMany({ where: { organizationId: ctx.orgId, id: { in: rows.flatMap((r) => (r.appliedRunId ? [r.appliedRunId] : [])) } }, select: { id: true, period: { select: { name: true } } } });
+  const appliedPeriod = new Map(appliedRuns.map((r) => [r.id, r.period.name]));
   const out = [];
   for (const r of rows) {
     let next: { id: string; name: string } | null = null;
@@ -128,7 +131,7 @@ export async function listHolidayAdjustments(ctx: Ctx, filter: { status?: "PROPO
     // what a negative adjustment has recovered so far and what is still owed (zero for any other kind)
     const owed = r.netDifference !== null && toKobo(r.netDifference) < 0 ? subKobo(0 as Kobo, toKobo(r.netDifference)) : (0 as Kobo);
     const recovered = sumKobo(r.recoveries.map((c) => toKobo(c.amount)));
-    out.push({ ...r, nextOpenPeriod: next, recovered: koboToString(recovered), stillOwed: koboToString(r.status !== "WAIVED" && owed > recovered ? subKobo(owed, recovered) : (0 as Kobo)) });
+    out.push({ ...r, nextOpenPeriod: next, appliedPeriodName: r.appliedRunId ? (appliedPeriod.get(r.appliedRunId) ?? null) : null, recovered: koboToString(recovered), stillOwed: koboToString(r.status !== "WAIVED" && owed > recovered ? subKobo(owed, recovered) : (0 as Kobo)) });
   }
   return out;
 }

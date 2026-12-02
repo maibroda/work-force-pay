@@ -1,5 +1,5 @@
 /**
- * Hourly pay, phase 1 (docs/plans/hourly-payroll-assessment.md): the arithmetic for paying a person by the hour. Pure: no database, no framework, and nothing here is wired into the pay run yet.
+ * Hourly pay, phase 1 (docs/plans/hourly-payroll-assessment.md): the arithmetic for paying a person by the hour. Pure: no database, no framework. (Written in phase 1; the pay run has used it since phase 4.)
  *
  * Three steps, each a function:
  *   1. `splitShift`  cuts a shift (a clock-in and a clock-out) at every midnight, West Africa Time, into pieces that each lie inside ONE calendar day, and gives each piece the day's class.

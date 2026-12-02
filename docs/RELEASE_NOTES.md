@@ -49,6 +49,17 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch `fix-hourly-screen-findings`, no migration)
+
+- **Five small fixes found by the hourly pay walkthrough** (`docs/walkthrough/hourly-pay-walkthrough.md`, section 8). **No pay figure changes.**
+  1. **Holiday adjustments screen:** an **overpayment** no longer says "Paid by the April 2027 payroll". It says "Recovery starts with the <payroll> payroll" when the company's recovery switch is on, "Recovery is switched off: nothing is taken from pay" when it is off, and warns when no payroll is open. A positive difference is worded as before. The wording is a small tested function (`src/lib/payroll/holiday-adjustment-note.ts`).
+  2. **Hourly pay page:** the header and the "not switched on" text no longer say the pay run does not use hourly pay yet (it has since phase 4); two code comments and three schema comments that said the same were corrected.
+  3. **An applied adjustment names the payroll that paid it** ("Paid by the April 2027 payroll") instead of the day it was calculated.
+  4. **Payslip work locations:** a site where nothing was worked in the month (only an extra pay line there, such as a holiday adjustment) is no longer listed as "0 days". The Client line and every pay figure are unchanged.
+  5. **Holiday adjustments screen layout:** the Approve, Reject, Waive and Notice buttons now sit under the status, so the table no longer scrolls sideways to reach them.
+- **Withdrawn finding:** the walkthrough also said the payslip shows "status CALCULATED" for a locked period. That was **not a product problem**: the real lock sets the run to LOCKED; the demonstration (and some older tests) locked the period directly. The walkthrough has been corrected.
+- **Tests (written first):** `tests/unit/holiday-adjustment-note.test.ts` (7), a case in `tests/unit/engine-hourly.test.ts`, and an assertion in `tests/integration/holiday-adjustment-pay.test.ts`. Data dictionary regenerated (schema comments only).
+
 ## Merged in #278 (one migration: 20270112090000_holiday_recovery_waiver)
 
 - **Recovery of overpaid holiday pay, piece C3 (the last piece): waiving a balance, the notice date, and a leaver's balance.** The recovery stays **OFF by default and must not be switched on for a production company until the legal review of deductions from wages (P6) is recorded.**

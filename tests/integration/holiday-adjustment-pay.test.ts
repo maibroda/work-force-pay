@@ -175,6 +175,8 @@ describe("piece B: an approved adjustment is paid as its net difference in the n
     expect([num(lines[0].amount), lines[0].minutes, lines[0].dates, lines[0].beatId]).toEqual([8_000, 480, [holiday], w.beat.id]);
     const done = await db.holidayAdjustment.findUniqueOrThrow({ where: { id: adj.id } });
     expect([done.status, done.appliedRunId]).toEqual(["APPLIED", aprRun.id]);
+    // the list names the PAYROLL that paid it (not the day it was calculated)
+    expect((await listHolidayAdjustments(payrollCtx, { status: "APPLIED" })).find((x) => x.id === adj.id)?.appliedPeriodName).toBe(apr.name);
     expect(await audit(w.org, "HOLIDAY_ADJUSTMENT_APPLIED", adj.id)).toBe(1);
     // calculated again: the same single line, applied once
     const again = await runPayroll(w.payroll, apr.id);
