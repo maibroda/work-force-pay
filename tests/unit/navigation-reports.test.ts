@@ -49,7 +49,8 @@ describe("the Reports area is the Reports page's own list, as tabs", () => {
 
   it("groups the reports by the part of the business they are about, in plain names", () => {
     const groups = [...new Set(REPORTS_AREA.sections.map((s) => s.group))];
-    expect(groups).toEqual(["HR", "Workforce", "Payroll", "Operations", "Finance", "Audit"]);
+    // "Compliance" is the payroll policy register's four reports (legal governance, piece G6)
+    expect(groups).toEqual(["HR", "Workforce", "Payroll", "Operations", "Finance", "Audit", "Compliance"]);
   });
 });
 

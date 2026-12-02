@@ -143,6 +143,7 @@ export const PERMISSIONS = [
   "policy.view", // the register of the payroll policies and their legal reviews (legal governance, piece G1)
   "policy.grants.manage", // grant and revoke the right to record a legal review: the founder only
   "policy.founder.decide", // the founder's decision on a policy the adviser found in conflict: the founder only
+  "policy.pack.generate", // generate and download the Legal Adviser Pack (a PDF and a workbook of the payroll policy register, for an external adviser): the founder and the company administrator only (legal governance, piece G6)
   "policy.findings.manage", // assign a compliance finding in a payroll and update its follow-up status: payroll, finance and the administrators (legal governance, piece G4)
   "policy.production.set", // mark a company as a production company, so the activation gate guards it (legal governance, piece G2): the founder only
 ] as const;

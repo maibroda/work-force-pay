@@ -424,6 +424,7 @@ export const ACTION_MODULES: Record<string, EntryModule> = {
 };
 
 export const API_MODULES: Record<string, EntryModule> = {
+  "/api/compliance/adviser-pack": "core",
   "/api/crm/proposals/[id]/pdf": "bureau",
   "/api/data-requests/[id]/export": "core",
   "/api/documents/file": "hr",
