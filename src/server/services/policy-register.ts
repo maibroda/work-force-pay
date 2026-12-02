@@ -126,7 +126,7 @@ export async function listPolicyRegister(ctx: Ctx) {
   const [policies, config, org] = await Promise.all([
     db.payrollPolicy.findMany({ where: { organizationId: owner }, include: { reviews: { ...latestFirst } } }),
     configurationOf(ctx.orgId),
-    db.organization.findUnique({ where: { id: ctx.orgId }, select: { name: true, isDemo: true } }),
+    db.organization.findUnique({ where: { id: ctx.orgId }, select: { name: true } }),
   ]);
   const rows = POLICY_REFS.map((ref) => {
     const p = policies.find((x) => x.ref === ref)!;
@@ -134,7 +134,7 @@ export async function listPolicyRegister(ctx: Ctx) {
     const latest = p.reviews[0] ?? null;
     return { id: p.id, ref, name: p.name, category: p.category, governs: def.governs, summary: def.summary, status: latest?.outcome ?? "OUTSTANDING", latestReview: latest, reviewCount: p.reviews.length, configuration: config[ref] };
   });
-  return { owner: { id: owner, sameCompany: owner === ctx.orgId }, company: { name: org?.name ?? "", isDemo: org?.isDemo ?? false }, policies: rows };
+  return { owner: { id: owner, sameCompany: owner === ctx.orgId }, company: { name: org?.name ?? "" }, policies: rows };
 }
 
 export async function getPolicy(ctx: Ctx, ref: string) {

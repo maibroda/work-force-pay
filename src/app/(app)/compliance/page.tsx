@@ -17,11 +17,6 @@ export default async function ComplianceOverviewPage() {
         title="Compliance overview"
         description="The seven payroll policies awaiting legal and payroll-tax review, and where each review stands. These are company policies the founder approved: none of them has been confirmed in law until an adviser's review says so."
       />
-      {reg.company.isDemo && (
-        <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          This is a <b>demonstration company</b>. Nothing recorded for a demonstration company can authorise a policy in a real company.
-        </p>
-      )}
       <StatGrid cols={5}>
         <Stat label="Policies" value={rows.length} />
         <Stat label="Outstanding" value={count(rows, "OUTSTANDING")} tone={count(rows, "OUTSTANDING") ? "amber" : undefined} />
