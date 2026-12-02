@@ -63,12 +63,20 @@ export default async function ActivationPage() {
               <div className="mt-3 text-sm">
                 {k.gate.open ? (
                   <p>
-                    <b>The gate is open:</b> every review it needs is recorded as approved as built.
+                    <b>{o.production.isProduction ? "The gate is open:" : "For information:"}</b> every review it needs is recorded as approved as built.
                   </p>
                 ) : (
                   <>
                     <p>
-                      <b>The gate is closed.</b> Held back by:
+                      {o.production.isProduction ? (
+                        <>
+                          <b>The gate is closed.</b> Held back by:
+                        </>
+                      ) : (
+                        <>
+                          <b>For information, not enforced here (this is not a production company).</b> In a production company it would be held back by:
+                        </>
+                      )}
                     </p>
                     <ul className="mt-1 list-disc space-y-1 pl-5">
                       {k.gate.blockers.map((b) => (
