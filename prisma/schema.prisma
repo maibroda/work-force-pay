@@ -3849,9 +3849,32 @@ model PayrollValidationIssue {
   explainedBy         String?
   explainedByUserId   String?
   explainedAt         DateTime?
+  /// The policy a COMPLIANCE finding is about (P1 to P6; legal governance, piece G4). Null for every other finding.
+  policyRef           String?
+  /// What the payroll team should do about it: the software's plain line (which record to make, which setting to look at), never a legal view.
+  recommendedAction   String?
+  /// The owner of a compliance finding, set by a payroll or finance person (piece G4).
+  assignedTo          String?
+  assignedToUserId    String?
+  assignedAt          DateTime?
+  /// TRACKING ONLY: it never clears a finding and never unblocks a payroll. Only the gate opening, or the setting being put back, clears it, at the next calculation.
+  followUp            FindingFollowUp?
+  followUpNote        String?
+  followUpBy          String?
+  followUpByUserId    String?
+  followUpAt          DateTime?
   createdAt           DateTime     @default(now())
 
   @@index([organizationId, runId, severity])
+  @@index([organizationId, policyRef])
+}
+
+/// The follow-up of a compliance finding in a payroll (piece G4). For tracking only: none of them clears the finding.
+enum FindingFollowUp {
+  OPEN
+  IN_PROGRESS
+  WAITING_FOR_ADVICE
+  ACTION_TAKEN
 }
 
 model Overtime {

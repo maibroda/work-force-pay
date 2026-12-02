@@ -7,7 +7,8 @@
  * is not an approval), and an outstanding review does not open it. Nothing here says that a policy is legally approved: it reads the status the adviser's review was recorded with and compares the values it recorded.
  */
 import { POLICY_DEFINITIONS, type PolicyRef } from "./policy-register";
-import { differencesText, type ValuesCheck } from "./policy-values";
+import { recommendedAction } from "./compliance-findings";
+import { differencesText, type ValuesCheck, type ValuesState } from "./policy-values";
 
 export const ACTIVATION_KINDS = ["HOURLY_PAY_ON", "HOLIDAY_RECOVERY_ON"] as const;
 export type ActivationKind = (typeof ACTIVATION_KINDS)[number];
@@ -56,6 +57,8 @@ export interface GateBlocker {
   name: string;
   status: ReviewStatus;
   reason: string;
+  /** What the comparison of the approved values said (piece G3), so the "what to do" line can be chosen (piece G4). */
+  values?: ValuesState;
 }
 
 export interface GateResult {
@@ -73,7 +76,7 @@ export function assessGate(kind: ActivationKind, statuses: PolicyStatuses, value
   for (const ref of required) {
     const status = statuses[ref] ?? "OUTSTANDING";
     const reason = blockReason(status, values[ref]);
-    if (reason) blockers.push({ ref, name: nameOf(ref), status, reason });
+    if (reason) blockers.push({ ref, name: nameOf(ref), status, reason, values: values[ref]?.state });
   }
   return { open: blockers.length === 0, required, blockers };
 }
@@ -106,10 +109,15 @@ export interface PolicyFinding {
   severity: "CRITICAL";
   category: "COMPLIANCE";
   message: string;
+  /** The policy this finding is about (piece G4): one finding for each policy that holds the payroll back. */
+  policyRef: PolicyRef;
+  /** What the payroll team should do about it: which record to make or which setting to look at. Never a legal view. */
+  recommendedAction: string;
 }
 
 /**
- * What a payroll of a PRODUCTION company says when it PAYS under a policy that is not approved as built (defence in depth: a company that was switched on before this gate existed, or whose review was replaced by a conflict afterwards).
+ * What a payroll of a PRODUCTION company says when it PAYS under a policy that is not approved as built (defence in depth: a company that was switched on before this gate existed, or whose review was replaced by a conflict afterwards, or whose settings
+ * no longer match the approved values). ONE FINDING FOR EACH POLICY that holds it back (piece G4), each with its policy reference and a plain "what to do" line, so each can have its own owner and follow-up.
  * It looks at what THIS payroll actually uses, not only at the switches: a payroll that pays no hourly pay and takes no recovery (a regular payroll of monthly staff, or a supplementary payroll for a name or a salary that was left out of a closed
  * month) is never held back by the legal reviews of those policies. It changes nothing in the company's settings or in anyone's pay. A payroll that does use one is also REFUSED at submit, approve and lock while this stands (no override:
  * record the approving review, or take the hourly pay out of it by switching the setting off).
@@ -119,14 +127,15 @@ export function activationFindings(o: { production: boolean; hourlyInUse: boolea
   const out: PolicyFinding[] = [];
   const add = (kind: ActivationKind, inUse: boolean) => {
     if (!inUse) return;
-    const g = assessGate(kind, o.statuses, o.values);
-    if (g.open) return;
-    out.push({
-      code: "POLICY_NOT_APPROVED",
-      severity: "CRITICAL",
-      category: "COMPLIANCE",
-      message: `This payroll uses ${ACTIVATION_LABELS[kind].subject.toLowerCase()}, but its legal review is not recorded as approved as built. ${blockersText(g.blockers)} This payroll cannot be submitted, approved or locked until the review is recorded (Compliance, Payroll policy register) or the setting is switched off and the payroll calculated again. No setting or pay figure has been changed.`,
-    });
+    for (const b of assessGate(kind, o.statuses, o.values).blockers)
+      out.push({
+        code: "POLICY_NOT_APPROVED",
+        severity: "CRITICAL",
+        category: "COMPLIANCE",
+        policyRef: b.ref,
+        recommendedAction: recommendedAction(b),
+        message: `This payroll uses ${ACTIVATION_LABELS[kind].subject.toLowerCase()}, but the legal review of ${b.ref} ${b.name} is not recorded as approved as built: ${b.reason.replace(/\.$/, "")}. This payroll cannot be submitted, approved or locked until the review is recorded (Compliance, Payroll policy register) or the setting is switched off and the payroll calculated again. No setting or pay figure has been changed.`,
+      });
   };
   add("HOURLY_PAY_ON", o.hourlyInUse);
   add("HOLIDAY_RECOVERY_ON", o.recoveryInUse);

@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-292 tables and 221 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+292 tables and 222 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -2772,6 +2772,16 @@ Split of every payroll record by client / contract / beat — powers client & be
 | explainedBy | String |  |  |
 | explainedByUserId | String |  |  |
 | explainedAt | DateTime |  |  |
+| policyRef | String |  | The policy a COMPLIANCE finding is about (P1 to P6; legal governance, piece G4). Null for every other finding. |
+| recommendedAction | String |  | What the payroll team should do about it: the software's plain line (which record to make, which setting to look at), never a legal view. |
+| assignedTo | String |  | The owner of a compliance finding, set by a payroll or finance person (piece G4). |
+| assignedToUserId | String |  |  |
+| assignedAt | DateTime |  |  |
+| followUp | FindingFollowUp |  | TRACKING ONLY: it never clears a finding and never unblocks a payroll. Only the gate opening, or the setting being put back, clears it, at the next calculation. |
+| followUpNote | String |  |  |
+| followUpBy | String |  |  |
+| followUpByUserId | String |  |  |
+| followUpAt | DateTime |  |  |
 | createdAt | DateTime |  |  |
 
 ### Overtime
@@ -7711,6 +7721,12 @@ The two sign-offs a statutory rate change needs before it reaches any client: on
 ### PayRateProposalStatus
 
 `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`
+
+### FindingFollowUp
+
+The follow-up of a compliance finding in a payroll (piece G4). For tracking only: none of them clears the finding.
+
+`OPEN`, `IN_PROGRESS`, `WAITING_FOR_ADVICE`, `ACTION_TAKEN`
 
 ### InvoiceDeductionType
 

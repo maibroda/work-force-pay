@@ -143,6 +143,7 @@ export const PERMISSIONS = [
   "policy.view", // the register of the payroll policies and their legal reviews (legal governance, piece G1)
   "policy.grants.manage", // grant and revoke the right to record a legal review: the founder only
   "policy.founder.decide", // the founder's decision on a policy the adviser found in conflict: the founder only
+  "policy.findings.manage", // assign a compliance finding in a payroll and update its follow-up status: payroll, finance and the administrators (legal governance, piece G4)
   "policy.production.set", // mark a company as a production company, so the activation gate guards it (legal governance, piece G2): the founder only
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
@@ -262,6 +263,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   PAYROLL_ADMIN: [
     "policy.view",
+    "policy.findings.manage",
     "probation.view",
     "payrate.approve",
     "healthcheck.view",
@@ -295,6 +297,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   FINANCE: [
     "policy.view",
+    "policy.findings.manage",
     "probation.view",
     "sales.view",
     "sales.view.all", // read-only: they see the sales records but change nothing
