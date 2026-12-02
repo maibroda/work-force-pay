@@ -42,6 +42,7 @@ export default async function ComplianceOverviewPage() {
               <TH>Policy</TH>
               <TH>Review status</TH>
               <TH>Reviewed on</TH>
+              <TH>Configured values</TH>
             </TR>
           </THead>
           <TBody>
@@ -57,6 +58,7 @@ export default async function ComplianceOverviewPage() {
                   <StatusBadge status={p.status} />
                 </TD>
                 <TD className="text-sm">{p.latestReview?.reviewedOn ? p.latestReview.reviewedOn.toISOString().slice(0, 10) : "—"}</TD>
+                <TD className="text-xs">{p.valuesCheck.state === "NO_SETTINGS" ? "No setting" : p.valuesCheck.state === "MATCH" ? "Match the approved values" : p.valuesCheck.state === "DIFFERENT" ? <span className="font-medium text-red-700">Differ from the approved values</span> : "No approved values yet"}</TD>
               </TR>
             ))}
           </TBody>

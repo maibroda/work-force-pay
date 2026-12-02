@@ -1,6 +1,8 @@
 "use server";
 import { actFor } from "./_run";
 import * as pr from "@/server/services/policy-register";
+import { POLICY_VALUE_FIELDS } from "@/lib/policy-values";
+import type { PolicyRef } from "@/lib/policy-register";
 const act = actFor("policy-register.ts");
 
 const PATHS = ["/compliance", "/compliance/policies", "/compliance/access"];
@@ -12,7 +14,11 @@ export async function recordPolicyReviewAction(ref: string, v: Record<string, un
     "policy.view",
     async (ctx) => {
       const evidence = [{ title: text(v.evidenceTitle), reference: text(v.evidenceReference), description: text(v.evidenceDescription) }].filter((e) => e.title.trim() || e.reference.trim() || e.description.trim());
+      // the approved values the form carries (pre-filled with what is configured); a conflict approved nothing, so they are not sent with one
+      const fields = POLICY_VALUE_FIELDS[ref as PolicyRef] ?? [];
+      const approvedValues = text(v.outcome) === "CONFLICT" || !fields.length ? undefined : Object.fromEntries(fields.map((f) => [f.key, f.kind === "bool" ? v[`value_${f.key}`] === true : v[`value_${f.key}`]]));
       await pr.recordPolicyReview(ctx, ref, {
+        approvedValues,
         outcome: text(v.outcome) as never,
         reviewerName: text(v.reviewerName),
         reviewerFirm: text(v.reviewerFirm),
