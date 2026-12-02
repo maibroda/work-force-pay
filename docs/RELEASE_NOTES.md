@@ -49,7 +49,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `governance-g5`, no migration)
+## Not yet merged (branch `governance-g6`, no migration)
+
+- **Legal governance, piece G6: the compliance dashboard, four reports and the Legal Adviser Pack. THIS CHANGES NO PAY, NO SETTING, AND DETECTS NOTHING NEW: it presents what G1 to G5 already record.** Explain-back note: `docs/plans/legal-governance-g6-explain-back.md`.
+- **A dashboard** (the Compliance overview): the seven policies and the status of the latest review of each, how the company's settings compare with the values that review approved, activation requests waiting, and open payroll findings, with **filters** on the review status, the category and the date range of the latest review.
+- **Four reports** in the report system (screen, print, CSV, and a **new Excel download that every report now has**): the payroll policy register, the review history, the activation log and the payroll findings. They need the register's right (`policy.view`). They sit under Reports (the Analytics module); the dashboard and the pack do not depend on it.
+- **The Legal Adviser Pack, as a PDF and an Excel workbook:** a snapshot of the seven policies for an external adviser: the company's policy as built, the settings today, the status, the approved values against the settings, every review (reviewer, firm, dates, approved wording, amendments, evidence references, the founder's decision), the activation log, the open findings by policy, and the **questions for the adviser** (including the retention and access questions left to the adviser under P7). It states that it is a snapshot and **not a legal opinion**. **It holds NO employee data** (no name, number, pay, sickness or medical information, and none of the free text typed on a request or a finding): a test places real employees, sickness spells and findings in the same company and checks none of it is in the data, the PDF or the workbook. **Only the founder and the company administrator can generate it** (new right `policy.pack.generate`); every download is audited with who, the format and counts, never the content.
+- **No migration.** Tests: `tests/unit/adviser-pack.test.ts` and `tests/unit/compliance-dashboard.test.ts` (written first), `tests/integration/adviser-pack.test.ts` (13 checks).
+
+## Merged in #286 (no migration)
 
 - **Legal governance, piece G5: privacy hardening for the sickness data (P7). THIS CHANGES NO PAY AND NO SETTING, AND NOT WHO MAY SEE SICKNESS RECORDS.** An audit of what exists (the controls the register claims for P7 are real), then the gaps it found. Explain-back note: `docs/plans/legal-governance-g5-explain-back.md`.
 - **Opening sickness records is recorded, by the record and never by the person** (your governance step 2a rule): when HR, the company administrator or the founder opens the list of spells, the list of medical certificates or someone's balance of sick days, one entry goes in "Who looked at sensitive details" with a reference and a count, so the log cannot reveal that a named person has a spell. Opening the same thing again within ten minutes is one entry; reading your own is not recorded.

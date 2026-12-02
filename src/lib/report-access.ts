@@ -18,6 +18,11 @@ const SPECIFIC: Record<string, Permission> = {
   "hourly-summary": "payroll.view",
   "hourly-by-client": "payroll.view",
   "hourly-monthly": "payroll.view",
+  // the compliance reports (legal governance, piece G6) show the payroll policy register, so they need the register's right, not the general reports right
+  "policy-register": "policy.view",
+  "policy-reviews": "policy.view",
+  "policy-activations": "policy.view",
+  "policy-findings": "policy.view",
 };
 
 export const reportPermission = (slug: string): Permission => SPECIFIC[slug] ?? "reports.view";

@@ -298,6 +298,10 @@ export const REPORT_LINKS: Array<{ href: string; label: string; group: string }>
   { href: "/reports/beat-reconciliation", label: "Beat Reconciliation", group: "Operations" },
   { href: "/reports/client-beat", label: "Client / Beat Report", group: "Finance / Accounting" },
   { href: "/reports/audit", label: "Audit Report", group: "Settings / Support" },
+  { href: "/reports/policy-register", label: "Payroll Policy Register", group: "Compliance" },
+  { href: "/reports/policy-reviews", label: "Payroll Policy Review History", group: "Compliance" },
+  { href: "/reports/policy-activations", label: "Payroll Policy Activation Log", group: "Compliance" },
+  { href: "/reports/policy-findings", label: "Payroll Compliance Findings", group: "Compliance" },
 ];
 
 const REPORT_GROUPS: Record<string, string> = { "HR Lifecycle": "HR", "Workforce / Personnel": "Workforce", Payroll: "Payroll", Operations: "Operations", "Finance / Accounting": "Finance", "Settings / Support": "Audit" };

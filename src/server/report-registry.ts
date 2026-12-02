@@ -13,6 +13,7 @@ import {
   recordsCompletenessRows,
   trainingComplianceRows,
 } from "@/server/services/hr-reports";
+import { policyActivationsReport, policyFindingsReport, policyRegisterReport, policyReviewsReport } from "@/server/services/compliance-reports";
 import { buildHourlyReport } from "@/server/services/hourly-reports";
 import { listArrears, listDeductions, listOvertime } from "@/server/services/inputs";
 import { employeeLocationHistory, listMovements, listWorkRegister } from "@/server/services/operations";
@@ -80,6 +81,11 @@ export const REPORT_TYPES = [
   "hourly-by-client",
   "hourly-monthly",
   "hourly-status",
+  // the compliance reports (legal governance, piece G6)
+  "policy-register",
+  "policy-reviews",
+  "policy-activations",
+  "policy-findings",
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
@@ -117,6 +123,15 @@ export async function buildReport(
     (run ? iso(run.period.startDate) : iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))));
   const to = p.to ?? (run ? iso(run.period.endDate) : iso(now));
   switch (type) {
+    // the compliance reports take only the dates the person chose: no default range, so every review is there until a range is asked for
+    case "policy-register":
+      return policyRegisterReport(ctx);
+    case "policy-reviews":
+      return policyReviewsReport(ctx, p.from, p.to);
+    case "policy-activations":
+      return policyActivationsReport(ctx, p.from, p.to);
+    case "policy-findings":
+      return policyFindingsReport(ctx);
     case "hourly-summary":
     case "hourly-by-client":
     case "hourly-monthly":

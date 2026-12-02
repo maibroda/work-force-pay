@@ -56,6 +56,9 @@ export default async function ReportPage({
             <a className={buttonVariants({ variant: "outline" })} href={`/api/reports/${type}?${qs}`}>
               Download CSV
             </a>
+            <a className={buttonVariants({ variant: "outline" })} href={`/api/reports/${type}?${new URLSearchParams([...new URLSearchParams(qs), ["format", "xlsx"]]).toString()}`}>
+              Download Excel
+            </a>
             <PrintButton />
           </>
         }
