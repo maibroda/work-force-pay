@@ -8,6 +8,7 @@ Opened 2026-11-23, from item 5 of the founder's confirmed brief. **Status of eve
 - Before **production activation** of any affected policy, the review in section 4 must be **recorded here**: the reviewer, the date, the approved policy wording, and any required amendments. If a review finds a conflict, the item **stops and goes to the founder** for a decision before the approved configuration is changed or the rule is switched on.
 - **Production activation** means: a real company has the rule version (a leave pay percentage above 0, paid sick days above 0, the gross-earnings averaging method, the Basic basis for leave pay, a recovery of an overpayment) in force for a payroll that is paid. Demonstration data and tests are not production.
 - This register holds no personal data: the examples are invented.
+- **The application now keeps this register too** (Compliance, Payroll policy register; legal governance piece G1, `docs/plans/legal-governance-plan.md`). The seven policies start OUTSTANDING there as well, and a review is recorded by someone the founder has granted the right, from the adviser's written advice and with evidence. **Recording it there does not yet stop any setting being switched on** (the activation gate is the next piece). Until the adviser pack export exists, this document stays the adviser's reading copy; the review record in section 4 and the record in the application are to be completed from the same advice.
 
 ## 2. The policies, exactly as built (what the adviser is asked to review)
 

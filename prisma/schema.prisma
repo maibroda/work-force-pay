@@ -693,6 +693,11 @@ model Organization {
   sickSpells                SickSpell[]
   holidayAdjustments        HolidayAdjustment[]
   holidayAdjustmentRecoveries HolidayAdjustmentRecovery[]
+  payrollPolicies           PayrollPolicy[]
+  policyReviews             PolicyReview[]
+  policyReviewEvidence      PolicyReviewEvidence[]
+  founderPolicyDecisions    FounderPolicyDecision[]
+  userPolicyGrants          UserPolicyGrant[]
   glAccounts                GlAccount[]
   glMappings                PayrollGlMapping[]
   journalEntries            JournalEntry[]
@@ -1945,6 +1950,7 @@ model User {
   /// The last day this person can sign in (required for an external user). Null = no end.
   accessEndsOn  DateTime? @db.Date
   functionGrants UserFunctionGrant[]
+  policyGrants   UserPolicyGrant[]
   probationDeciderRows ProbationDecider[]
 
   // TOTP two-factor authentication (optional; not yet enforced by role).
@@ -9630,4 +9636,115 @@ model RetentionRunItem {
 
   @@unique([runId, subjectId])
   @@index([organizationId, category, clearedAt])
+}
+
+// ─────────────────────── LEGAL GOVERNANCE: THE REGISTER OF PAYROLL POLICIES (piece G1) ───────────────────────
+
+/// The formal outcomes of a legal or payroll-tax review. OUTSTANDING is the state before any review: nobody can record it.
+enum PolicyReviewOutcome {
+  OUTSTANDING
+  APPROVED_AS_BUILT
+  APPROVED_WITH_AMENDMENTS
+  CONFLICT
+}
+
+enum FounderDecisionKind {
+  AMEND_POLICY
+  ACCEPT_DOCUMENTED_DIFFERENCE
+}
+
+/// What a named person may be granted (the founder grants it; a role never carries it).
+enum PolicyCapability {
+  RECORD_REVIEW
+}
+
+/// One of the seven policies P1 to P7 of docs/legal-review/hourly-payroll-policies-review.md. Kept for the company that owns the register: a bureau's own organization, and for a bureau's client the bureau (the same pattern as the statutory rule library).
+model PayrollPolicy {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  /// P1 to P7.
+  ref            String
+  name           String
+  category       String
+  createdAt      DateTime     @default(now())
+  reviews        PolicyReview[]
+
+  @@unique([organizationId, ref])
+}
+
+/// One review record of a policy. Never edited: a new review is a new row, and a policy's status is its latest row. The first row of every policy is the OUTSTANDING one the software makes; every other row is entered by a person who has been granted the right, from the adviser's written advice, with evidence.
+model PolicyReview {
+  id                   String              @id @default(cuid())
+  organizationId       String
+  organization         Organization        @relation(fields: [organizationId], references: [id])
+  policyId             String
+  policy               PayrollPolicy       @relation(fields: [policyId], references: [id])
+  outcome              PolicyReviewOutcome @default(OUTSTANDING)
+  reviewerName         String?
+  reviewerFirm         String?
+  reviewerCapacity     String?
+  submittedOn          DateTime?           @db.Date
+  reviewedOn           DateTime?           @db.Date
+  approvedWording      String?
+  requiredAmendments   String?
+  /// Who entered the record (a person with the right; never the software).
+  enteredBy            String?
+  enteredByUserId      String?
+  createdAt            DateTime            @default(now())
+  evidence             PolicyReviewEvidence[]
+  founderDecision      FounderPolicyDecision?
+
+  @@index([policyId, createdAt])
+}
+
+/// A reference to the advice or document a review rests on. The document itself is kept by whoever holds it; a later piece can attach the file.
+model PolicyReviewEvidence {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  reviewId       String
+  review         PolicyReview @relation(fields: [reviewId], references: [id])
+  title          String
+  reference      String
+  description    String?
+  addedBy        String
+  addedByUserId  String
+  createdAt      DateTime     @default(now())
+}
+
+/// The founder's response to a CONFLICT: amend the policy or accept a documented difference. It is not an approval of the policy.
+model FounderPolicyDecision {
+  id                  String              @id @default(cuid())
+  organizationId      String
+  organization        Organization        @relation(fields: [organizationId], references: [id])
+  reviewId            String              @unique
+  review              PolicyReview        @relation(fields: [reviewId], references: [id])
+  kind                FounderDecisionKind
+  decision            String
+  supportingReference String
+  decidedBy           String
+  decidedByUserId     String
+  decidedAt           DateTime            @default(now())
+}
+
+/// Who may record a review (granted by the founder to a named person, with a reason, for a time; revoked rather than deleted).
+model UserPolicyGrant {
+  id              String           @id @default(cuid())
+  organizationId  String
+  organization    Organization     @relation(fields: [organizationId], references: [id])
+  userId          String
+  user            User             @relation(fields: [userId], references: [id])
+  capability      PolicyCapability
+  reason          String
+  grantedByUserId String
+  grantedBy       String
+  grantedAt       DateTime         @default(now())
+  /// The last day it counts (null = no end).
+  endsOn          DateTime?        @db.Date
+  revokedAt       DateTime?
+  revokedByUserId String?
+  revokedBy       String?
+
+  @@index([organizationId, userId])
 }

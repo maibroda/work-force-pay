@@ -75,6 +75,8 @@ function resolvers(orgId: string): Record<string, () => Promise<string | undefin
   const where = { organizationId: orgId };
   return {
     // a client of the organization being smoked (the demo company is not a bureau, so this page is skipped)
+    // the seven policies P1 to P7 have fixed references, so a sample is simply the first
+    "/compliance/policies/[ref]": async () => "P1",
     "/bureau/clients/[id]": () => first(db.organization.findFirst({ where: { bureauOrganizationId: orgId }, select: { id: true } })),
     // a rule release of the organization being smoked (the demo company is not a bureau, so this page is skipped)
     "/bureau/rules/[id]": () => first(db.ruleRelease.findFirst({ where: { bureauOrganizationId: orgId }, select: { id: true } })),
