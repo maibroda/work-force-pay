@@ -5,7 +5,7 @@ import type { PolicyRef } from "@/lib/policy-register";
 import { setHolidayRecoveryEnabled } from "@/server/services/holiday-recovery";
 import { hourlyPayEnabled, setHourlyPayEnabled } from "@/server/services/hourly-pay";
 import { activationOverview, decideActivation, requestActivation, setProductionFlag } from "@/server/services/policy-activation";
-import { enforcePolicyGate, payrollPolicyFindings } from "@/server/services/policy-gate";
+import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "@/server/services/policy-gate";
 import { ensurePolicyRegister, grantPolicyCapability, recordFounderDecision, recordPolicyReview, revokePolicyCapability } from "@/server/services/policy-register";
 import { isolatedOrg, uid } from "../helpers";
 
@@ -305,7 +305,10 @@ describe("approving an activation: a second person the founder has granted, and 
   });
 });
 
-describe("what a payroll does when a switch is on without an approval (defence in depth)", () => {
+describe("what a payroll does when it uses a switch that is on without an approval (defence in depth)", () => {
+  const BOTH = { hourlyInUse: true, recoveryInUse: true };
+  const NEITHER = { hourlyInUse: false, recoveryInUse: false };
+
   it("raises a CRITICAL finding for a production company that already had hourly pay on and no approved reviews, and nothing for one that is not production", async () => {
     const w = await world();
     await setHourlyPayEnabled(w.admin, true); // switched on before the company became production
@@ -321,23 +324,43 @@ describe("what a payroll does when a switch is on without an approval (defence i
     expect(await payrollPolicyFindings(w.t.org.id)).toEqual([]);
   });
 
-  it("refuses to submit, approve or lock, with no override, and keeps the refusal in the audit log; allows it once the reviews are approved", async () => {
+  it("says nothing about a payroll that uses neither hourly pay nor a recovery, even though the switch is on and the reviews are outstanding", async () => {
     const w = await world();
     await setHourlyPayEnabled(w.admin, true);
     await w.makeProduction();
-    for (const step of ["submit", "approve", "lock", "supplementary"] as const) await expect(enforcePolicyGate(w.admin, step)).rejects.toThrow(/legal review|policy/i);
-    expect((await w.audit("PAYROLL_BLOCKED_UNAPPROVED_POLICY")).length).toBe(4);
-    await w.record(["P1", "P2", "P3", "P4", "P5"]);
-    await expect(enforcePolicyGate(w.admin, "approve")).resolves.toBeUndefined();
+    expect(await payrollPolicyFindings(w.t.org.id, NEITHER)).toEqual([]);
+    expect((await payrollPolicyFindings(w.t.org.id, { hourlyInUse: true, recoveryInUse: false })).length).toBe(1);
   });
 
-  it("does not stop a company that is not production, or one with hourly pay off", async () => {
+  it("refuses to submit, approve or lock a payroll that uses hourly pay, with no override, and keeps the refusal in the audit log; allows it once the reviews are approved", async () => {
     const w = await world();
     await setHourlyPayEnabled(w.admin, true);
-    await expect(enforcePolicyGate(w.admin, "approve")).resolves.toBeUndefined();
+    await w.makeProduction();
+    for (const step of ["submit", "approve", "lock"] as const) await expect(enforcePolicyGate(w.admin, step, BOTH)).rejects.toThrow(/legal review|policy/i);
+    expect((await w.audit("PAYROLL_BLOCKED_UNAPPROVED_POLICY")).length).toBe(3);
+    await w.record(["P1", "P2", "P3", "P4", "P5"]);
+    await expect(enforcePolicyGate(w.admin, "approve", { hourlyInUse: true, recoveryInUse: false })).resolves.toBeUndefined();
+  });
+
+  it("never stops a payroll that uses neither, so a correction for a name or a salary left out of a closed month goes through while every review is outstanding", async () => {
+    const w = await world();
+    await setHourlyPayEnabled(w.admin, true);
+    await w.makeProduction();
+    for (const step of ["submit", "approve", "lock"] as const) await expect(enforcePolicyGate(w.admin, step, NEITHER)).resolves.toBeUndefined();
+    expect(await w.audit("PAYROLL_BLOCKED_UNAPPROVED_POLICY")).toHaveLength(0);
+  });
+
+  it("does not stop a company that is not production, or one with the switches off", async () => {
+    const w = await world();
+    await setHourlyPayEnabled(w.admin, true);
+    await expect(enforcePolicyGate(w.admin, "approve", BOTH)).resolves.toBeUndefined();
     const x = await world();
     await x.makeProduction();
-    await expect(enforcePolicyGate(x.admin, "approve")).resolves.toBeUndefined();
+    await expect(enforcePolicyGate(x.admin, "approve", BOTH)).resolves.toBeUndefined();
+  });
+
+  it("reads what a run really used: no hourly pay lines and no recovery means neither", async () => {
+    expect(await policyUseOfRun("no-such-run")).toEqual({ hourlyInUse: false, recoveryInUse: false });
   });
 });
 

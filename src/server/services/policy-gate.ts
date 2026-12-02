@@ -60,30 +60,51 @@ export async function refuseDirectSwitchOn(orgId: string, kind: ActivationKind, 
   throw new BusinessError(`${ACTIVATION_LABELS[kind].title} can't be done directly in a production company. Ask for it as an activation request (Compliance, Activation): it needs the legal reviews recorded as approved as built and a second person, granted the right, to approve it. Switching it off is always allowed.`);
 }
 
-/** What a payroll of this company says about a switch that is on without an approved review: empty for a company that is not production. */
-export async function payrollPolicyFindings(orgId: string, client: Client = db): Promise<PolicyFinding[]> {
+/** What a payroll uses of the two guarded switches: pays hourly pay (hourly pay lines, or leave, sick or holiday pay for people paid by the hour), takes a recovery of overpaid holiday pay. */
+export interface RunUse {
+  hourlyInUse: boolean;
+  recoveryInUse: boolean;
+}
+
+/** What a payroll that has been calculated actually uses, read from what it saved. A supplementary payroll for a name or a salary that was left out of a closed month uses neither. */
+export async function policyUseOfRun(runId: string, client: Client = db): Promise<RunUse> {
+  const [lines, allowances, cuts] = await Promise.all([
+    client.hourlyPayLine.count({ where: { runId } }),
+    client.hourlyAllowanceLine.count({ where: { runId } }),
+    client.holidayAdjustmentRecovery.count({ where: { runId } }),
+  ]);
+  return { hourlyInUse: lines + allowances > 0, recoveryInUse: cuts > 0 };
+}
+
+/**
+ * What a payroll of this company says about hourly pay or a recovery that it uses without the review being recorded as approved: empty for a company that is not production, and for a payroll that uses neither. With no `use` given, every
+ * switch that is ON counts as in use (what the company would be doing if it paid today).
+ */
+export async function payrollPolicyFindings(orgId: string, use?: RunUse, client: Client = db): Promise<PolicyFinding[]> {
   const production = await isProductionOrg(orgId, client);
   if (!production) return [];
   const { hourlyOn, recoveryOn } = await switchesOn(orgId, client);
-  if (!hourlyOn && !recoveryOn) return [];
-  return activationFindings({ production, hourlyOn, recoveryOn, statuses: await policyStatuses(orgId, client) });
+  const hourlyInUse = hourlyOn && (use?.hourlyInUse ?? true);
+  const recoveryInUse = recoveryOn && (use?.recoveryInUse ?? true);
+  if (!hourlyInUse && !recoveryInUse) return [];
+  return activationFindings({ production, hourlyInUse, recoveryInUse, statuses: await policyStatuses(orgId, client) });
 }
 
-export type PolicyGateStep = "submit" | "approve" | "lock" | "supplementary";
+export type PolicyGateStep = "submit" | "approve" | "lock";
 
 const STEP_TEXT: Record<PolicyGateStep, string> = {
   submit: "This payroll can't be submitted for approval",
   approve: "This payroll can't be approved",
   lock: "This payroll can't be locked",
-  supplementary: "A supplementary payroll can't be created",
 };
 
 /**
- * Stops the step when a production company has a guarded switch ON without its legal reviews recorded as approved as built. There is no override: record the approving review, or switch the setting off. Call it BEFORE opening a transaction, so the audit
- * entry for the block is kept. Every block is written to the audit log (the step and the policies, ids only).
+ * Stops the step when a production company's payroll USES hourly pay or a recovery, and the switch is on, without that policy's legal review recorded as approved as built. A payroll that uses neither is never stopped here, so a supplementary
+ * payroll for names or salary left out of a closed month always goes through. There is no override: record the approving review, or switch the setting off and calculate the payroll again. Call it BEFORE opening a transaction, so the audit entry for
+ * the block is kept. Every block is written to the audit log (the step and the policies, ids only).
  */
-export async function enforcePolicyGate(ctx: Ctx, step: PolicyGateStep): Promise<void> {
-  const findings = await payrollPolicyFindings(ctx.orgId);
+export async function enforcePolicyGate(ctx: Ctx, step: PolicyGateStep, use: RunUse): Promise<void> {
+  const findings = await payrollPolicyFindings(ctx.orgId, use);
   if (!findings.length) return;
   const refs = [...new Set(findings.flatMap((f) => f.message.match(/\bP[1-7]\b/g) ?? []))];
   await logAudit(ctx, { action: "PAYROLL_BLOCKED_UNAPPROVED_POLICY", entity: "Organization", entityId: ctx.orgId, newValue: { step, onDate: iso(new Date()), policies: refs } });

@@ -62,8 +62,8 @@ describe("what a production company is", () => {
 });
 
 describe("what a payroll says about a switch that is on without an approval", () => {
-  const base = { production: true, hourlyOn: true, recoveryOn: false, statuses: all("OUTSTANDING") };
-  it("raises one CRITICAL finding for hourly pay, naming the policies, and changes nothing", () => {
+  const base = { production: true, hourlyInUse: true, recoveryInUse: false, statuses: all("OUTSTANDING") };
+  it("raises one CRITICAL finding for a payroll that uses hourly pay, naming the policies, and changes nothing", () => {
     const f = activationFindings(base);
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ code: "POLICY_NOT_APPROVED", severity: "CRITICAL", category: "COMPLIANCE" });
@@ -72,19 +72,19 @@ describe("what a payroll says about a switch that is on without an approval", ()
     expect(f[0].message).not.toContain("P6");
     expect(f[0].message).toMatch(/No setting or pay figure has been changed/);
   });
-  it("raises a second one for the recovery when it is on and P6 is not approved", () => {
-    const f = activationFindings({ ...base, recoveryOn: true, statuses: { ...all("APPROVED_AS_BUILT"), P6: "CONFLICT" } });
+  it("raises a finding for the recovery when a payroll takes one and P6 is not approved", () => {
+    const f = activationFindings({ ...base, recoveryInUse: true, statuses: { ...all("APPROVED_AS_BUILT"), P6: "CONFLICT" } });
     expect(f).toHaveLength(1);
     expect(f[0].message).toContain("recovery");
     expect(f[0].message).toContain("P6");
   });
-  it("says nothing for a company that is not production, a switch that is off, or approved policies", () => {
+  it("says nothing for a company that is not production, a payroll that uses neither (a supplementary payroll for a name or salary left out of a closed month, say), or approved policies", () => {
     expect(activationFindings({ ...base, production: false })).toEqual([]);
-    expect(activationFindings({ ...base, hourlyOn: false })).toEqual([]);
+    expect(activationFindings({ ...base, hourlyInUse: false })).toEqual([]);
     expect(activationFindings({ ...base, statuses: all("APPROVED_AS_BUILT") })).toEqual([]);
   });
   it("never calls anything legally approved", () => {
-    const text = JSON.stringify(activationFindings({ ...base, recoveryOn: true }));
+    const text = JSON.stringify(activationFindings({ ...base, recoveryInUse: true }));
     expect(text).not.toMatch(/legally approved|compliant with the law/i);
   });
 });

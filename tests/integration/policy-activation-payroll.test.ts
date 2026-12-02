@@ -1,17 +1,22 @@
 /**
- * Legal governance, PIECE G2: what a REAL payroll does for a production client when a switch that is on stands on a policy that is not approved as built. It is the defence in depth behind the activation gate
- * (a company switched on before the gate existed, or whose review turned into a conflict afterwards). The payroll says so as a CRITICAL finding, and REFUSES to be submitted, approved or locked, with no override. It changes no setting and no pay figure.
+ * Legal governance, PIECE G2: what a REAL payroll does for a production client that has hourly pay switched on while the legal reviews are still outstanding (the defence in depth behind the activation gate).
+ *
+ * The founder's rule of 2026-12-03: a supplementary payroll must still allow names and salary that were left out of a monthly payroll to be treated after it was closed. So the gate looks at what a payroll ACTUALLY PAYS: a payroll that
+ * pays no hourly pay and takes no recovery is never held back (not a regular payroll of monthly staff, not a supplementary payroll for a name or a salary that was omitted); a payroll that does pay hourly pay says so as a CRITICAL finding and
+ * is refused at submit, approve and lock, with no override, until the reviews are recorded. It changes no setting and no pay figure.
  * The bureau, the client and every person are invented.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
-import { enableBureau, onboardClient } from "@/server/services/bureau";
-import { createPeriod, runPayroll, submitForApproval } from "@/server/services/payroll";
+import { enableBureau } from "@/server/services/bureau";
+import { approveOtherEarning, createOtherEarning } from "@/server/services/inputs";
+import { approveRun, createPeriod, createSupplementaryRun, lockRun, runPayroll, submitForApproval } from "@/server/services/payroll";
 import { explainIssue, signOffReconciliation } from "@/server/services/payroll-controls";
+import { clientApproveRun } from "@/server/services/portal";
 import { copyStatutoryRules } from "@/server/services/statutory";
 import { grantPolicyCapability, recordPolicyReview } from "@/server/services/policy-register";
-import { buildDemoClient, DEMO_MONTH, finishDemoMonth, verifyBureauRules } from "../../prisma/demo-client";
+import { buildDemoClient, DEMO_MONTH, finishDemoMonth } from "../../prisma/demo-client";
 import { isolatedOrg, uid } from "../helpers";
 
 async function person(orgId: string, role: Ctx["role"], label: string): Promise<Ctx> {
@@ -22,7 +27,6 @@ async function person(orgId: string, role: Ctx["role"], label: string): Promise<
 let bureauId: string;
 let demo: Awaited<ReturnType<typeof buildDemoClient>>;
 let nov: { id: string };
-let novRun: { id: string };
 let recorder: Ctx;
 
 const recordAll = async () => {
@@ -40,6 +44,15 @@ const recordAll = async () => {
     });
 };
 
+/** Explains the findings that need it and signs the reconciliation off, so the run can be submitted. */
+const readyToSubmit = async (runId: string) => {
+  const need = await db.payrollValidationIssue.findMany({ where: { runId, requiresExplanation: true } });
+  for (const f of need) await explainIssue(demo.founder, f.id, "The October joiners now work a whole month");
+  await signOffReconciliation(demo.founder, runId, "Same staff as October; two joiners now full-month");
+};
+
+const policyFindings = (runId: string) => db.payrollValidationIssue.count({ where: { runId, code: "POLICY_NOT_APPROVED" } });
+
 beforeAll(async () => {
   const t = await isolatedOrg();
   bureauId = t.org.id;
@@ -52,8 +65,6 @@ beforeAll(async () => {
   await enableBureau(staff.founder);
   const dss = await db.organization.findUniqueOrThrow({ where: { code: "DSS" } });
   await db.$transaction((tx) => copyStatutoryRules(tx, dss.id, bureauId));
-  void onboardClient;
-  void verifyBureauRules;
   demo = await buildDemoClient(staff, { name: `Policy Gate Facilities ${uid()}`, code: `PG${uid()}${uid()}` });
   await finishDemoMonth(demo);
   nov = await createPeriod(demo.founder, DEMO_MONTH.year, 11);
@@ -61,37 +72,56 @@ beforeAll(async () => {
   const superAdmin = await person(bureauId, "SUPER_ADMIN", "superadmin");
   recorder = await person(bureauId, "AUDITOR", "recorder");
   await grantPolicyCapability(superAdmin, recorder.userId, { capability: "RECORD_REVIEW", reason: "To record the adviser's advice" });
+  // hourly pay was switched on before the gate existed; every legal review is still outstanding
+  await db.hourlyPaySetting.create({ data: { organizationId: demo.client.id, enabled: true, changedBy: "before the gate", changedByUserId: "x" } });
 }, 300_000);
 
-describe("a production client with hourly pay on and the legal reviews outstanding", () => {
-  it("is calculated with a CRITICAL finding that names the policies, and no setting or pay figure is touched", async () => {
-    await db.hourlyPaySetting.create({ data: { organizationId: demo.client.id, enabled: true, changedBy: "before the gate", changedByUserId: "x" } });
-    novRun = await runPayroll(demo.founder, nov.id);
-    const findings = await db.payrollValidationIssue.findMany({ where: { runId: novRun.id, code: "POLICY_NOT_APPROVED" } });
-    expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatchObject({ severity: "CRITICAL", category: "COMPLIANCE", overridden: false });
-    expect(findings[0].message).toContain("P1");
+describe("a production client with hourly pay on and every legal review outstanding", () => {
+  it("calculates, submits, approves and locks a month that pays no hourly pay: nothing is held back and no setting is touched", async () => {
+    const run = await runPayroll(demo.founder, nov.id);
+    expect(await policyFindings(run.id)).toBe(0);
+    await readyToSubmit(run.id);
+    await submitForApproval(demo.founder, run.id);
+    await approveRun(demo.reviewer, run.id);
+    await clientApproveRun(demo.approver, run.id, "Figures checked against our records.");
+    await lockRun(demo.reviewer, run.id);
+    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("LOCKED");
     expect((await db.hourlyPaySetting.findUniqueOrThrow({ where: { organizationId: demo.client.id } })).enabled).toBe(true);
+    expect(await db.auditLog.count({ where: { organizationId: demo.client.id, action: "PAYROLL_BLOCKED_UNAPPROVED_POLICY" } })).toBe(0);
   });
 
-  it("refuses to be submitted, even after the findings are explained, and writes the refusal to the audit log", async () => {
-    const need = await db.payrollValidationIssue.findMany({ where: { runId: novRun.id, requiresExplanation: true } });
-    for (const f of need) await explainIssue(demo.founder, f.id, "The October joiners now work a whole month");
-    await signOffReconciliation(demo.founder, novRun.id, "Same staff as October; two joiners now full-month");
-    await expect(submitForApproval(demo.founder, novRun.id)).rejects.toThrow(/legal review/i);
+  it("still allows a supplementary payroll for a name and a salary left out of the closed month: created, submitted, approved and locked", async () => {
+    // a person who was left out of November's payroll, and the salary they are owed (invented figures), entered as an approved other earning
+    const omitted = await db.employee.findFirstOrThrow({ where: { organizationId: demo.client.id }, orderBy: { employeeNumber: "asc" } });
+    const earning = await createOtherEarning(demo.founder, { employeeId: omitted.id, periodId: nov.id, name: "November salary omitted from the payroll", amount: 150000, reason: "Left out of the November payroll" });
+    await approveOtherEarning(demo.reviewer, earning.id);
+    const supp = await createSupplementaryRun(demo.founder, nov.id, "Names and salary omitted from November");
+    expect(supp.type).toBe("SUPPLEMENTARY");
+    const rec = await db.payrollRecord.findFirstOrThrow({ where: { runId: supp.id, employeeId: omitted.id } });
+    expect(Number(rec.totalEarnings)).toBe(150000);
+    expect(await policyFindings(supp.id)).toBe(0);
+    await submitForApproval(demo.founder, supp.id);
+    await approveRun(demo.reviewer, supp.id);
+    await lockRun(demo.reviewer, supp.id);
+    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: supp.id } })).status).toBe("LOCKED");
+    expect(await db.auditLog.count({ where: { organizationId: demo.client.id, action: "PAYROLL_BLOCKED_UNAPPROVED_POLICY" } })).toBe(0);
+  });
+
+  it("refuses to submit a month that does pay hourly pay, with no override, and keeps the refusal in the audit log; submits it once P1 to P5 are approved as built", async () => {
+    const dec = await createPeriod(demo.founder, DEMO_MONTH.year, 12);
+    const run = await runPayroll(demo.founder, dec.id);
+    // a pay line for an hour worked, put into the calculated payroll directly (the pay engine's own hourly lines are covered by the hourly pay tests)
+    const record = await db.payrollRecord.findFirstOrThrow({ where: { runId: run.id } });
+    await db.hourlyPayLine.create({ data: { organizationId: demo.client.id, runId: run.id, recordId: record.id, employeeId: record.employeeId, structureCode: "X", dayClass: "WEEKDAY", minutes: 60, rate: "1000", amount: "1000", entryIds: [] } });
+    await expect(submitForApproval(demo.founder, run.id)).rejects.toThrow(/legal review/i);
     const log = await db.auditLog.findMany({ where: { organizationId: demo.client.id, action: "PAYROLL_BLOCKED_UNAPPROVED_POLICY" } });
-    expect(log.length).toBeGreaterThanOrEqual(1);
-    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: novRun.id } })).status).toBe("CALCULATED");
-  });
-
-  it("is submitted once the bureau's register records P1 to P5 as approved as built and the payroll is calculated again", async () => {
+    expect(log).toHaveLength(1);
+    expect(JSON.stringify(log[0].newValue)).toContain("P1");
+    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("CALCULATED");
+    // the bureau's register records P1 to P5 as approved as built: the same payroll can now be submitted
     await recordAll();
-    novRun = await runPayroll(demo.founder, nov.id);
-    expect(await db.payrollValidationIssue.count({ where: { runId: novRun.id, code: "POLICY_NOT_APPROVED" } })).toBe(0);
-    const need = await db.payrollValidationIssue.findMany({ where: { runId: novRun.id, requiresExplanation: true } });
-    for (const f of need) await explainIssue(demo.founder, f.id, "The October joiners now work a whole month");
-    await signOffReconciliation(demo.founder, novRun.id, "Same staff as October; two joiners now full-month");
-    await submitForApproval(demo.founder, novRun.id);
-    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: novRun.id } })).status).toBe("PENDING_APPROVAL");
+    await readyToSubmit(run.id);
+    await submitForApproval(demo.founder, run.id);
+    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("PENDING_APPROVAL");
   });
 });

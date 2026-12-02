@@ -96,25 +96,26 @@ export interface PolicyFinding {
 }
 
 /**
- * What a payroll of a PRODUCTION company says when a switch that is ON stands on a policy that is not approved as built (defence in depth: a company that was switched on before this gate existed, or whose review was
- * replaced by a conflict afterwards). It changes nothing in the company's settings or in anyone's pay. The payroll also REFUSES to be submitted, approved or locked while this stands (no override: record the approving
- * review, or switch the setting off).
+ * What a payroll of a PRODUCTION company says when it PAYS under a policy that is not approved as built (defence in depth: a company that was switched on before this gate existed, or whose review was replaced by a conflict afterwards).
+ * It looks at what THIS payroll actually uses, not only at the switches: a payroll that pays no hourly pay and takes no recovery (a regular payroll of monthly staff, or a supplementary payroll for a name or a salary that was left out of a closed
+ * month) is never held back by the legal reviews of those policies. It changes nothing in the company's settings or in anyone's pay. A payroll that does use one is also REFUSED at submit, approve and lock while this stands (no override:
+ * record the approving review, or take the hourly pay out of it by switching the setting off).
  */
-export function activationFindings(o: { production: boolean; hourlyOn: boolean; recoveryOn: boolean; statuses: PolicyStatuses }): PolicyFinding[] {
+export function activationFindings(o: { production: boolean; hourlyInUse: boolean; recoveryInUse: boolean; statuses: PolicyStatuses }): PolicyFinding[] {
   if (!o.production) return [];
   const out: PolicyFinding[] = [];
-  const add = (kind: ActivationKind, on: boolean) => {
-    if (!on) return;
+  const add = (kind: ActivationKind, inUse: boolean) => {
+    if (!inUse) return;
     const g = assessGate(kind, o.statuses);
     if (g.open) return;
     out.push({
       code: "POLICY_NOT_APPROVED",
       severity: "CRITICAL",
       category: "COMPLIANCE",
-      message: `${ACTIVATION_LABELS[kind].subject} is on for this company, but its legal review is not recorded as approved as built. ${blockersText(g.blockers)} This payroll cannot be submitted, approved or locked until the review is recorded (Compliance, Payroll policy register) or the setting is switched off. No setting or pay figure has been changed.`,
+      message: `This payroll uses ${ACTIVATION_LABELS[kind].subject.toLowerCase()}, but its legal review is not recorded as approved as built. ${blockersText(g.blockers)} This payroll cannot be submitted, approved or locked until the review is recorded (Compliance, Payroll policy register) or the setting is switched off and the payroll calculated again. No setting or pay figure has been changed.`,
     });
   };
-  add("HOURLY_PAY_ON", o.hourlyOn);
-  add("HOLIDAY_RECOVERY_ON", o.recoveryOn);
+  add("HOURLY_PAY_ON", o.hourlyInUse);
+  add("HOLIDAY_RECOVERY_ON", o.recoveryInUse);
   return out;
 }
