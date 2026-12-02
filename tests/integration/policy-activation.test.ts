@@ -323,7 +323,7 @@ describe("what a payroll does when it uses a switch that is on without an approv
     expect(await payrollPolicyFindings(w.t.org.id)).toEqual([]);
     await w.makeProduction();
     const f = await payrollPolicyFindings(w.t.org.id);
-    expect(f).toHaveLength(1);
+    expect(f.map((x) => x.policyRef)).toEqual(["P1", "P2", "P3", "P4", "P5"]); // one for each policy that holds the payroll back (piece G4)
     expect(f[0]).toMatchObject({ code: "POLICY_NOT_APPROVED", severity: "CRITICAL" });
     expect(f[0].message).toContain("P1");
     // nothing about the company's settings was changed
@@ -337,7 +337,7 @@ describe("what a payroll does when it uses a switch that is on without an approv
     await setHourlyPayEnabled(w.admin, true);
     await w.makeProduction();
     expect(await payrollPolicyFindings(w.t.org.id, NEITHER)).toEqual([]);
-    expect((await payrollPolicyFindings(w.t.org.id, { hourlyInUse: true, recoveryInUse: false })).length).toBe(1);
+    expect((await payrollPolicyFindings(w.t.org.id, { hourlyInUse: true, recoveryInUse: false })).length).toBe(5);
   });
 
   it("refuses to submit, approve or lock a payroll that uses hourly pay, with no override, and keeps the refusal in the audit log; allows it once the reviews are approved", async () => {

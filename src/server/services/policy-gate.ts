@@ -121,7 +121,7 @@ const STEP_TEXT: Record<PolicyGateStep, string> = {
 export async function enforcePolicyGate(ctx: Ctx, step: PolicyGateStep, use: RunUse): Promise<void> {
   const findings = await payrollPolicyFindings(ctx.orgId, use);
   if (!findings.length) return;
-  const refs = [...new Set(findings.flatMap((f) => f.message.match(/\bP[1-7]\b/g) ?? []))];
+  const refs = [...new Set(findings.map((f) => f.policyRef))];
   await logAudit(ctx, { action: "PAYROLL_BLOCKED_UNAPPROVED_POLICY", entity: "Organization", entityId: ctx.orgId, newValue: { step, onDate: iso(new Date()), policies: refs } });
   throw new BusinessError(`${STEP_TEXT[step]} because a legal review is not recorded as approved. ${findings.map((f) => f.message).join(" ")}`);
 }

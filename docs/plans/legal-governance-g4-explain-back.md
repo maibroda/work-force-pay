@@ -1,0 +1,42 @@
+# Explain-back note: legal governance piece G4, compliance findings in a payroll
+
+Piece G4 of `legal-governance-plan.md`, on your choices of 2026-12-03: **tag, split and track** (no new checks), **payroll and finance roles manage the findings**, and it is **stacked on G3**. It touches access control (a new permission), the payroll's findings and the audit log, so this note is the explain-back for it. **It changes no pay figure, no setting, and nothing about what blocks a payroll: blocking stays exactly as G2 and G3 built it.**
+
+## What it does, step by step
+
+1. **One finding for each policy.** Until now a payroll that used hourly pay while the legal reviews were not approved had **one combined finding** for the whole switch. It now has **one finding for each policy that holds it back** (P1 to P5 for hourly pay, P6 for a recovery), each carrying its **policy reference** (P1 to P6). The wording says which policy, why, and that no setting or pay figure has been changed.
+2. **A plain "what to do" line on each.** The software writes it from the state of that policy: **review outstanding** (ask the adviser for the review and have it recorded, or take the hourly pay out of the payroll); **conflict** (the founder records a decision and a later review must approve it); **approved without values** (record a new review with the approved values); **a setting no longer matches** (put it back, or ask the adviser to review the new value); **approved with amendments** (bring the settings to the amended values, or, for a policy with no setting, it needs its own plan). **It never says what the law requires.**
+3. **An owner and a follow-up status.** A payroll or finance person, a company administrator or the founder can **give the finding an owner** (an active user of the company) and set its **follow-up status**: **open**, **in progress**, **waiting for the adviser's advice**, or **action taken, waiting for the next calculation**, with an optional note of up to 500 characters. **There is no "resolved" status on purpose.**
+4. **The follow-up never clears anything.** It does not override the finding, does not remove it from the critical findings that block approval, and does not unblock the payroll: the payroll's own refusal at submit, approve and lock does not look at it. **A finding clears only when the payroll is calculated again and the policy is approved with matching values** (or the hourly pay is no longer in the payroll).
+5. **It survives a recalculation.** A payroll deletes and recreates its findings every time it is calculated. A new finding for a policy **inherits the owner, the status and the note** the earlier finding for the **same policy** had (the most recently updated one if there were several); a policy finding with no history starts **open**.
+6. **Who.** **Payroll administrator, finance, company administrator and the founder** can change the owner and the status (a new permission, `policy.findings.manage`). The auditor, HR and others who can see the register can **see** the findings but not change them; an employee sees nothing. Everything is for the company's own payrolls: another company's finding is "not found".
+7. **Screen.** A new **Findings** tab under Compliance lists the findings of the company's current payrolls (not the ones a newer calculation replaced): the policy, the payroll and its state, the message, the "what to do" line, the owner, who last updated it and when, and a form for people who may change it.
+8. **Audit.** Each change is audited with the policy, the payroll run, the owner's id, and the old and new statuses: **not the note**.
+
+## Where each rule comes from
+
+Your choices of 2026-12-03, the plan (`legal-governance-plan.md`: findings with a policy reference, an assignee, a recommended action and a resolution status, on the existing findings table), and the specification's findings workflow. **I deliberately did not add a "resolved" status**: a finding that a person could mark resolved while the policy is still not approved would look like an approval; the gate decides.
+
+## Worked example (invented)
+
+February's payroll for a production company pays hours worked while **P2 (leave pay) is outstanding** and **P3 (averaging) differs**: the leave pay percentage was changed to 3% after the review approved 2.5%. The payroll shows **two findings**. P2: "…the legal review of P2 Leave pay for hourly employees is not recorded as approved as built…", what to do: "Ask the adviser for the legal review of P2… (Compliance, Payroll policy register)". P3: "…the configuration no longer matches the values approved as built… Leave pay percentage is 3% in payroll rule 2027.1 (approved: 2.5%)", what to do: "put it back to the approved value, or ask the adviser to review the new value". Ada in payroll is made the owner of P2 and sets it to **waiting for the adviser's advice**; Bayo in finance owns P3 and sets it to **in progress**. The payroll **still cannot be submitted**. The adviser's review of P2 is recorded and the 3% is put back to 2.5%. The payroll is **calculated again**: both findings are gone, because the policies are now approved with matching values, and the payroll can go on. Had the review not been recorded, the recalculated payroll would show P2 again, **still owned by Ada, still waiting for the adviser's advice**.
+
+## What could go wrong, and what I assumed
+
+- **The "action taken" status can look like progress.** It is labelled "waiting for the next calculation" and the page says it clears nothing, but a finding left on "action taken" while still blocking is still blocking. The note and the owner are the follow-up, not the gate.
+- **The follow-up is kept by policy, not by finding.** If a payroll is calculated again and a policy now has a different problem (outstanding became a conflict), the owner and status carry over to the new finding. I chose that so the owner does not lose the thread; say if you want a changed problem to start again as open.
+- **Findings of an old run stay on that run** and are not shown once a newer calculation has replaced it.
+- **Not built (your choice):** new checks (for example a recovery cut with no notice date), a dashboard, and assignment by named grant.
+- **Tested end to end by the pay engine?** The follow-up and its carry-over are tested on the pure rule and on the service with findings put in directly. A payroll that pays hourly pay, calculated again with a finding that already has an owner, is **not** covered by an end-to-end test (it needs hourly shifts set up in a production client).
+
+## Which tests prove it
+
+`tests/unit/compliance-findings.test.ts` (written first): one finding per policy that holds a payroll back, with its reference; five for hourly pay with every review outstanding, one for the recovery; the difference named; nothing for a company that is not production or a payroll that uses neither, and no claim of legal approval; the "what to do" line for each state, and never a legal view; the four follow-up statuses with no "resolved"; validation; and the owner and follow-up carried across a recalculation (the most recent wins, a new policy finding starts open, a finding that is not about a policy gets none). `tests/integration/compliance-findings.test.ts` (written **after** the service, so only the pure rules were test-first): who can see and who can change; only findings about a policy on payrolls not replaced; another company's findings never shown; the owner must be an active user of the company; invalid statuses and long notes refused; a finding that is not about a policy, or another company's, is "not found"; the audit entry has ids and statuses but not the note; and **the status never changes the number of critical findings that block approval**. The G2 and G3 tests that assumed one combined finding were updated to expect one for each policy.
+
+## Migration and rollback
+
+`20270116090000_compliance_finding_followup`: **ten nullable columns and one new type on the findings table**, and an index. Nothing that existed is changed (every earlier finding keeps nulls). `down.sql` drops them and is **destructive once used**: every owner, status and note on a compliance finding is lost (the findings stay; the audit log keeps the ids and statuses).
+
+## Legal and policy dependencies
+
+None of this is legal advice. The adviser's reviews are still all outstanding, so no production company can switch hourly pay or the recovery on. This piece only makes the findings easier to follow up.

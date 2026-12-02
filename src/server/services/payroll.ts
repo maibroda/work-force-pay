@@ -43,6 +43,7 @@ import { hourlyDecreaseFinding, hourlyFindings, hourlyRateConflict, isHourlyOn, 
 import { loadRateBook } from "./rates";
 import { employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from "./statutory";
 import { enforceVerifiedRules } from "./statutory-verification";
+import { carryOverFollowUp } from "@/lib/compliance-findings";
 import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "./policy-gate";
 
 const FROZEN_STATUSES = ["APPROVED", "LOCKED", "PAID", "CLOSED"] as const;
@@ -107,6 +108,9 @@ interface Issue {
   message: string;
   /** A written explanation is needed before the payroll can be submitted (variance findings). */
   requiresExplanation?: boolean;
+  /** The policy a compliance finding is about, and what to do about it (legal governance, piece G4). */
+  policyRef?: string;
+  recommendedAction?: string;
 }
 
 /**
@@ -691,7 +695,7 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
       // the holiday adjustments this payroll paid are marked applied (once), with this run, and audited
       await markAdjustmentsApplied(ctx, tx, runId, adjustments.toApply);
       // overrides and written explanations survive a recalculation, for findings that read exactly the same
-      const keptOverrides = await tx.payrollValidationIssue.findMany({ where: { runId, OR: [{ overridden: true }, { explanation: { not: null } }] } });
+      const keptOverrides = await tx.payrollValidationIssue.findMany({ where: { runId, OR: [{ overridden: true }, { explanation: { not: null } }, { policyRef: { not: null } }] } });
       await tx.payrollValidationIssue.deleteMany({ where: { runId } });
       await tx.payrollRecord.deleteMany({ where: { runId } });
 
@@ -746,13 +750,18 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
       await saveRecoveryCuts(ctx, tx, runId, new Map(recordData.map((r) => [r.employeeId, r.id as string])), savedCuts);
 
       // a payroll that PAYS hourly pay or takes a recovery in a production company without that policy's legal review recorded as approved says so (legal governance, piece G2); one that pays neither is never touched
-      issues.push(...(await payrollPolicyFindings(ctx.orgId, { hourlyInUse: hourlyData.length + allowanceData.length > 0, recoveryInUse: savedCuts.length > 0 }, tx)).map((f) => ({ employeeId: null, category: f.category, severity: f.severity, code: f.code, message: f.message })));
+      issues.push(...(await payrollPolicyFindings(ctx.orgId, { hourlyInUse: hourlyData.length + allowanceData.length > 0, recoveryInUse: savedCuts.length > 0 }, tx)).map((f) => ({ employeeId: null, category: f.category, severity: f.severity, code: f.code, message: f.message, policyRef: f.policyRef, recommendedAction: f.recommendedAction })));
       const overrideKey = (i: { code: string; employeeId: string | null; message: string }) =>
         `${i.code}|${i.employeeId ?? ""}|${i.message}`;
       const kept = new Map(keptOverrides.map((k) => [overrideKey(k), k]));
+      // a compliance finding keeps the owner and the follow-up the earlier finding for the same policy had (legal governance, piece G4); a new one starts OPEN
+      const withFollowUp = carryOverFollowUp(
+        issues,
+        keptOverrides.map((k) => ({ policyRef: k.policyRef, assignedTo: k.assignedTo, assignedToUserId: k.assignedToUserId, assignedAt: k.assignedAt, followUp: k.followUp, followUpNote: k.followUpNote, followUpBy: k.followUpBy, followUpByUserId: k.followUpByUserId, followUpAt: k.followUpAt })),
+      );
       if (issues.length)
         await tx.payrollValidationIssue.createMany({
-          data: issues.map((i) => {
+          data: withFollowUp.map((i) => {
             const k = kept.get(overrideKey(i));
             return {
               organizationId: ctx.orgId,
@@ -770,6 +779,16 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
               explainedBy: k?.explainedBy ?? null,
               explainedByUserId: k?.explainedByUserId ?? null,
               explainedAt: k?.explainedAt ?? null,
+              policyRef: i.policyRef,
+              recommendedAction: i.policyRef ? i.recommendedAction ?? null : null,
+              assignedTo: i.assignedTo,
+              assignedToUserId: i.assignedToUserId,
+              assignedAt: i.assignedAt,
+              followUp: i.followUp,
+              followUpNote: i.followUpNote,
+              followUpBy: i.followUpBy,
+              followUpByUserId: i.followUpByUserId,
+              followUpAt: i.followUpAt,
             };
           }),
         });
@@ -1682,10 +1701,10 @@ export async function createSupplementaryRun(ctx: Ctx, periodId: string, descrip
     ]);
     if (settledMarks.length) await tx.hourlyPayPiece.createMany({ data: settledMarks });
     // a supplementary payroll for a name or a salary left out of a closed month pays no hourly pay and is never held back; one that pays hourly hours says so when that policy's review is not recorded as approved (legal governance, piece G2)
-    issues.push(...(await payrollPolicyFindings(ctx.orgId, { hourlyInUse: hourlyPaid > 0, recoveryInUse: false }, tx)).map((f) => ({ employeeId: null, category: f.category, severity: f.severity, code: f.code, message: f.message })));
+    issues.push(...(await payrollPolicyFindings(ctx.orgId, { hourlyInUse: hourlyPaid > 0, recoveryInUse: false }, tx)).map((f) => ({ employeeId: null, category: f.category, severity: f.severity, code: f.code, message: f.message, policyRef: f.policyRef, recommendedAction: f.recommendedAction })));
     if (issues.length)
       await tx.payrollValidationIssue.createMany({
-        data: issues.map((i) => ({ organizationId: ctx.orgId, runId: run.id, employeeId: i.employeeId, category: i.category, severity: i.severity, code: i.code, message: i.message, requiresExplanation: Boolean(i.requiresExplanation) })),
+        data: issues.map((i) => ({ organizationId: ctx.orgId, runId: run.id, employeeId: i.employeeId, category: i.category, severity: i.severity, code: i.code, message: i.message, requiresExplanation: Boolean(i.requiresExplanation), ...(i.policyRef ? { policyRef: i.policyRef, recommendedAction: i.recommendedAction ?? null, followUp: "OPEN" as const } : {}) })),
       });
     await logAudit(
       ctx,

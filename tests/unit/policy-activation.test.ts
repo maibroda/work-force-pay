@@ -72,14 +72,15 @@ describe("what a production company is", () => {
 
 describe("what a payroll says about a switch that is on without an approval", () => {
   const base = { production: true, hourlyInUse: true, recoveryInUse: false, statuses: all("OUTSTANDING") };
-  it("raises one CRITICAL finding for a payroll that uses hourly pay, naming the policies, and changes nothing", () => {
+  it("raises a CRITICAL finding for each policy that holds back a payroll that uses hourly pay (P1 to P5, piece G4), and changes nothing", () => {
     const f = activationFindings(base);
-    expect(f).toHaveLength(1);
-    expect(f[0]).toMatchObject({ code: "POLICY_NOT_APPROVED", severity: "CRITICAL", category: "COMPLIANCE" });
-    expect(f[0].message).toContain("P1");
-    expect(f[0].message).toContain("P5");
-    expect(f[0].message).not.toContain("P6");
-    expect(f[0].message).toMatch(/No setting or pay figure has been changed/);
+    expect(f.map((x) => x.policyRef)).toEqual(["P1", "P2", "P3", "P4", "P5"]);
+    for (const x of f) {
+      expect(x).toMatchObject({ code: "POLICY_NOT_APPROVED", severity: "CRITICAL", category: "COMPLIANCE" });
+      expect(x.message).toContain(x.policyRef);
+      expect(x.message).not.toContain("P6");
+      expect(x.message).toMatch(/No setting or pay figure has been changed/);
+    }
   });
   it("raises a finding for the recovery when a payroll takes one and P6 is not approved", () => {
     const f = activationFindings({ ...base, recoveryInUse: true, statuses: { ...all("APPROVED_AS_BUILT"), P6: "CONFLICT" } });
