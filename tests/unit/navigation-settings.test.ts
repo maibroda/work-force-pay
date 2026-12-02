@@ -28,6 +28,7 @@ const OLD_ANALYTICS: Record<string, Permission> = {
   "/analytics/payroll": "analytics.view",
   "/analytics/workforce": "analytics.view", // added with the Workforce overview
   "/analytics/workforce-cost": "analytics.view",
+  "/analytics/executive": "analytics.view", // added with HR analytics piece A1
   "/analytics/client-cost": "analytics.view",
   "/analytics/profitability": "analytics.view",
   "/analytics/contract-profitability": "analytics.view",
@@ -107,7 +108,7 @@ describe("Settings, Analytics and My workspace become one entry each", () => {
 
   it("groups the pages by the job", () => {
     expect(groupSections(SETTINGS_AREA.sections).map((g) => g.group)).toEqual(["Company", "People & access", "Plan & modules", "Audit & security"]);
-    expect(groupSections(ANALYTICS_AREA.sections).map((g) => g.group)).toEqual(["Payroll & workforce cost", "Profitability", "Analysis"]);
+    expect(groupSections(ANALYTICS_AREA.sections).map((g) => g.group)).toEqual(["Executive", "Payroll & workforce cost", "Profitability", "Analysis"]); // "Executive" added with HR analytics piece A1
     expect(groupSections(MY_AREA.sections).map((g) => g.group)).toEqual(["Today", "My details", "My HR", "My security"]);
   });
 });

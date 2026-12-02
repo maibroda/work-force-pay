@@ -11,9 +11,12 @@ export function tenureBand(days: number): (typeof TENURE_BANDS)[number] {
   return TENURE_BANDS[4];
 }
 
-/** Resignations are voluntary; dismissals and absconding are not; the rest are neither. */
+/**
+ * Resignation and retirement are voluntary (the founder's decision of 2026-12-03, HR analytics piece A1; before it only resignation was); termination and absconding are involuntary; end of contract and death are neither and are reported separately.
+ * This one rule serves the Attrition report and the executive dashboard, so they always agree.
+ */
 export function exitNature(exitType: string): "VOLUNTARY" | "INVOLUNTARY" | "OTHER" {
-  if (exitType === "RESIGNATION") return "VOLUNTARY";
+  if (exitType === "RESIGNATION" || exitType === "RETIREMENT") return "VOLUNTARY";
   if (exitType === "TERMINATION" || exitType === "ABSCONDMENT") return "INVOLUNTARY";
   return "OTHER";
 }

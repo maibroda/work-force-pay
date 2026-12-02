@@ -16,11 +16,13 @@ describe("tenureBand", () => {
 });
 
 describe("exitNature", () => {
-  it("treats resignation as voluntary, dismissal and absconding as involuntary, the rest as neither", () => {
+  // CHANGED 2026-12-03 on the founder's decision (HR analytics piece A1): retirement is voluntary, as in his plan. Before, only resignation was. Termination and absconding stay involuntary; end of contract and death are reported separately.
+  it("treats resignation and retirement as voluntary, dismissal and absconding as involuntary, the rest as neither", () => {
     expect(exitNature("RESIGNATION")).toBe("VOLUNTARY");
+    expect(exitNature("RETIREMENT")).toBe("VOLUNTARY");
     expect(exitNature("TERMINATION")).toBe("INVOLUNTARY");
     expect(exitNature("ABSCONDMENT")).toBe("INVOLUNTARY");
-    for (const t of ["END_OF_CONTRACT", "RETIREMENT", "DECEASED"]) expect(exitNature(t)).toBe("OTHER");
+    for (const t of ["END_OF_CONTRACT", "DECEASED"]) expect(exitNature(t)).toBe("OTHER");
   });
 });
 

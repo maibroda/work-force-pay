@@ -38,6 +38,7 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/accounting/trial-balance": "accounting",
   "/accounting/wht-certificates": "accounting",
   "/analytics/client-cost": "analytics",
+  "/analytics/executive": "analytics",
   "/analytics/contract-profitability": "analytics",
   "/analytics/cost-centers": "analytics",
   "/analytics/locations": "analytics",
