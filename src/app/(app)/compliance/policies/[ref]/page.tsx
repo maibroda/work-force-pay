@@ -3,10 +3,12 @@ import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { fmtDate } from "@/lib/dates";
 import { POLICY_REFS } from "@/lib/policy-register";
+import { formatValue, type ValueField } from "@/lib/policy-values";
 import { canRecordPolicyReview, getPolicy } from "@/server/services/policy-register";
 import { FormPanel, PageHeader, Section } from "@/components/page";
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { SmartForm } from "@/components/smart-form";
-import { StatusBadge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { recordFounderDecisionAction, recordPolicyReviewAction } from "@/app/actions/policy-register";
 
 const OUTCOMES = [
@@ -14,6 +16,17 @@ const OUTCOMES = [
   { value: "APPROVED_WITH_AMENDMENTS", label: "Approved with amendments" },
   { value: "CONFLICT", label: "Conflict" },
 ];
+
+/** The approved-value inputs of the review form, pre-filled with what the company has in force today so the recorder only confirms or corrects them from the adviser's advice. Ignored for a conflict (nothing was approved). */
+function valueFields(fields: ValueField[], suggested: Record<string, number | boolean | string | undefined>) {
+  return fields.map((f) => {
+    const base = { name: `value_${f.key}`, label: `Approved value: ${f.label}` };
+    const def = suggested[f.key];
+    if (f.kind === "bool") return { ...base, type: "checkbox" as const, defaultValue: def === undefined ? true : Boolean(def) };
+    if (f.kind === "enum") return { ...base, type: "select" as const, options: f.options ?? [], defaultValue: typeof def === "string" ? def : undefined };
+    return { ...base, type: "number" as const, defaultValue: typeof def === "number" ? def : undefined, help: f.kind === "percent" ? "A percentage, at most two decimal places" : undefined };
+  });
+}
 
 export default async function PolicyPage({ params }: { params: Promise<{ ref: string }> }) {
   const { ref } = await params;
@@ -47,6 +60,37 @@ export default async function PolicyPage({ params }: { params: Promise<{ ref: st
           ))}
         </ul>
       </Section>
+      {p.fields.length > 0 && (
+        <Section title="The values the review approved, against what is configured" description="A review approves the values below, and the activation gate needs this company's settings to be those values. A setting changed after the review re-opens it: the review itself is never changed.">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+            <Badge tone={p.valuesCheck.state === "MATCH" ? "green" : p.valuesCheck.state === "DIFFERENT" ? "red" : "amber"}>
+              {p.valuesCheck.state === "MATCH" ? "Configuration matches the approved values" : p.valuesCheck.state === "DIFFERENT" ? "Configuration differs from the approved values" : "No approved values recorded"}
+            </Badge>
+          </div>
+          <Table>
+            <THead>
+              <TR>
+                <TH>Setting</TH>
+                <TH>Approved by the latest review</TH>
+                <TH>Configured in this company</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {p.fields.map((f) => {
+                const diffs = p.valuesCheck.differences.filter((x) => x.key === f.key);
+                const configured = diffs.length ? diffs.map((x) => `${x.actual} (${x.where})`).join("; ") : p.valuesCheck.state === "MATCH" ? formatValue(f, p.approvedValues?.[f.key]) : "—";
+                return (
+                  <TR key={f.key}>
+                    <TD>{f.label}</TD>
+                    <TD>{p.approvedValues && p.approvedValues[f.key] !== undefined ? formatValue(f, p.approvedValues[f.key]) : "—"}</TD>
+                    <TD className={diffs.length ? "font-medium text-red-700" : ""}>{configured}</TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </Section>
+      )}
       <Section title={`Review history (${p.reviews.length})`} description="Newest first. A review is never edited: a later review is a new record and the earlier ones stay.">
         <ul className="space-y-4">
           {p.reviews.map((r) => (
@@ -63,6 +107,11 @@ export default async function PolicyPage({ params }: { params: Promise<{ ref: st
               {r.approvedWording && (
                 <p className="mt-2">
                   <b>Approved wording:</b> {r.approvedWording}
+                </p>
+              )}
+              {r.approvedValues && typeof r.approvedValues === "object" && p.fields.length > 0 && (
+                <p className="mt-2">
+                  <b>Approved values:</b> {p.fields.filter((f) => (r.approvedValues as Record<string, never>)[f.key] !== undefined).map((f) => `${f.label}: ${formatValue(f, (r.approvedValues as Record<string, never>)[f.key])}`).join("; ")}
                 </p>
               )}
               {r.requiredAmendments && (
@@ -106,7 +155,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ ref: st
       {mayRecord ? (
         <FormPanel title="Record a review (from the adviser's written advice)">
           <p className="mb-3 text-xs text-muted-foreground">
-            You may record a review because the founder has granted you the right. Enter only what the adviser&apos;s written advice says, and attach the evidence. The record shows who entered it. Recording a review does not change any setting.
+            You may record a review because the founder has granted you the right. Enter only what the adviser&apos;s written advice says, and attach the evidence. The approved values below are filled in from this company&apos;s settings today: confirm them against the advice or correct them (they are ignored for a conflict). The record shows who entered it. Recording a review does not change any setting.
           </p>
           <SmartForm
             columns={2}
@@ -121,6 +170,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ ref: st
               { name: "reviewedOn", label: "Date reviewed", type: "date", required: true },
               { name: "approvedWording", label: "Approved policy wording (for an approving outcome)", type: "textarea", span: 2 },
               { name: "requiredAmendments", label: "Required amendments, or the findings of a conflict", type: "textarea", span: 2 },
+              ...valueFields(p.fields, p.suggested),
               { name: "evidenceTitle", label: "Evidence: title", required: true },
               { name: "evidenceReference", label: "Evidence: reference (letter, date, reference number)", required: true },
               { name: "evidenceDescription", label: "Evidence: note (optional)", span: 2 },

@@ -16,6 +16,7 @@ import { explainIssue, signOffReconciliation } from "@/server/services/payroll-c
 import { clientApproveRun } from "@/server/services/portal";
 import { copyStatutoryRules } from "@/server/services/statutory";
 import { grantPolicyCapability, recordPolicyReview } from "@/server/services/policy-register";
+import { configuredValuesFor } from "@/server/services/policy-values";
 import { buildDemoClient, DEMO_MONTH, finishDemoMonth } from "../../prisma/demo-client";
 import { isolatedOrg, uid } from "../helpers";
 
@@ -30,8 +31,11 @@ let nov: { id: string };
 let recorder: Ctx;
 
 const recordAll = async () => {
-  for (const ref of ["P1", "P2", "P3", "P4", "P5"] as const)
+  for (const ref of ["P1", "P2", "P3", "P4", "P5"] as const) {
+    // the adviser approves what the client has configured; the recorder confirms the pre-filled values
+    const configured = await configuredValuesFor(ref, demo.client.id);
     await recordPolicyReview(recorder, ref, {
+      approvedValues: Object.keys(configured).length ? configured : undefined,
       outcome: "APPROVED_AS_BUILT",
       reviewerName: "A. Adviser",
       reviewerFirm: "Example Advisers LLP",
@@ -42,6 +46,7 @@ const recordAll = async () => {
       requiredAmendments: "",
       evidence: [{ title: "Advice letter", reference: "Letter of 1 December 2026, ref EX-1" }],
     });
+  }
 };
 
 /** Explains the findings that need it and signs the reconciliation off, so the run can be submitted. */

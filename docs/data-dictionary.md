@@ -7220,6 +7220,7 @@ One review record of a policy. Never edited: a new review is a new row, and a po
 | reviewedOn | DateTime |  |  |
 | approvedWording | String |  |  |
 | requiredAmendments | String |  |  |
+| approvedValues | Json |  | The VALUES this review approved, for a policy that is a setting (piece G3): { settingName: value }, entered by the recorder from the adviser's advice, never by the software. Null for a policy with no setting, for a conflict, and for a review recorded before values were kept (such a review does not open the activation gate). |
 | enteredBy | String |  | Who entered the record (a person with the right; never the software). |
 | enteredByUserId | String |  |  |
 | createdAt | DateTime |  |  |

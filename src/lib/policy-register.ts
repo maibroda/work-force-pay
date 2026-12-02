@@ -86,6 +86,8 @@ export interface ReviewInput {
   approvedWording?: string;
   requiredAmendments?: string;
   evidence: ReviewEvidenceInput[];
+  /** The values the review approved, for a policy that is a setting (piece G3): checked by validateApprovedValues. */
+  approvedValues?: Record<string, unknown> | null;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

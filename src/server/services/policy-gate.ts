@@ -6,11 +6,12 @@
  */
 import type { Ctx } from "@/lib/auth/context";
 import { iso } from "@/lib/dates";
-import { activationFindings, ACTIVATION_LABELS, assessGate, isProductionCompany, type ActivationKind, type GateResult, type PolicyFinding, type PolicyStatuses, type ReviewStatus } from "@/lib/policy-activation";
+import { activationFindings, ACTIVATION_LABELS, assessGate, isProductionCompany, type ActivationKind, type GateResult, type PolicyFinding, type PolicyStatuses, type PolicyValues, type ReviewStatus } from "@/lib/policy-activation";
 import { POLICY_REFS } from "@/lib/policy-register";
 import { BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
-import { ensurePolicyRegister, policyOwnerOrgId } from "./policy-register";
+import { approvedValuesOf, ensurePolicyRegister, policyOwnerOrgId } from "./policy-register";
+import { valuesChecksFor } from "./policy-values";
 
 type Client = Tx | typeof db;
 
@@ -33,19 +34,32 @@ export async function isProductionOrg(orgId: string, client: Client = db): Promi
   return (await productionFacts(orgId, client)).isProduction;
 }
 
-/** The latest review status of each policy in the register this company's policies are reviewed in (the bureau's, for a bureau's client). A policy with no record counts as OUTSTANDING. Makes the register's seven policies if they are not there yet. */
-export async function policyStatuses(orgId: string, client: Client = db): Promise<PolicyStatuses> {
+/**
+ * The latest review status of each policy in the register this company's policies are reviewed in (the bureau's, for a bureau's client), and, for each, whether the values that review approved are the values THIS company has configured (piece G3). A policy
+ * with no record counts as OUTSTANDING. Makes the register's seven policies if they are not there yet.
+ */
+export async function policyChecks(orgId: string, client: Client = db): Promise<{ statuses: PolicyStatuses; values: PolicyValues }> {
   const owner = await policyOwnerOrgId(orgId, client);
   await ensurePolicyRegister(owner);
-  const rows = await client.payrollPolicy.findMany({ where: { organizationId: owner }, select: { ref: true, reviews: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { outcome: true } } } });
-  const out: PolicyStatuses = {};
-  for (const ref of POLICY_REFS) out[ref] = (rows.find((r) => r.ref === ref)?.reviews[0]?.outcome ?? "OUTSTANDING") as ReviewStatus;
-  return out;
+  const rows = await client.payrollPolicy.findMany({ where: { organizationId: owner }, select: { ref: true, reviews: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { outcome: true, approvedValues: true } } } });
+  const statuses: PolicyStatuses = {};
+  const approved: Partial<Record<(typeof POLICY_REFS)[number], ReturnType<typeof approvedValuesOf>>> = {};
+  for (const ref of POLICY_REFS) {
+    const latest = rows.find((r) => r.ref === ref)?.reviews[0];
+    statuses[ref] = (latest?.outcome ?? "OUTSTANDING") as ReviewStatus;
+    approved[ref] = approvedValuesOf(latest);
+  }
+  return { statuses, values: await valuesChecksFor(orgId, approved, client) };
 }
 
-export async function gateFor(orgId: string, kind: ActivationKind, client: Client = db): Promise<{ gate: GateResult; statuses: PolicyStatuses }> {
-  const statuses = await policyStatuses(orgId, client);
-  return { gate: assessGate(kind, statuses), statuses };
+/** The latest review status of each policy (see policyChecks). */
+export async function policyStatuses(orgId: string, client: Client = db): Promise<PolicyStatuses> {
+  return (await policyChecks(orgId, client)).statuses;
+}
+
+export async function gateFor(orgId: string, kind: ActivationKind, client: Client = db): Promise<{ gate: GateResult; statuses: PolicyStatuses; values: PolicyValues }> {
+  const { statuses, values } = await policyChecks(orgId, client);
+  return { gate: assessGate(kind, statuses, values), statuses, values };
 }
 
 /** Whether each guarded switch is on for the company, read straight from the settings. */
@@ -87,7 +101,8 @@ export async function payrollPolicyFindings(orgId: string, use?: RunUse, client:
   const hourlyInUse = hourlyOn && (use?.hourlyInUse ?? true);
   const recoveryInUse = recoveryOn && (use?.recoveryInUse ?? true);
   if (!hourlyInUse && !recoveryInUse) return [];
-  return activationFindings({ production, hourlyInUse, recoveryInUse, statuses: await policyStatuses(orgId, client) });
+  const { statuses, values } = await policyChecks(orgId, client);
+  return activationFindings({ production, hourlyInUse, recoveryInUse, statuses, values });
 }
 
 export type PolicyGateStep = "submit" | "approve" | "lock";

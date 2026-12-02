@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Ctx } from "@/lib/auth/context";
 import { db } from "@/lib/db";
 import type { ReviewInput } from "@/lib/policy-register";
-import { ensurePolicyRegister, getPolicy, grantPolicyCapability, listPolicyGrants, listPolicyRegister, policyOwnerOrgId, recordFounderDecision, recordPolicyReview, revokePolicyCapability } from "@/server/services/policy-register";
+import { ensurePolicyRegister, getPolicy, grantPolicyCapability, listPolicyGrants, listPolicyRegister, policyOwnerOrgId, recordFounderDecision, recordPolicyReview as recordRaw, revokePolicyCapability } from "@/server/services/policy-register";
 import { isolatedOrg, uid } from "../helpers";
 
 /**
@@ -10,6 +10,16 @@ import { isolatedOrg, uid } from "../helpers";
  * the founder's decision on a conflict; and the named-people grants that say who may record a review. This piece records and displays: it does NOT yet stop any setting being switched on (piece G2), and nothing here makes a policy legally approved by itself.
  * Every company is its own invented one; reviewer names, firms and advice are invented.
  */
+/** The values an approving review approves (piece G3: the recorder confirms them from the advice); a conflict approves nothing, and P5 and P7 have no setting. The figures are the defaults. */
+const VALUES: Record<string, Record<string, unknown>> = {
+  P1: { sickDaysPerYear: 5 },
+  P2: { hourlyLeavePct: 2.5, hourlyLeaveBasis: "BASIC" },
+  P3: { hourlyAverageBasis: "GROSS_EARNINGS", hourlyAverageMonths: 3, hourlyAverageWeekday: true, hourlyAverageWeekend: true, hourlyAverageHoliday: true },
+  P4: { eligibilityMonths: 12 },
+  P6: { maxDeductionPctOfGross: 33.33 },
+};
+const recordPolicyReview = (ctx: Ctx, ref: string, input: ReviewInput) => recordRaw(ctx, ref, { approvedValues: input.outcome === "CONFLICT" ? undefined : VALUES[ref], ...input });
+
 const review = (over: Partial<ReviewInput> = {}): ReviewInput => ({
   outcome: "APPROVED_AS_BUILT",
   reviewerName: "A. Adviser",

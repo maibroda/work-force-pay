@@ -11,8 +11,11 @@
 import type { Ctx } from "@/lib/auth/context";
 import { d, iso } from "@/lib/dates";
 import { POLICY_DEFINITIONS, POLICY_REFS, validateReview, type PolicyRef, type ReviewInput } from "@/lib/policy-register";
+import { POLICY_VALUE_FIELDS, validateApprovedValues, type ApprovedValues } from "@/lib/policy-values";
+import type { Prisma } from "@prisma/client";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { configuredValuesFor, valuesChecksFor } from "./policy-values";
 
 /** The company that owns the register this company's policies are reviewed in: its bureau, or itself. */
 export async function policyOwnerOrgId(orgId: string, client: Tx | typeof db = db): Promise<string> {
@@ -128,6 +131,13 @@ async function configurationOf(orgId: string) {
 
 const latestFirst = { orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }] };
 
+/** The values an approving review recorded; null for a review that approved nothing (outstanding, a conflict) or recorded no values. */
+export function approvedValuesOf(review: { outcome: string; approvedValues: unknown } | undefined | null): ApprovedValues | null {
+  if (!review || (review.outcome !== "APPROVED_AS_BUILT" && review.outcome !== "APPROVED_WITH_AMENDMENTS")) return null;
+  const v = review.approvedValues;
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as ApprovedValues) : null;
+}
+
 export async function listPolicyRegister(ctx: Ctx) {
   assertCan(ctx, "policy.view");
   const owner = await policyOwnerOrgId(ctx.orgId);
@@ -137,11 +147,15 @@ export async function listPolicyRegister(ctx: Ctx) {
     configurationOf(ctx.orgId),
     db.organization.findUnique({ where: { id: ctx.orgId }, select: { name: true } }),
   ]);
+  // what each policy's latest review approved (only an approving review approves anything), compared with what this company has configured (piece G3)
+  const approved: Partial<Record<PolicyRef, ApprovedValues | null>> = {};
+  for (const ref of POLICY_REFS) approved[ref] = approvedValuesOf(policies.find((x) => x.ref === ref)?.reviews[0]);
+  const checks = await valuesChecksFor(ctx.orgId, approved);
   const rows = POLICY_REFS.map((ref) => {
     const p = policies.find((x) => x.ref === ref)!;
     const def = definitionOf(ref)!;
     const latest = p.reviews[0] ?? null;
-    return { id: p.id, ref, name: p.name, category: p.category, governs: def.governs, summary: def.summary, status: latest?.outcome ?? "OUTSTANDING", latestReview: latest, reviewCount: p.reviews.length, configuration: config[ref] };
+    return { id: p.id, ref, name: p.name, category: p.category, governs: def.governs, summary: def.summary, status: latest?.outcome ?? "OUTSTANDING", latestReview: latest, reviewCount: p.reviews.length, configuration: config[ref], approvedValues: approved[ref] ?? null, valuesCheck: checks[ref]! };
   });
   return { owner: { id: owner, sameCompany: owner === ctx.orgId }, company: { name: org?.name ?? "" }, policies: rows };
 }
@@ -157,7 +171,24 @@ export async function getPolicy(ctx: Ctx, ref: string) {
     configurationOf(ctx.orgId),
   ]);
   if (!p) throw new BusinessError(`There is no policy ${ref}.`);
-  return { id: p.id, ref: def.ref, name: p.name, category: p.category, governs: def.governs, summary: def.summary, status: p.reviews[0]?.outcome ?? "OUTSTANDING", reviews: p.reviews, configuration: config[def.ref as PolicyRef] };
+  const approved = approvedValuesOf(p.reviews[0]);
+  const [checks, suggested] = await Promise.all([valuesChecksFor(ctx.orgId, { [def.ref as PolicyRef]: approved }), configuredValuesFor(def.ref as PolicyRef, ctx.orgId)]);
+  return {
+    id: p.id,
+    ref: def.ref,
+    name: p.name,
+    category: p.category,
+    governs: def.governs,
+    summary: def.summary,
+    status: p.reviews[0]?.outcome ?? "OUTSTANDING",
+    reviews: p.reviews,
+    configuration: config[def.ref as PolicyRef],
+    /** The settings this policy's review approves (none for P5 and P7), what the latest review approved, how it compares with this company's settings, and the values in force today for the recorder to confirm. */
+    fields: POLICY_VALUE_FIELDS[def.ref as PolicyRef],
+    approvedValues: approved,
+    valuesCheck: checks[def.ref as PolicyRef]!,
+    suggested,
+  };
 }
 
 // ─────────────── recording a review ───────────────
@@ -170,7 +201,8 @@ export async function recordPolicyReview(ctx: Ctx, ref: string, input: ReviewInp
   assertCan(ctx, "policy.view");
   if (!(await canRecordPolicyReview(ctx))) throw new BusinessError("You have not been granted the right to record a legal review: the founder grants it to named people.");
   if (!definitionOf(ref)) throw new BusinessError(`There is no policy ${ref}.`);
-  const problems = validateReview(input, today());
+  const checked = validateApprovedValues(ref as PolicyRef, input.outcome, input.approvedValues);
+  const problems = [...validateReview(input, today()), ...checked.problems];
   if (problems.length) throw new BusinessError(problems.join(" "));
   const owner = await policyOwnerOrgId(ctx.orgId);
   await ensurePolicyRegister(owner);
@@ -188,12 +220,13 @@ export async function recordPolicyReview(ctx: Ctx, ref: string, input: ReviewInp
         reviewedOn: d(input.reviewedOn),
         approvedWording: input.approvedWording?.trim() || null,
         requiredAmendments: input.requiredAmendments?.trim() || null,
+        approvedValues: (checked.values as Prisma.InputJsonValue | null) ?? undefined,
         enteredBy: ctx.name,
         enteredByUserId: ctx.userId,
         evidence: { create: input.evidence.map((e) => ({ organizationId: owner, title: e.title.trim(), reference: e.reference.trim(), description: e.description?.trim() || null, addedBy: ctx.name, addedByUserId: ctx.userId })) },
       },
     });
-    await logAudit(ctx, { action: "POLICY_REVIEW_RECORDED", entity: "PolicyReview", entityId: row.id, newValue: { policy: ref, outcome: input.outcome, submittedOn: input.submittedOn, reviewedOn: input.reviewedOn, evidenceCount: input.evidence.length } }, tx);
+    await logAudit(ctx, { action: "POLICY_REVIEW_RECORDED", entity: "PolicyReview", entityId: row.id, newValue: { policy: ref, outcome: input.outcome, submittedOn: input.submittedOn, reviewedOn: input.reviewedOn, evidenceCount: input.evidence.length, hasApprovedValues: Boolean(checked.values) } }, tx);
     return row;
   });
 }

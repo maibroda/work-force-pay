@@ -7,6 +7,7 @@ import { hourlyPayEnabled, setHourlyPayEnabled } from "@/server/services/hourly-
 import { activationOverview, decideActivation, requestActivation, setProductionFlag } from "@/server/services/policy-activation";
 import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "@/server/services/policy-gate";
 import { ensurePolicyRegister, grantPolicyCapability, recordFounderDecision, recordPolicyReview, revokePolicyCapability } from "@/server/services/policy-register";
+import { configuredValuesFor } from "@/server/services/policy-values";
 import { isolatedOrg, uid } from "../helpers";
 
 /**
@@ -33,10 +34,15 @@ async function world() {
   };
   const reviewer = await person("AUDITOR", "Entered Advice");
   await grantPolicyCapability(founder, reviewer.user.id, { capability: "RECORD_REVIEW", reason: "To record the adviser's advice" });
-  /** Records a review for each policy, from invented advice. */
+  // the company's payroll rule and leave policy, every setting at its default (the values a review approves are compared with these, piece G3)
+  await db.payrollRule.create({ data: { organizationId: t.org.id, version: "2026.1", effectiveFrom: new Date("2026-01-01T00:00:00Z") } });
+  await db.leavePolicy.create({ data: { organizationId: t.org.id } });
+  /** Records a review for each policy, from invented advice; an approving review approves the values the company has configured (the recorder confirms the pre-filled form). */
   const record = async (refs: PolicyRef[], outcome: "APPROVED_AS_BUILT" | "APPROVED_WITH_AMENDMENTS" | "CONFLICT" = "APPROVED_AS_BUILT") => {
-    for (const ref of refs)
+    for (const ref of refs) {
+      const configured = outcome === "CONFLICT" ? {} : await configuredValuesFor(ref, t.org.id);
       await recordPolicyReview(reviewer.ctx, ref, {
+        approvedValues: Object.keys(configured).length ? configured : undefined,
         outcome,
         reviewerName: "A. Adviser",
         reviewerFirm: "Example Advisers LLP",
@@ -47,6 +53,7 @@ async function world() {
         requiredAmendments: outcome === "APPROVED_AS_BUILT" ? "" : "Amend as advised.",
         evidence: [{ title: "Advice letter", reference: "Letter of 1 December 2026, ref EX-1" }],
       });
+    }
   };
   /** A named approver: someone the founder has granted the right to approve an activation. */
   const approver = async (name = "Approver") => {
@@ -149,12 +156,13 @@ describe("asking for an activation", () => {
     expect(await w.audit("POLICY_ACTIVATION_REFUSED")).toHaveLength(1);
   });
 
-  it("is refused for 'approved with amendments', for a conflict even with the founder's decision, and for outstanding: only 'approved as built' opens the gate", async () => {
+  it("is refused for 'approved with amendments' on a policy with no setting (P5), for a conflict even with the founder's decision, and for outstanding", async () => {
     const w = await world();
     await w.makeProduction();
     await w.record(["P1", "P2", "P3", "P4", "P5"]);
-    await w.record(["P2"], "APPROVED_WITH_AMENDMENTS");
-    await expect(requestActivation(w.admin, "HOURLY_PAY_ON", "To start")).rejects.toThrow(/P2.*amendments.*G3/s);
+    await w.record(["P5"], "APPROVED_WITH_AMENDMENTS");
+    await expect(requestActivation(w.admin, "HOURLY_PAY_ON", "To start")).rejects.toThrow(/P5.*no setting can carry/s);
+    await w.record(["P5"]);
     await w.record(["P2"], "CONFLICT");
     const conflict = await db.policyReview.findFirstOrThrow({ where: { organizationId: w.t.org.id, outcome: "CONFLICT" }, orderBy: { createdAt: "desc" } });
     await recordFounderDecision(w.founder, conflict.id, { kind: "AMEND_POLICY", decision: "Amend the percentage", supportingReference: "Minute 1" });

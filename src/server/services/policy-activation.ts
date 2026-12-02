@@ -9,13 +9,13 @@
  * Nothing here records a review or says that a policy is legally approved: it reads the status the adviser's review was recorded with (piece G1).
  */
 import type { Ctx } from "@/lib/auth/context";
-import { ACTIVATION_KINDS, ACTIVATION_LABELS, blockersText, gateSnapshot, reasonProblem, REQUIRED_POLICIES, assessGate, type ActivationKind } from "@/lib/policy-activation";
+import { ACTIVATION_KINDS, ACTIVATION_LABELS, blockersText, gateSnapshot, reasonProblem, REQUIRED_POLICIES, assessGate, type ActivationKind, type PolicyStatuses, type PolicyValues } from "@/lib/policy-activation";
 import type { Prisma } from "@prisma/client";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { applyHolidayRecoveryEnabled } from "./holiday-recovery";
 import { applyHourlyPayEnabled } from "./hourly-pay";
-import { gateFor, isProductionOrg, policyStatuses, productionFacts, switchesOn } from "./policy-gate";
+import { gateFor, isProductionOrg, policyChecks, productionFacts, switchesOn } from "./policy-gate";
 import { canApproveActivation } from "./policy-register";
 
 // ─────────────── the production flag ───────────────
@@ -37,7 +37,7 @@ export async function setProductionFlag(ctx: Ctx, on: boolean, reason: string) {
 
 // ─────────────── asking ───────────────
 
-const gateRows = (kind: ActivationKind, statuses: Awaited<ReturnType<typeof policyStatuses>>) => gateSnapshot(kind, statuses) as unknown as Prisma.InputJsonValue;
+const gateRows = (kind: ActivationKind, statuses: PolicyStatuses, values: PolicyValues) => gateSnapshot(kind, statuses, values) as unknown as Prisma.InputJsonValue;
 
 /**
  * Asks for hourly pay or the recovery to be switched on in a production company. When the gate is closed the attempt is kept as REFUSED and the refusal names the policies that hold it back; when it is open the request waits for a second person.
@@ -49,15 +49,15 @@ export async function requestActivation(ctx: Ctx, kind: ActivationKind, reason: 
   const problem = reasonProblem(reason, "asking for this switch to be turned on");
   if (problem) throw new BusinessError(problem);
   if (!(await isProductionOrg(ctx.orgId))) throw new BusinessError("This is not a production company, so nothing needs approving: the switch can be turned on directly.");
-  const statuses = await policyStatuses(ctx.orgId);
+  const { statuses, values } = await policyChecks(ctx.orgId);
   const outcome = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`policy-activation:${ctx.orgId}:${kind}`}))`;
     const { hourlyOn, recoveryOn } = await switchesOn(ctx.orgId, tx);
     if (kind === "HOURLY_PAY_ON" ? hourlyOn : recoveryOn) throw new BusinessError(`${ACTIVATION_LABELS[kind].subject} is already on for this company.`);
     if (kind === "HOLIDAY_RECOVERY_ON" && !hourlyOn) throw new BusinessError("Hourly pay is not switched on for this company, so the recovery cannot be asked for yet.");
     if (await tx.policyActivation.findFirst({ where: { organizationId: ctx.orgId, kind, status: "REQUESTED" }, select: { id: true } })) throw new BusinessError("A request for this switch is already waiting for approval.");
-    const gate = assessGate(kind, statuses);
-    const base = { organizationId: ctx.orgId, kind, reason: reason.trim(), requestedBy: ctx.name, requestedByUserId: ctx.userId, gateAtRequest: gateRows(kind, statuses) };
+    const gate = assessGate(kind, statuses, values);
+    const base = { organizationId: ctx.orgId, kind, reason: reason.trim(), requestedBy: ctx.name, requestedByUserId: ctx.userId, gateAtRequest: gateRows(kind, statuses, values) };
     if (!gate.open) {
       const row = await tx.policyActivation.create({ data: { ...base, status: "REFUSED", decisionReason: blockersText(gate.blockers), decidedAt: new Date() } });
       await logAudit(ctx, { action: "POLICY_ACTIVATION_REFUSED", entity: "PolicyActivation", entityId: row.id, newValue: { kind, at: "request", policies: gate.blockers.map((b) => b.ref) } }, tx);
@@ -97,10 +97,10 @@ export async function decideActivation(ctx: Ctx, id: string, decision: "APPROVE"
   }
 
   // approving: the gate is looked at again, now
-  const { gate, statuses } = await gateFor(ctx.orgId, act.kind);
+  const { gate, statuses, values } = await gateFor(ctx.orgId, act.kind);
   if (!gate.open) {
     await db.$transaction(async (tx) => {
-      const claimed = await tx.policyActivation.updateMany({ where: { id, status: "REQUESTED" }, data: { status: "REFUSED", ...decided, decisionReason: blockersText(gate.blockers), gateAtDecision: gateRows(act.kind, statuses) } });
+      const claimed = await tx.policyActivation.updateMany({ where: { id, status: "REQUESTED" }, data: { status: "REFUSED", ...decided, decisionReason: blockersText(gate.blockers), gateAtDecision: gateRows(act.kind, statuses, values) } });
       if (claimed.count !== 1) throw new BusinessError("That request has already been decided.");
       await logAudit(ctx, { action: "POLICY_ACTIVATION_REFUSED", entity: "PolicyActivation", entityId: id, newValue: { kind: act.kind, at: "approval", policies: gate.blockers.map((b) => b.ref) } }, tx);
     });
@@ -110,7 +110,7 @@ export async function decideActivation(ctx: Ctx, id: string, decision: "APPROVE"
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`policy-activation:${ctx.orgId}:${act.kind}`}))`;
     const again = await gateFor(ctx.orgId, act.kind, tx);
     if (!again.gate.open) throw new BusinessError(`That request can't be approved: ${blockersText(again.gate.blockers)}`);
-    const claimed = await tx.policyActivation.updateMany({ where: { id, status: "REQUESTED" }, data: { status: "APPLIED", ...decided, gateAtDecision: gateRows(act.kind, again.statuses) } });
+    const claimed = await tx.policyActivation.updateMany({ where: { id, status: "REQUESTED" }, data: { status: "APPLIED", ...decided, gateAtDecision: gateRows(act.kind, again.statuses, again.values) } });
     if (claimed.count !== 1) throw new BusinessError("That request has already been decided.");
     if (act.kind === "HOURLY_PAY_ON") await applyHourlyPayEnabled(ctx, tx, true);
     else await applyHolidayRecoveryEnabled(ctx, tx, true, act.reason);
@@ -123,9 +123,9 @@ export async function decideActivation(ctx: Ctx, id: string, decision: "APPROVE"
 
 export async function activationOverview(ctx: Ctx) {
   assertCan(ctx, "policy.view");
-  const [production, statuses, on, pending, history, canApprove, org] = await Promise.all([
+  const [production, checks, on, pending, history, canApprove, org] = await Promise.all([
     productionFacts(ctx.orgId),
-    policyStatuses(ctx.orgId),
+    policyChecks(ctx.orgId),
     switchesOn(ctx.orgId),
     db.policyActivation.findMany({ where: { organizationId: ctx.orgId, status: "REQUESTED" }, orderBy: { requestedAt: "asc" } }),
     db.policyActivation.findMany({ where: { organizationId: ctx.orgId }, orderBy: [{ requestedAt: "desc" }, { id: "desc" }], take: 50 }),
@@ -138,7 +138,7 @@ export async function activationOverview(ctx: Ctx) {
     what: ACTIVATION_LABELS[kind].what,
     required: REQUIRED_POLICIES[kind],
     on: kind === "HOURLY_PAY_ON" ? on.hourlyOn : on.recoveryOn,
-    gate: assessGate(kind, statuses),
+    gate: assessGate(kind, checks.statuses, checks.values),
     pending: pending.find((p) => p.kind === kind) ?? null,
   }));
   return { company: { name: org?.name ?? "", productionSetBy: org?.productionSetBy ?? null, productionSetAt: org?.productionSetAt ?? null }, production, kinds, history, canApprove };

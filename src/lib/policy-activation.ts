@@ -1,11 +1,13 @@
 /**
  * Legal governance, PIECE G2 (docs/plans/legal-governance-g2-explain-back.md; the founder's choices of 2026-12-02 and 2026-12-03): the activation gate. Pure: no database, no framework.
  *
- * In a PRODUCTION company two switches are guarded: switching hourly pay ON needs the legal reviews of P1 to P5, and switching the recovery of overpaid holiday pay ON needs the review of P6. A policy opens the gate ONLY when its latest review is
- * APPROVED_AS_BUILT. "Approved with amendments" does not open it yet (the approved values are entered in piece G3, and until the gate can compare them with what is configured it cannot tell an amended policy from an unamended one), a conflict
- * does not open it (the founder's decision on a conflict is not an approval), and an outstanding review does not open it. Nothing here says that a policy is legally approved: it reads the status the adviser's review was recorded with.
+ * In a PRODUCTION company two switches are guarded: switching hourly pay ON needs the legal reviews of P1 to P5, and switching the recovery of overpaid holiday pay ON needs the review of P6. A policy opens the gate ONLY when its latest review approves it
+ * (APPROVED_AS_BUILT, or APPROVED_WITH_AMENDMENTS) AND, for a policy that is a setting, the values that review recorded are the values the company has configured (piece G3): a setting changed afterwards re-opens the review. A policy with no setting (P5, P7)
+ * opens the gate on "approved as built" alone, and "approved with amendments" never opens it for such a policy (the amendment changes what the software does, which needs its own plan). A conflict does not open it (the founder's decision on a conflict
+ * is not an approval), and an outstanding review does not open it. Nothing here says that a policy is legally approved: it reads the status the adviser's review was recorded with and compares the values it recorded.
  */
 import { POLICY_DEFINITIONS, type PolicyRef } from "./policy-register";
+import { differencesText, type ValuesCheck } from "./policy-values";
 
 export const ACTIVATION_KINDS = ["HOURLY_PAY_ON", "HOLIDAY_RECOVERY_ON"] as const;
 export type ActivationKind = (typeof ACTIVATION_KINDS)[number];
@@ -23,18 +25,29 @@ export const REQUIRED_POLICIES: Record<ActivationKind, readonly PolicyRef[]> = {
 
 export type ReviewStatus = "OUTSTANDING" | "APPROVED_AS_BUILT" | "APPROVED_WITH_AMENDMENTS" | "CONFLICT";
 export type PolicyStatuses = Partial<Record<PolicyRef, ReviewStatus>>;
+/** The values check of each policy: what its latest approving review recorded against what the company has configured (piece G3). */
+export type PolicyValues = Partial<Record<PolicyRef, ValuesCheck>>;
 
-/** Why a status does not open the gate, in words for the screen and the refusal; null when it does. */
-export function blockReason(status: ReviewStatus): string | null {
+/**
+ * Why a status (and the comparison of its approved values) does not open the gate, in words for the screen and the refusal; null when it does. With no values check given, a policy is treated as one with no setting: approved as built opens it, and
+ * approved with amendments does not.
+ */
+export function blockReason(status: ReviewStatus, values?: ValuesCheck): string | null {
+  const state = values?.state ?? "NO_SETTINGS";
   switch (status) {
-    case "APPROVED_AS_BUILT":
-      return null;
     case "OUTSTANDING":
       return "the legal review has not been recorded yet";
     case "CONFLICT":
       return "the adviser found a conflict (the founder's decision on it is not an approval: a later review must approve the policy)";
+    case "APPROVED_AS_BUILT":
+      if (state === "MISSING") return "the review was recorded without the approved values, so what it approved cannot be compared with what is set (record a new review with the values)";
+      if (state === "DIFFERENT") return `the configuration no longer matches the values approved as built, so the review is re-opened until the adviser reviews it again or the value is put back. ${differencesText(values?.differences ?? [])}`;
+      return null;
     case "APPROVED_WITH_AMENDMENTS":
-      return "it was approved with amendments, and the approved values can only be entered and compared in piece G3 of the legal governance plan, so it does not open the gate yet";
+      if (state === "MATCH") return null;
+      if (state === "MISSING") return "it was approved with amendments, but the approved values were not recorded with the review, so they cannot be compared with what is set (record a new review with the values)";
+      if (state === "DIFFERENT") return `it was approved with amendments, and the configuration does not match the amended values yet. ${differencesText(values?.differences ?? [])}`;
+      return "it was approved with amendments that no setting can carry (they change what the software does), so they need their own plan before it can open the gate";
   }
 }
 
@@ -54,22 +67,22 @@ export interface GateResult {
 const nameOf = (ref: PolicyRef) => POLICY_DEFINITIONS.find((p) => p.ref === ref)?.name ?? ref;
 
 /** Whether the gate for a switch is open, given the latest review status of each policy. A policy with no status at all counts as OUTSTANDING. */
-export function assessGate(kind: ActivationKind, statuses: PolicyStatuses): GateResult {
+export function assessGate(kind: ActivationKind, statuses: PolicyStatuses, values: PolicyValues = {}): GateResult {
   const required = REQUIRED_POLICIES[kind];
   const blockers: GateBlocker[] = [];
   for (const ref of required) {
     const status = statuses[ref] ?? "OUTSTANDING";
-    const reason = blockReason(status);
+    const reason = blockReason(status, values[ref]);
     if (reason) blockers.push({ ref, name: nameOf(ref), status, reason });
   }
   return { open: blockers.length === 0, required, blockers };
 }
 
 /** The gate as it stood, kept on an activation record: each required policy, its status, and whether it opened the gate. Ids and statuses only. */
-export function gateSnapshot(kind: ActivationKind, statuses: PolicyStatuses): Array<{ ref: PolicyRef; status: ReviewStatus; open: boolean }> {
+export function gateSnapshot(kind: ActivationKind, statuses: PolicyStatuses, values: PolicyValues = {}): Array<{ ref: PolicyRef; status: ReviewStatus; open: boolean; values: string }> {
   return REQUIRED_POLICIES[kind].map((ref) => {
     const status = statuses[ref] ?? "OUTSTANDING";
-    return { ref, status, open: blockReason(status) === null };
+    return { ref, status, open: blockReason(status, values[ref]) === null, values: values[ref]?.state ?? "NO_SETTINGS" };
   });
 }
 
@@ -101,12 +114,12 @@ export interface PolicyFinding {
  * month) is never held back by the legal reviews of those policies. It changes nothing in the company's settings or in anyone's pay. A payroll that does use one is also REFUSED at submit, approve and lock while this stands (no override:
  * record the approving review, or take the hourly pay out of it by switching the setting off).
  */
-export function activationFindings(o: { production: boolean; hourlyInUse: boolean; recoveryInUse: boolean; statuses: PolicyStatuses }): PolicyFinding[] {
+export function activationFindings(o: { production: boolean; hourlyInUse: boolean; recoveryInUse: boolean; statuses: PolicyStatuses; values?: PolicyValues }): PolicyFinding[] {
   if (!o.production) return [];
   const out: PolicyFinding[] = [];
   const add = (kind: ActivationKind, inUse: boolean) => {
     if (!inUse) return;
-    const g = assessGate(kind, o.statuses);
+    const g = assessGate(kind, o.statuses, o.values);
     if (g.open) return;
     out.push({
       code: "POLICY_NOT_APPROVED",
