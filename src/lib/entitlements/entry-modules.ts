@@ -44,6 +44,7 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/analytics/locations": "analytics",
   "/analytics/payroll": "analytics",
   "/analytics/profitability": "analytics",
+  "/analytics/retention": "analytics",
   "/analytics/variance": "analytics",
   "/analytics/workforce": "analytics",
   "/analytics/workforce-cost": "analytics",

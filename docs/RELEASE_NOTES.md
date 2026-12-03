@@ -49,7 +49,17 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `analytics-a2`, one migration: 20270117090000_survey_engagement_a2)
+## Not yet merged (branch `analytics-a3`, no migration)
+
+- **HR analytics, piece A3: turnover and retention (Analytics > Turnover and retention). THIS CHANGES NO PAY AND NO RECORD: it reads what the system already holds.** Explain-back note: `docs/plans/hr-analytics-a3-explain-back.md`.
+- **New-hire retention by start month** (the twelve start months ending at the month chosen, plus an overall row): of the direct employees who started, how many were still employed 30, 60, 90, 180 and 365 days later. Consultants and interns are left out and counted apart; a hire with no contract is counted and flagged. A person is gone on their exit date. A mark shows only once everyone in the cohort has reached it, otherwise "not yet". A cohort of under five hires shows "x of y" and no percentage; the overall row always shows. A leaver-status with no exit date is "unknown", never assumed. Counts only, no names.
+- **Left, and moved, by month:** direct leavers (approved exits) beside the people who moved (approved permanent, client and location transfers; not temporary transfers, reliefs, replacements or shift changes). **A transfer is never an exit**, proved by a test through the real approval.
+- **Shared rule:** the leaver's type (the dashboard's rule) is now one function used by both the dashboard and this page.
+- **Attrition report:** the label now says "Voluntary (resignation or retirement)" (retirement became voluntary in A1) and a warning shows how many leavers have no exit reason.
+- **Questions left for you:** the 365-day column is empty on the default view (twelve start months never reach it; suggest 24); no colours or targets until you give thresholds.
+- **No migration.** Tests: `tests/unit/hire-retention.test.ts` (written first), `tests/unit/hr-metrics.test.ts` (shared rule), `tests/integration/hire-retention.test.ts`.
+
+## Merged in #289 (one migration: 20270117090000_survey_engagement_a2)
 
 - **HR analytics, piece A2: engagement. THIS CHANGES NO PAY. It touches the survey module, so the anonymity rules are unchanged and re-tested.** Explain-back note: `docs/plans/hr-analytics-a2-explain-back.md`.
 - **A 0 to 10 "would you recommend working here" question and the eNPS** (9 and 10 promoters, 7 and 8 passives, 0 to 6 detractors; % promoters minus % detractors, a whole number, rounded half up). Shown from five answers only, overall and for a group under the same group rules.

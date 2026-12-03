@@ -35,6 +35,7 @@ const OLD_ANALYTICS: Record<string, Permission> = {
   "/analytics/cost-centers": "analytics.view",
   "/analytics/variance": "analytics.view",
   "/analytics/locations": "analytics.view",
+  "/analytics/retention": "analytics.view", // added with HR analytics piece A3
 };
 const OLD_MY: Record<string, Permission> = {
   "/supervisor": "attendance.record",
