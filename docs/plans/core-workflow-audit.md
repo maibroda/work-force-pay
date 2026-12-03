@@ -40,7 +40,7 @@ FULL = works end to end (code and test evidence). PARTIAL = exists but incomplet
 
 ## 4. What was added in this audit
 
-- `tests/integration/core-workflow-chain.test.ts`: the 12-step scenario of the brief (steps 7, "verify and approve the attendance", has no application step yet, see G1) plus role refusals, duplicate refusal (attendance, invoice), over-allocation refusal, exited-employee refusal, location-mismatch flagging and audit entries. Three tests pass; seven `it.todo` entries name G1 to G7 so they are not forgotten and no missing behaviour is pinned. March 2043 is used because no other test file uses it. All data invented.
+- `tests/integration/core-workflow-chain.test.ts`: the 12-step scenario of the brief (steps 7, "verify and approve the attendance", has no application step yet, see G1) plus role refusals, duplicate refusal (attendance, invoice), over-allocation refusal, exited-employee refusal, location-mismatch flagging and audit entries. Three tests pass; seven `it.todo` entries name G1 to G7 so they are not forgotten and no missing behaviour is pinned. March and April 2085 are used because no other test file mentions that year (the demo company is shared and a payroll month can be used by one file only; the first version used 2043, which the hourly-leave-percent test also uses, and failed in CI). All data invented.
 - This document. No source file, schema or migration changed.
 
 ## 5. Decisions I need from you (nothing is assumed)

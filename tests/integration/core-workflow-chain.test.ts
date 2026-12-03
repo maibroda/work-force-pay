@@ -20,9 +20,9 @@ import { ctxFor, explainVariances, uid } from "../helpers";
  * It checks that every figure reconciles to the same underlying records, that the refusals hold (duplicates, over-allocation, wrong roles), and that the audit trail is written.
  *
  * Steps the application does NOT yet support are listed as `it.todo` at the bottom (see docs/plans/core-workflow-audit.md); they are not asserted so that this file does not pin a missing behaviour.
- * March 2043 is used because no other test file uses it. Invented data only.
+ * March and April 2085 are used because no other test file mentions 2085 (checked by searching tests, src and prisma for the year; other files that share the demo company use 2043-2083), and a payroll month on the shared demo company can only be used by one file. Invented data only.
  */
-const YEAR = 2043;
+const YEAR = 2085;
 const MONTH = 3;
 
 async function world() {
