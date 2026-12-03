@@ -32,6 +32,7 @@ export default async function AttritionPage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const r = await attritionReport(ctx, sp.from, sp.to);
   const maxMonth = Math.max(...r.byMonth.map((m) => m.count), 1);
+  const notRecorded = r.byReason.find((x) => x.key === "NOT_RECORDED")?.count ?? 0;
   return (
     <>
       <PageHeader
@@ -54,7 +55,7 @@ export default async function AttritionPage({ searchParams }: { searchParams: Pr
         <Stat label="Average service at exit" value={r.averageTenureYears === null ? "—" : `${r.averageTenureYears} yrs`} />
       </StatGrid>
       <StatGrid cols={4}>
-        <Stat label="Voluntary (resignations)" value={r.voluntary} />
+        <Stat label="Voluntary (resignation or retirement)" value={r.voluntary} />
         <Stat label="Involuntary (dismissal, absconding)" value={r.involuntary} tone={r.involuntary ? "amber" : undefined} />
         <Stat label="Left within a year of joining" value={r.earlyLeavers} sub={`${r.earlyLeaverPct}% of leavers`} tone={r.earlyLeaverPct >= 30 ? "red" : undefined} />
         <Stat label="Not eligible for rehire" value={r.notEligibleForRehire} />
@@ -91,8 +92,13 @@ export default async function AttritionPage({ searchParams }: { searchParams: Pr
         </Section>
       </div>
       <p className="mb-8 text-xs text-muted-foreground">
-        Counts exits that have been approved, by last working day. Leavers with no reason category show as &ldquo;Not recorded&rdquo; — fill it in on the exit (reason category or exit interview) to keep this report meaningful.
+        Counts exits that have been approved, by last working day. Voluntary means a resignation or a retirement; end of contract and death are counted apart. Leavers with no reason category show as &ldquo;Not recorded&rdquo; — fill it in on the exit (reason category or exit interview) to keep this report meaningful.
       </p>
+      {notRecorded > 0 && (
+        <p className="mb-8 text-xs text-amber-800">
+          Check: {notRecorded} {notRecorded === 1 ? "leaver has" : "leavers have"} no exit reason recorded in this period, so the &ldquo;Why they left&rdquo; chart is incomplete.
+        </p>
+      )}
     </>
   );
 }

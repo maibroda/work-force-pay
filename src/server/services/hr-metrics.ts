@@ -13,13 +13,13 @@ import {
   compareValues,
   defaultMonth,
   headcountOn,
+  leaverTypeOf,
   METRIC_REGISTRY,
   monthBounds,
   monthsEndingAt,
   parseMonth,
   previousMonth,
   statusWithoutExitDate,
-  typeOn,
   type DataQualityNote,
   type MetricCard,
   type MetricContract,
@@ -73,19 +73,12 @@ export async function executiveDashboard(ctx: Ctx, monthInput?: string | null) {
   const contractsOf = new Map<string, MetricContract[]>();
   for (const c of contracts) contractsOf.set(c.employeeId, [...(contractsOf.get(c.employeeId) ?? []), c]);
 
-  /** A leaver's type: the contract in force on the last working day, or the day before (the contract can end with the job). Unknown when there was none. */
-  const leaverType = (employeeId: string, lastWorkingDay: string) => {
-    const cs = contractsOf.get(employeeId) ?? [];
-    const onTheDay = typeOn(cs, lastWorkingDay);
-    return onTheDay !== "UNKNOWN" ? onTheDay : typeOn(cs, iso(addDays(d(lastWorkingDay), -1)));
-  };
-
   const figures = (m: string) => {
     const { from, to } = monthBounds(m);
     const opening = headcountOn(employees, contracts, iso(addDays(d(from), -1)));
     const closing = headcountOn(employees, contracts, to);
     const exits = exitRows.filter((x) => x.status === "APPROVED" && monthOf(x.lastWorkingDate) === m);
-    const direct = exits.filter((x) => !SEPARATE.includes(leaverType(x.employeeId, iso(x.lastWorkingDate))));
+    const direct = exits.filter((x) => !SEPARATE.includes(leaverTypeOf(contractsOf.get(x.employeeId) ?? [], iso(x.lastWorkingDate))));
     const days = Number(to.slice(8));
     const rates = opening.direct + closing.direct > 0 ? turnoverRates(direct.length, opening.direct, closing.direct, days) : null;
     const runsIn = runs.filter((r) => r.period.year === Number(m.slice(0, 4)) && r.period.month === Number(m.slice(5)));

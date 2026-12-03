@@ -4,6 +4,7 @@
  * Every metric has ONE written definition (what it counts, where the figure comes from, what it is divided by, what makes it unreliable), shown with the number. A figure built on missing data is not shown: the card says why. Nothing here claims that a result was
  * caused by anything, and there are no targets yet (they come with piece A7).
  */
+import { addDays, d, iso } from "./dates";
 import { roundPlaces } from "./money-exact";
 
 export const METRIC_IDS = ["headcount", "turnover", "workforce-cost", "revenue"] as const;
@@ -135,6 +136,12 @@ const SEPARATE_TYPES = ["CONSULTANT", "INTERNSHIP"] as const;
 export function typeOn(contracts: readonly MetricContract[], date: string): string {
   const inForce = contracts.filter((c) => c.startDate <= date && (c.endDate === null || c.endDate >= date)).sort((a, b) => (a.startDate < b.startDate ? 1 : a.startDate > b.startDate ? -1 : 0));
   return inForce[0]?.type ?? "UNKNOWN";
+}
+
+/** A leaver's type: the contract in force on their last working day, or the day before (a contract can end with the job); unknown when there was none. `contracts` are this employee's. Used by the dashboard and the retention report, so they agree. */
+export function leaverTypeOf(contracts: readonly MetricContract[], lastWorkingDay: string): string {
+  const onTheDay = typeOn(contracts, lastWorkingDay);
+  return onTheDay !== "UNKNOWN" ? onTheDay : typeOn(contracts, iso(addDays(d(lastWorkingDay), -1)));
 }
 
 export interface HeadcountOn {

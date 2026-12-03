@@ -578,6 +578,7 @@ export const ANALYTICS_AREA: Area = {
     { group: "Profitability", href: "/analytics/cost-centers", label: "Cost center P&L", perm: "analytics.view" },
     { group: "Analysis", href: "/analytics/variance", label: "Variance analysis", perm: "analytics.view" },
     { group: "Analysis", href: "/analytics/locations", label: "Location analytics", perm: "analytics.view" },
+    { group: "Analysis", href: "/analytics/retention", label: "Turnover and retention", perm: "analytics.view" },
   ],
 };
 

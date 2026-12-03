@@ -3,6 +3,7 @@ import {
   compareValues,
   defaultMonth,
   headcountOn,
+  leaverTypeOf,
   METRIC_IDS,
   METRIC_REGISTRY,
   monthBounds,
@@ -165,5 +166,16 @@ describe("comparing a period with the one before", () => {
     expect(compareValues(8, null, "lower")).toEqual({ change: null, changePct: null, status: "UNKNOWN" });
     expect(compareValues(5, 0, "higher")).toEqual({ change: 5, changePct: null, status: "BETTER" });
     expect(compareValues(0, 0, "higher")).toEqual({ change: 0, changePct: null, status: "UNCHANGED" });
+  });
+});
+
+describe("what kind of employee a leaver was", () => {
+  it("is the contract in force on the last working day, or the day before when the contract ended with the job, and unknown when there was none", () => {
+    expect(leaverTypeOf([ct("a", "PERMANENT", "2025-01-01")], "2026-10-15")).toBe("PERMANENT");
+    // a fixed-term contract that ended ON the day before the last working day is still the leaver's type
+    expect(leaverTypeOf([ct("a", "FIXED_TERM", "2025-01-01", "2026-10-14")], "2026-10-15")).toBe("FIXED_TERM");
+    expect(leaverTypeOf([ct("a", "CONSULTANT", "2026-01-01", "2026-10-15")], "2026-10-15")).toBe("CONSULTANT");
+    expect(leaverTypeOf([ct("a", "FIXED_TERM", "2025-01-01", "2026-10-01")], "2026-10-15")).toBe("UNKNOWN");
+    expect(leaverTypeOf([], "2026-10-15")).toBe("UNKNOWN");
   });
 });
