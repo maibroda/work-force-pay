@@ -49,7 +49,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `analytics-a8`, no migration)
+## Merged in #295 (no migration)
 
 - **HR analytics, piece A8: a limit on report downloads, and a faster Productivity page and scorecard at 3,000 employees. THIS CHANGES NO PAY, NO FIGURE AND NO RECORD, AND NEEDS NO MIGRATION.** Explain-back note: `docs/plans/hr-analytics-a8-explain-back.md`.
   - **Downloads are limited to 10 in 5 minutes for each person** (your choice, the same as the CRM exports): payroll register, bank schedule, audit export, the analytics files and every other report that goes through `/api/reports/[type]`. The eleventh gets a plain "Too many requests" refusal with a wait time and is not recorded as an export. A person who is not allowed the report, or has no two-factor sign-in, is refused before the limit is looked at, so the limit can never be used to learn anything. The count is kept in the server's memory, so it starts again when the server restarts and each server counts for itself (the same as the existing CRM export limit).
