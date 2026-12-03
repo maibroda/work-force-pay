@@ -579,6 +579,7 @@ export const ANALYTICS_AREA: Area = {
     { group: "Analysis", href: "/analytics/variance", label: "Variance analysis", perm: "analytics.view" },
     { group: "Analysis", href: "/analytics/locations", label: "Location analytics", perm: "analytics.view" },
     { group: "Analysis", href: "/analytics/retention", label: "Turnover and retention", perm: "analytics.view" },
+    { group: "Analysis", href: "/analytics/recruitment", label: "Recruitment", perm: "analytics.view" },
   ],
 };
 

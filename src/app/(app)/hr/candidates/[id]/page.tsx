@@ -19,6 +19,7 @@ import { decideShortlistAction, recordScreeningAction } from "@/app/actions/recr
 import { approveSelectionAction, closePanelAction, declineSelectionAction, setPanelAction } from "@/app/actions/recruitment-panel";
 import { startInternalMoveAction } from "@/app/actions/recruitment-internal";
 import {
+  acceptOfferAction,
   addCheckAction,
   addStandardChecksAction,
   approveOfferAction,
@@ -424,9 +425,12 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
                     )}
                     {manage && o.status === "SENT" && (
                       <>
-                        <ActionButton action={offerResponseAction.bind(null, o.id, "ACCEPTED")} variant="success">
-                          Accepted
-                        </ActionButton>
+                        <SmartForm
+                          columns={2}
+                          submitLabel="Accepted"
+                          action={acceptOfferAction.bind(null, o.id)}
+                          fields={[{ name: "acceptedOn", label: "Accepted on (blank = today)", type: "date" }]}
+                        />
                         <ActionButton action={offerResponseAction.bind(null, o.id, "DECLINED")} reason reasonPlaceholder="Why did they decline?" variant="outline">
                           Declined
                         </ActionButton>

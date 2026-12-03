@@ -6,6 +6,9 @@ import { getRequisition } from "@/server/services/recruitment";
 import { listCriteria } from "@/server/services/recruitment-panel";
 import { listScreeningCriteria } from "@/server/services/recruitment-screening";
 import { vacancyStatus } from "@/server/services/recruitment-internal";
+import { listRecruitmentCosts } from "@/server/services/recruitment-analytics";
+import { COST_CATEGORIES, COST_CATEGORY_LABELS } from "@/lib/recruitment-metrics";
+import { asKobo, koboToNumber, sumKobo } from "@/lib/money-exact";
 import { fmtDate } from "@/lib/dates";
 import { naira } from "@/lib/money";
 import { fullName } from "@/lib/utils";
@@ -24,6 +27,7 @@ import {
 import { setCriteriaAction } from "@/app/actions/recruitment-panel";
 import { setScreeningCriteriaAction } from "@/app/actions/recruitment-screening";
 import { publishVacancyAction, unpublishVacancyAction } from "@/app/actions/recruitment-internal";
+import { addRecruitmentCostAction, voidRecruitmentCostAction } from "@/app/actions/recruitment-costs";
 
 const SOURCES = ["REFERRAL", "JOB_BOARD", "WALK_IN", "AGENCY", "INTERNAL", "SOCIAL_MEDIA", "OTHER"];
 
@@ -43,6 +47,8 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
   const criteria = assess ? await listCriteria(ctx, id) : [];
   const screening = assess ? await listScreeningCriteria(ctx, id) : [];
   const vacancy = manage && r.status === "APPROVED" ? await vacancyStatus(ctx, id) : null;
+  const costs = await listRecruitmentCosts(ctx, id);
+  const costTotal = koboToNumber(sumKobo(costs.filter((c) => !c.voided).map((c) => asKobo(c.kobo))));
   return (
     <>
       <PageHeader
@@ -236,6 +242,60 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
           />
         </FormPanel>
       )}
+      <Section title="Recruitment costs" description="Cash costs of filling this requisition (agency fees, adverts, tests, vetting checks, referral bonuses, travel). Staff time and salaries are not recorded here. They feed cost per hire under Analytics. A line is voided with a reason, never deleted.">
+        {costs.length === 0 ? (
+          <Empty>No cost recorded.</Empty>
+        ) : (
+          <Table>
+            <THead>
+              <TR>
+                <TH>Date</TH>
+                <TH>What for</TH>
+                <TH className="text-right">Amount</TH>
+                <TH>Note</TH>
+                <TH />
+              </TR>
+            </THead>
+            <TBody>
+              {costs.map((c) => (
+                <TR key={c.id} className={c.voided ? "text-muted-foreground line-through" : ""}>
+                  <TD>{fmtDate(c.incurredOn)}</TD>
+                  <TD>{COST_CATEGORY_LABELS[c.category as (typeof COST_CATEGORIES)[number]] ?? c.category}</TD>
+                  <TD className="text-right tabular-nums">{naira(c.amount)}</TD>
+                  <TD className="text-xs">{c.note ?? ""}</TD>
+                  <TD>
+                    {c.voided ? (
+                      <span className="text-xs no-underline">Voided: {c.voidReason}</span>
+                    ) : (
+                      manage && (
+                        <ActionButton action={voidRecruitmentCostAction.bind(null, c.id)} reason reasonPlaceholder="Why void this line?" variant="outline">
+                          Void
+                        </ActionButton>
+                      )
+                    )}
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+        <p className="mt-2 text-sm font-medium">Total recorded: {naira(costTotal)}</p>
+        {manage && (
+          <div className="mt-3">
+            <SmartForm
+              columns={3}
+              submitLabel="Add the cost"
+              action={addRecruitmentCostAction.bind(null, r.id)}
+              fields={[
+                { name: "category", label: "What for", type: "select", required: true, options: COST_CATEGORIES.map((k) => ({ value: k, label: COST_CATEGORY_LABELS[k] })) },
+                { name: "amount", label: "Amount (₦)", type: "number", required: true, min: 0.01 },
+                { name: "incurredOn", label: "Date", type: "date", required: true },
+                { name: "note", label: "Note (invoice reference, supplier; at most 200 characters)", span: 3 },
+              ]}
+            />
+          </div>
+        )}
+      </Section>
     </>
   );
 }
