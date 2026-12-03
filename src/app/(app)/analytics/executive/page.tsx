@@ -5,6 +5,7 @@ import { executiveDashboard } from "@/server/services/hr-metrics";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AnalyticsDownloads } from "@/components/analytics-downloads";
 import { FilterBar, FilterField, PageHeader, Section } from "@/components/page";
 
 /** A figure as the card shows it. Money here is naira with kobo; the figures were summed exactly in the service. */
@@ -124,6 +125,7 @@ export default async function ExecutiveDashboardPage({ searchParams }: { searchP
           <Input type="month" name="month" defaultValue={d.month} />
         </FilterField>
       </FilterBar>
+      <AnalyticsDownloads type="analytics-executive" month={d.month} />
       <div className="grid gap-4 lg:grid-cols-2">
         {d.cards.map((c) => (
           <Card_ key={c.id} c={c} />

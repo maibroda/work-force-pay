@@ -681,6 +681,8 @@ model Organization {
   metricTargets             MetricTarget[]
   hrBenefitCostLines        HrBenefitCostLine[]
   hrInitiatives             HrInitiative[]
+  analyticsAlerts           AnalyticsAlert[]
+  scorecardSnapshots        ScorecardSnapshot[]
   userFunctionGrants        UserFunctionGrant[]
   probationReviews          ProbationReview[]
   probationDeciders         ProbationDecider[]
@@ -3223,6 +3225,58 @@ model MetricTarget {
 
   @@unique([organizationId, metricId, effectiveFrom])
   @@index([organizationId, metricId])
+}
+
+enum AnalyticsAlertStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  DISMISSED
+}
+
+/// A month's HR figure that missed its target (HR analytics A7). One per company, figure and month, raised once and never raised again. It holds company-wide figures only: no person is named. The owner is a staff user chosen to follow it up.
+model AnalyticsAlert {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  /// The scorecard figure (an id from the scorecard definitions).
+  metricId       String
+  /// YYYY-MM.
+  month          String
+  unit           String
+  /// The figure and the target at the time the alert was raised, in the figure's unit.
+  value          Decimal              @db.Decimal(16, 2)
+  target         Decimal              @db.Decimal(16, 2)
+  status         AnalyticsAlertStatus @default(OPEN)
+  ownerUserId    String?
+  ownerName      String?
+  dueOn          DateTime?            @db.Date
+  /// Words about the follow-up. Kept here, never in the audit log. Required to resolve or dismiss.
+  note           String?
+  raisedAt       DateTime             @default(now())
+  /// When it went into the monthly email; null until then, so it is mailed once.
+  emailedAt      DateTime?
+  updatedAt      DateTime             @updatedAt
+  updatedBy      String?
+
+  @@unique([organizationId, metricId, month])
+  @@index([organizationId, status])
+}
+
+/// A month of the one-page scorecard frozen by a person with the HR investment right (HR analytics A7). Kept as the rows exactly as they were; there is no edit and no unfreeze, so a frozen month always shows and exports the same numbers.
+model ScorecardSnapshot {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  /// YYYY-MM.
+  month            String
+  /// The scorecard rows and the snapshot version (see src/lib/scorecard.ts).
+  data             Json
+  frozenAt         DateTime     @default(now())
+  frozenBy         String
+  frozenByUserId   String
+
+  @@unique([organizationId, month])
 }
 
 // ─────────────────────── HR LIFECYCLE: EMPLOYEE RELATIONS ───────────────────────

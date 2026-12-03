@@ -8,6 +8,8 @@ import { reportWorkbook } from "@/lib/report-xlsx";
 import { reportPermission } from "@/lib/report-access";
 import { logAudit } from "@/server/services/audit";
 import { routeRefusal } from "@/server/services/entitlement-guard";
+import { scorecardPdf } from "@/lib/scorecard-pdf";
+import { BusinessError } from "@/server/services/_base";
 
 export async function GET(req: Request, { params }: { params: Promise<{ type: string }> }) {
   const { type } = await params;
@@ -21,16 +23,38 @@ export async function GET(req: Request, { params }: { params: Promise<{ type: st
   if (!REPORT_TYPES.includes(type as ReportType))
     return NextResponse.json({ error: "Unknown report" }, { status: 404 });
   const sp = Object.fromEntries(new URL(req.url).searchParams.entries());
-  const report = await buildReport(ctx, type as ReportType, sp);
+  let report;
+  try {
+    report = await buildReport(ctx, type as ReportType, sp);
+  } catch (e) {
+    // a month that is not a month, and the like: say so plainly
+    if (e instanceof BusinessError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
+  }
   if (!report) return NextResponse.json({ error: "Unknown report" }, { status: 404 });
+  const pdf = sp.format === "pdf";
   const xlsx = sp.format === "xlsx";
+  // the PDF is the one-page HR scorecard only (HR analytics A7)
+  if (pdf && type !== "analytics-scorecard") return NextResponse.json({ error: "A PDF is available for the HR scorecard only. Use Excel or CSV." }, { status: 400 });
   const body = report.rows.map(({ _total, ...r }) => (void _total, r));
+  // every download is recorded with its format; an analytics download also with the month it is for
   await logAudit(ctx, {
     action: "REPORT_EXPORT",
     entity: "Report",
     entityId: type,
-    newValue: { rows: report.rows.length, params: sp, ...(xlsx ? { format: "xlsx" } : {}) },
+    newValue: { rows: report.rows.length, params: sp, format: pdf ? "pdf" : xlsx ? "xlsx" : "csv", ...(report.period ? { month: report.period } : {}) },
   });
+  if (pdf) {
+    const view = report.scorecardView!;
+    const bytes = await scorecardPdf({ organization: view.organization, month: view.month, frozen: view.frozen ? { on: view.frozen.at.slice(0, 10), by: view.frozen.by } : null, rows: view.rows });
+    return new NextResponse(new Uint8Array(bytes), {
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="hr-scorecard-${view.month}.pdf"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  }
   if (xlsx) {
     const bytes = await reportWorkbook({ title: report.title, columns: report.columns, rows: body, totals: report.totals });
     return new NextResponse(new Uint8Array(bytes), {

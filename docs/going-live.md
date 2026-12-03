@@ -26,6 +26,7 @@ The app does not schedule anything itself. Something outside has to call each jo
 |---|---|---|
 | Payroll reminders (**required**) | `/api/cron/payroll-reminders` | 06:00 on weekdays |
 | HR digest | `/api/cron/hr-digest` | 06:00 daily |
+| HR analytics alerts (monthly email) | `/api/cron/analytics-alerts` | 07:00 on the 2nd of each month (checks the month that has just ended, raises alerts for figures that missed their target, emails the HR administrators; safe to call more often: it only adds and mails each alert once) |
 | Records retention | `/api/cron/data-retention` | 02:00 daily |
 | Accrual reversals | `/api/cron/journal-reversals` | 01:00 daily |
 | Recurring journals | `/api/cron/recurring-journals` | 01:30 daily |
@@ -40,6 +41,7 @@ On Vercel, `vercel.json` (Vercel sends the secret itself when `CRON_SECRET` is s
   "crons": [
     { "path": "/api/cron/payroll-reminders", "schedule": "0 6 * * 1-5" },
     { "path": "/api/cron/hr-digest", "schedule": "0 6 * * *" },
+    { "path": "/api/cron/analytics-alerts", "schedule": "0 7 2 * *" },
     { "path": "/api/cron/data-retention", "schedule": "0 2 * * *" },
     { "path": "/api/cron/journal-reversals", "schedule": "0 1 * * *" },
     { "path": "/api/cron/recurring-journals", "schedule": "30 1 * * *" },
@@ -57,6 +59,7 @@ On any server, with `crontab -e`:
 ```
 0 6 * * 1-5 curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://YOUR-APP/api/cron/payroll-reminders
 0 6 * * *   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://YOUR-APP/api/cron/hr-digest
+0 7 2 * *   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://YOUR-APP/api/cron/analytics-alerts
 0 2 * * *   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://YOUR-APP/api/cron/data-retention
 0 1 * * *   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://YOUR-APP/api/cron/journal-reversals
 30 1 * * *  curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://YOUR-APP/api/cron/recurring-journals

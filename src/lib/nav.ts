@@ -569,6 +569,8 @@ export const ANALYTICS_AREA: Area = {
   title: "Analytics",
   sections: [
     { group: "Executive", href: "/analytics/executive", label: "Executive dashboard", perm: "analytics.view" },
+    { group: "Executive", href: "/analytics/scorecard", label: "HR scorecard", perm: "analytics.view" },
+    { group: "Executive", href: "/analytics/alerts", label: "HR alerts", perm: "analytics.view" },
     { group: "Payroll & workforce cost", href: "/analytics/workforce", label: "Workforce overview", perm: "analytics.view" },
     { group: "Payroll & workforce cost", href: "/analytics/payroll", label: "Payroll analytics", perm: "analytics.view" },
     { group: "Payroll & workforce cost", href: "/analytics/workforce-cost", label: "Workforce cost", perm: "analytics.view" },
