@@ -26,6 +26,26 @@ import { assertCan, BusinessError, db } from "./_base";
 function assertSurveyReader(ctx: Ctx) {
   if (!canCtx(ctx, "hr.view")) assertCan(ctx, "survey.manage");
 }
+
+/** Whether the caller may read survey results (the same rule as `results`). */
+export const canReadSurveyResults = (ctx: Ctx): boolean => canCtx(ctx, "hr.view") || canCtx(ctx, "survey.manage");
+
+/**
+ * The company-wide eNPS of the survey that closed in a month (HR analytics A7, for the scorecard). Only a reader of survey results gets it. It is the survey's own result, so it
+ * follows the survey's own rules: nothing under five answers. With more than one survey closing in the month, the one that closed last. Null when there is none or it is hidden.
+ */
+export async function enpsForMonth(ctx: Ctx, from: string, to: string): Promise<number | null> {
+  assertSurveyReader(ctx);
+  const s = await db.survey.findFirst({ where: { organizationId: ctx.orgId, status: "CLOSED", closesOn: { gte: d(from), lte: d(to) } }, orderBy: [{ closesOn: "desc" }, { createdAt: "desc" }], select: { id: true } });
+  if (!s) return null;
+  try {
+    const r = await results(ctx, s.id);
+    const q = r.questions.find((x) => x.kind === "NPS" && x.nps);
+    return q?.nps?.shown ? (q.nps.enps ?? null) : null;
+  } catch {
+    return null;
+  }
+}
 import { logAudit } from "./audit";
 import { getHrPolicy, todayUtc } from "./hr-policy";
 import { categoryHeld } from "./retention-holds";

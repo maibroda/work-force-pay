@@ -40,6 +40,8 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/analytics/client-cost": "analytics",
   "/analytics/executive": "analytics",
   "/analytics/hr-investment": "analytics",
+  "/analytics/scorecard": "analytics",
+  "/analytics/alerts": "analytics",
   "/analytics/contract-profitability": "analytics",
   "/analytics/cost-centers": "analytics",
   "/analytics/locations": "analytics",
@@ -380,6 +382,7 @@ export const ACTION_MODULES: Record<string, EntryModule> = {
   "recruitment-costs.ts": "hr",
   "analytics-targets.ts": "analytics",
   "hr-investment.ts": "analytics",
+  "analytics-alerts.ts": "analytics",
   "recruitment-internal.ts": "hr",
   "training-cost.ts": "hr",
   "probation-workflow.ts": "hr",
@@ -457,6 +460,7 @@ export const API_MODULES: Record<string, EntryModule> = {
 };
 
 export const JOB_MODULES: Record<string, EntryModule> = {
+  "/api/cron/analytics-alerts": "analytics",
   "/api/cron/audit-heads": "core",
   "/api/cron/audit-seal": "core",
   "/api/cron/audit-verify": "core",

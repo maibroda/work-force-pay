@@ -35,6 +35,7 @@ export const MANUAL_KEYS: readonly string[] = MANUAL_CHECKS.map((c) => c.key);
 export const JOBS = [
   { name: "payroll-reminders", label: "Payroll reminders", required: true },
   { name: "hr-digest", label: "HR digest", required: false },
+  { name: "analytics-alerts", label: "HR analytics alerts", required: false },
   { name: "data-retention", label: "Records retention", required: false },
   { name: "journal-reversals", label: "Accrual reversals", required: false },
   { name: "recurring-journals", label: "Recurring journals", required: false },

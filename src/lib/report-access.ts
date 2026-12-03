@@ -23,6 +23,12 @@ const SPECIFIC: Record<string, Permission> = {
   "policy-reviews": "policy.view",
   "policy-activations": "policy.view",
   "policy-findings": "policy.view",
+  // the HR analytics downloads (piece A7) are the analytics pages' own figures, so they need the analytics right, not the general reports right
+  "analytics-scorecard": "analytics.view",
+  "analytics-executive": "analytics.view",
+  "analytics-recruitment": "analytics.view",
+  "analytics-productivity": "analytics.view",
+  "analytics-hr-investment": "analytics.view",
 };
 
 export const reportPermission = (slug: string): Permission => SPECIFIC[slug] ?? "reports.view";

@@ -11,6 +11,7 @@ import { ActionButton } from "@/components/action-button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AnalyticsDownloads } from "@/components/analytics-downloads";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { SmartForm } from "@/components/smart-form";
 import { Empty, FilterBar, FilterField, PageHeader, Section } from "@/components/page";
@@ -154,6 +155,7 @@ export default async function HrInvestmentPage({ searchParams }: { searchParams:
           <Input type="month" name="month" defaultValue={r.month} />
         </FilterField>
       </FilterBar>
+      <AnalyticsDownloads type="analytics-hr-investment" month={r.month} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <MetricCard_ c={r.workforceCost as CardData} def={METRIC_REGISTRY["workforce-cost"]} />

@@ -12,6 +12,7 @@ import { setMetricTargetAction } from "@/app/actions/analytics-targets";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AnalyticsDownloads } from "@/components/analytics-downloads";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { SmartForm } from "@/components/smart-form";
 import { Empty, FilterBar, FilterField, PageHeader, Section } from "@/components/page";
@@ -151,6 +152,7 @@ export default async function ProductivityAnalyticsPage({ searchParams }: { sear
           <Input type="month" name="month" defaultValue={r.month} />
         </FilterField>
       </FilterBar>
+      <AnalyticsDownloads type="analytics-productivity" month={r.month} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {r.cards.map((c) => (

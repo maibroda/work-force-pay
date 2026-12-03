@@ -49,7 +49,19 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `analytics-a6`, one migration: 20270119090000_hr_investment_a6)
+## Not yet merged (branch `analytics-a7`, one migration: 20270120090000_scorecard_alerts_a7)
+
+- **HR analytics, piece A7: alerts, the one-page scorecard, downloads and the audit of downloads (Analytics > Executive > HR scorecard and HR alerts). THIS CHANGES NO PAY, NO EXISTING RECORD AND GRANTS NO NEW ACCESS.** Explain-back note: `docs/plans/hr-analytics-a7-explain-back.md`.
+- **HR scorecard:** ten headline figures on one page (headcount, turnover, workforce cost, invoiced revenue, time to fill, cost per hire, absenteeism, post coverage, HR investment share, engagement eNPS), each with the previous month, the target and whether it is met. Every figure is read from the page that owns it, never worked out again. Opening needs `analytics.view`. Engagement is shown only to people who may read survey results.
+- **Freeze this month:** a person with the HR investment right freezes a finished month; the rows are stored exactly as they were, with who and when, and always shown and downloaded as frozen. No automatic freezing, no edit, no unfreeze. Months not frozen stay live.
+- **Alerts:** raised when a month's figure misses its target (A4 and A5 targets); a figure with no target never alerts; one alert per company, figure and month, raised once. Each can be given an owner (active staff), a due day, a status (open, in progress, resolved, dismissed) and a note; resolving or dismissing needs a note. Followed up by people holding the right to set targets.
+- **Monthly email** (new scheduled job `/api/cron/analytics-alerts`, row added to `docs/going-live.md`): to the HR digest's recipients, naming the figure, its value and its target, never a person; each alert mailed once. Off until the scheduler is set up.
+- **Downloads:** the scorecard as PDF, Excel and CSV; the Executive, Recruitment, Productivity and Workforce cost and HR investment pages' cards as Excel and CSV, through the existing report download (two-factor sign-in where the role needs it). New report types `analytics-*`, opened by `analytics.view`. The productivity download reads no sickness record.
+- **Audit:** every report download is now recorded with its format (csv, xlsx or pdf; before, only Excel carried it), and an analytics download also with its month and number of rows.
+- **Questions left for you:** only finished months can be frozen and a freeze cannot be undone; alerts are followed up by the people who set targets; Survey engagement (A2) and Turnover and retention (A3) have no card download; older analytics pages were not given downloads.
+- **Migration `20270120090000_scorecard_alerts_a7`:** one new type and two new tables (alerts, frozen scorecard months), with `down.sql` (destructive once used, documented); round-tripped on a throwaway database with data in it. Data dictionary regenerated.
+
+## Merged in #293 (one migration: 20270119090000_hr_investment_a6)
 
 - **HR analytics, piece A6: workforce cost and HR investment (Analytics > Workforce cost and HR investment). THIS CHANGES NO PAY AND NO EXISTING RECORD.** Explain-back note: `docs/plans/hr-analytics-a6-explain-back.md`.
 - **ACCESS CHANGE (your choice): the HR administrator now holds `analytics.view`.** In A4 the HR administrator could set metric targets but not open the pages where targets are set. `analytics.view` opens every Analytics page (payroll, workforce cost, client cost, profitability, cost centres, variance, locations, A1 to A6). A test pins exactly who holds it.

@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-297 tables and 226 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+299 tables and 227 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -71,6 +71,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | metricTargets | → MetricTarget[] |  |  |
 | hrBenefitCostLines | → HrBenefitCostLine[] |  |  |
 | hrInitiatives | → HrInitiative[] |  |  |
+| analyticsAlerts | → AnalyticsAlert[] |  |  |
+| scorecardSnapshots | → ScorecardSnapshot[] |  |  |
 | userFunctionGrants | → UserFunctionGrant[] |  |  |
 | probationReviews | → ProbationReview[] |  |  |
 | probationDeciders | → ProbationDecider[] |  |  |
@@ -2175,6 +2177,45 @@ A target for a metric, effective from a day (HR analytics A4). Every target is k
 | setBy | String | yes |  |
 | setByUserId | String | yes |  |
 | createdAt | DateTime |  |  |
+
+### AnalyticsAlert
+
+A month's HR figure that missed its target (HR analytics A7). One per company, figure and month, raised once and never raised again. It holds company-wide figures only: no person is named. The owner is a staff user chosen to follow it up.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| metricId | String | yes | The scorecard figure (an id from the scorecard definitions). |
+| month | String | yes | YYYY-MM. |
+| unit | String | yes |  |
+| value | Decimal | yes | The figure and the target at the time the alert was raised, in the figure's unit. |
+| target | Decimal | yes |  |
+| status | AnalyticsAlertStatus |  |  |
+| ownerUserId | String |  |  |
+| ownerName | String |  |  |
+| dueOn | DateTime |  |  |
+| note | String |  | Words about the follow-up. Kept here, never in the audit log. Required to resolve or dismiss. |
+| raisedAt | DateTime |  |  |
+| emailedAt | DateTime |  | When it went into the monthly email; null until then, so it is mailed once. |
+| updatedAt | DateTime |  |  |
+| updatedBy | String |  |  |
+
+### ScorecardSnapshot
+
+A month of the one-page scorecard frozen by a person with the HR investment right (HR analytics A7). Kept as the rows exactly as they were; there is no edit and no unfreeze, so a frozen month always shows and exports the same numbers.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| month | String | yes | YYYY-MM. |
+| data | Json | yes | The scorecard rows and the snapshot version (see src/lib/scorecard.ts). |
+| frozenAt | DateTime |  |  |
+| frozenBy | String | yes |  |
+| frozenByUserId | String | yes |  |
 
 ### RelationsCase
 
@@ -7853,6 +7894,10 @@ The two sign-offs a statutory rate change needs before it reaches any client: on
 ### ShortlistDecision
 
 `SHORTLISTED`, `NOT_SHORTLISTED`
+
+### AnalyticsAlertStatus
+
+`OPEN`, `IN_PROGRESS`, `RESOLVED`, `DISMISSED`
 
 ### PayRateProposalStatus
 

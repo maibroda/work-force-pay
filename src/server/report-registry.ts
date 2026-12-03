@@ -31,6 +31,8 @@ import {
   trainingReport,
   type EmployerCostField,
 } from "@/server/services/reports";
+import { analyticsReport, isAnalyticsReport } from "@/server/services/analytics-reports";
+import type { ScorecardView } from "@/server/services/scorecard";
 
 export type Col = { key: string; label: string; money?: boolean; num?: boolean };
 export interface Report {
@@ -42,6 +44,10 @@ export interface Report {
   rows: Array<Record<string, unknown>>;
   totals?: Record<string, number>;
   runLabel?: string;
+  /** The month an analytics download is for (YYYY-MM), recorded in the audit log with the download. */
+  period?: string;
+  /** The scorecard as read for this download, so the PDF is drawn from the very figures the table holds. */
+  scorecardView?: ScorecardView;
 }
 
 export const REPORT_TYPES = [
@@ -86,6 +92,12 @@ export const REPORT_TYPES = [
   "policy-reviews",
   "policy-activations",
   "policy-findings",
+  // the HR analytics downloads (piece A7): the scorecard and each analytics page's cards
+  "analytics-scorecard",
+  "analytics-executive",
+  "analytics-recruitment",
+  "analytics-productivity",
+  "analytics-hr-investment",
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
@@ -122,6 +134,8 @@ export async function buildReport(
     p.from ??
     (run ? iso(run.period.startDate) : iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))));
   const to = p.to ?? (run ? iso(run.period.endDate) : iso(now));
+  // the HR analytics downloads take only a month, never a payroll run
+  if (isAnalyticsReport(type)) return analyticsReport(ctx, type, { month: p.month });
   switch (type) {
     // the compliance reports take only the dates the person chose: no default range, so every review is there until a range is asked for
     case "policy-register":
