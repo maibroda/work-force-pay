@@ -49,6 +49,10 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch `fix-alerts-column-heading`, no migration)
+
+- **HR alerts page: the second column of the alerts table is now headed "Value" instead of a second "Figure".** Found in the browser check of the analytics screens. Wording only: no figure, record or access changes.
+
 ## Merged in #295 (no migration)
 
 - **HR analytics, piece A8: a limit on report downloads, and a faster Productivity page and scorecard at 3,000 employees. THIS CHANGES NO PAY, NO FIGURE AND NO RECORD, AND NEEDS NO MIGRATION.** Explain-back note: `docs/plans/hr-analytics-a8-explain-back.md`.

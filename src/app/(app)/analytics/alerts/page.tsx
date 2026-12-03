@@ -56,7 +56,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
               <TR>
                 <TH>Month</TH>
                 <TH>Figure</TH>
-                <TH className="text-right">Figure</TH>
+                <TH className="text-right">Value</TH>
                 <TH className="text-right">Target</TH>
                 <TH>Status</TH>
                 <TH>Owner</TH>
