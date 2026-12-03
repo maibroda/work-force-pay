@@ -49,7 +49,18 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `analytics-a3`, no migration)
+## Not yet merged (branch `analytics-a4`, one migration: 20270118090000_recruitment_a4)
+
+- **HR analytics, piece A4: recruitment (Analytics > Recruitment). THIS CHANGES NO PAY AND NO EXISTING RECORD.** Explain-back note: `docs/plans/hr-analytics-a4-explain-back.md`.
+- **An "accepted on" day on every offer:** when HR records an acceptance it asks for the day the candidate said yes (blank means today; never in the future, never before the offer was sent). Offers already accepted get the day their answer was recorded.
+- **Four figures for a chosen month, each with its definition, the previous month, six months of trend and its target:** time to fill (requisition approved to offer accepted), time to hire (candidate applied to offer accepted), cost per hire (the month's recorded cash costs over the month's hires, in whole kobo, rounded half up once) and the offer acceptance rate. A month without the data shows why and no number.
+- **Recruitment cost lines:** HR records cash costs against a requisition (agency fee, advert, test, vetting check, referral bonus, travel, other; staff time and salaries are not counted). Voided with a reason, never deleted; audited without the note.
+- **The funnel** (applied, interviewed, offer sent, accepted, hired), **applicants and hires by source**, and **ageing** of open requisitions and candidates in the pipeline. Counts only: no candidate is named.
+- **Targets:** a new effective-dated target table, kept as history; figures say only "meets" or "misses". New right `metric.target.manage` (HR administrator and company administrators). Wired to the four recruitment figures only.
+- **Questions left for you:** cost per hire is the month's cost over the month's hires (not per requisition); the funnel is inferred because the system keeps no stage history.
+- **Migration `20270118090000_recruitment_a4`:** one new type, one nullable column, two new tables and a backfill of the accepted-on day, with `down.sql` (destructive once used, documented); round-tripped on a throwaway database with data in it. Data dictionary regenerated. **Tests:** `tests/unit/recruitment-metrics.test.ts` (written first), `tests/integration/recruitment-analytics.test.ts`.
+
+## Merged in #290 (no migration)
 
 - **HR analytics, piece A3: turnover and retention (Analytics > Turnover and retention). THIS CHANGES NO PAY AND NO RECORD: it reads what the system already holds.** Explain-back note: `docs/plans/hr-analytics-a3-explain-back.md`.
 - **New-hire retention by start month** (the twelve start months ending at the month chosen, plus an overall row): of the direct employees who started, how many were still employed 30, 60, 90, 180 and 365 days later. Consultants and interns are left out and counted apart; a hire with no contract is counted and flagged. A person is gone on their exit date. A mark shows only once everyone in the cohort has reached it, otherwise "not yet". A cohort of under five hires shows "x of y" and no percentage; the overall row always shows. A leaver-status with no exit date is "unknown", never assumed. Counts only, no names.

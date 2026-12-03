@@ -233,6 +233,17 @@ enum OfferStatus {
   REJECTED
 }
 
+/// What a recruitment cost was for (HR analytics A4). Staff time and salaries are deliberately not a category: only cash costs are recorded.
+enum RecruitmentCostCategory {
+  AGENCY_FEE
+  JOB_ADVERT
+  ASSESSMENT
+  VETTING_CHECK
+  REFERRAL_BONUS
+  TRAVEL_RELOCATION
+  OTHER
+}
+
 enum RelationsCaseType {
   GRIEVANCE
   MISCONDUCT
@@ -650,6 +661,8 @@ model Organization {
   surveyKioskSessions       SurveyKioskSession[]
   surveyAggregates          SurveyAggregate[]
   surveyActions             SurveyAction[]
+  recruitmentCostLines      RecruitmentCostLine[]
+  metricTargets             MetricTarget[]
   userFunctionGrants        UserFunctionGrant[]
   probationReviews          ProbationReview[]
   probationDeciders         ProbationDecider[]
@@ -2813,6 +2826,7 @@ model JobRequisition {
   candidates Candidate[]
   criteria   RequisitionCriterion[]
   screeningCriteria ScreeningCriterion[]
+  costLines RecruitmentCostLine[]
 
   @@unique([organizationId, requisitionNumber])
   @@index([organizationId, status])
@@ -3087,6 +3101,8 @@ model JobOffer {
   approvedAt       DateTime?
   sentAt           DateTime?
   respondedAt      DateTime?
+  /// The day the candidate accepted, as HR says it (HR analytics A4). Filled with the day the answer is recorded unless HR gives another; never after today and never before the offer was sent. respondedAt is still the moment it was recorded.
+  acceptedOn       DateTime?      @db.Date
   declineReason    String?
   decisionNote     String?
   createdAt        DateTime       @default(now())
@@ -3095,6 +3111,47 @@ model JobOffer {
   @@unique([organizationId, offerNumber])
   @@index([organizationId, candidateId])
   @@index([organizationId, status])
+}
+
+/// One cash cost of recruiting, against a requisition (HR analytics A4): an agency fee, an advert, a test, a vetting check, a referral bonus, travel. Entered by HR; VOIDED with a reason, never deleted. Staff time and salaries are not recorded here.
+model RecruitmentCostLine {
+  id              String                  @id @default(cuid())
+  organizationId  String
+  organization    Organization            @relation(fields: [organizationId], references: [id])
+  requisitionId   String
+  requisition     JobRequisition          @relation(fields: [requisitionId], references: [id])
+  category        RecruitmentCostCategory
+  amount          Decimal                 @db.Decimal(16, 2)
+  incurredOn      DateTime                @db.Date
+  /// Words about the cost (an invoice reference, a supplier). Kept here, never in the audit log.
+  note            String?
+  voidedAt        DateTime?
+  voidedBy        String?
+  voidReason      String?
+  createdBy       String
+  createdByUserId String
+  createdAt       DateTime                @default(now())
+
+  @@index([organizationId, requisitionId])
+  @@index([organizationId, incurredOn])
+}
+
+/// A target for a metric, effective from a day (HR analytics A4). Every target is kept as history: a figure is compared with the latest target that had started on the last day of its month. The value is a number of days, a percentage or naira, as the metric's unit says.
+model MetricTarget {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  metricId       String
+  value          Decimal      @db.Decimal(16, 2)
+  effectiveFrom  DateTime     @db.Date
+  /// Words about why (kept here, never in the audit log).
+  note           String?
+  setBy          String
+  setByUserId    String
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, metricId, effectiveFrom])
+  @@index([organizationId, metricId])
 }
 
 // ─────────────────────── HR LIFECYCLE: EMPLOYEE RELATIONS ───────────────────────

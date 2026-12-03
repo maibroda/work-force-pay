@@ -527,10 +527,25 @@ export async function markOfferSent(ctx: Ctx, id: string) {
   return u;
 }
 
-export async function recordOfferResponse(ctx: Ctx, id: string, decision: "ACCEPTED" | "DECLINED", reason?: string) {
+/**
+ * Records the candidate's answer to an offer. For an acceptance, `acceptedOn` is the day the candidate said yes as HR knows it (HR analytics A4: time to fill and time to hire are measured to it); it is
+ * today when HR gives none, and can never be in the future or before the offer was sent. `respondedAt` is still the moment the answer was recorded. Only an acceptance has an accepted-on day.
+ */
+export async function recordOfferResponse(ctx: Ctx, id: string, decision: "ACCEPTED" | "DECLINED", reason?: string, acceptedOn?: string) {
   assertCan(ctx, "hr.manage");
   const o = await loadOffer(ctx, id);
   if (o.status !== "SENT") throw new BusinessError("Send the offer to the candidate before recording their answer.");
+  if (acceptedOn && decision !== "ACCEPTED") throw new BusinessError("An accepted-on day only applies to an acceptance.");
+  let acceptedDay: Date | null = null;
+  if (decision === "ACCEPTED") {
+    const today = todayUtc();
+    if (acceptedOn) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(acceptedOn) || Number.isNaN(d(acceptedOn).getTime()) || iso(d(acceptedOn)) !== acceptedOn) throw new BusinessError("Enter the accepted-on day as a real date, like 2026-10-08.");
+      if (d(acceptedOn) > today) throw new BusinessError("The day the candidate accepted can't be in the future.");
+      if (o.sentAt && acceptedOn < iso(o.sentAt)) throw new BusinessError(`The day the candidate accepted can't be before the offer was sent (${iso(o.sentAt)}).`);
+    }
+    acceptedDay = acceptedOn ? d(acceptedOn) : today;
+  }
   if (decision === "ACCEPTED" && o.validUntil < todayUtc()) {
     await db.jobOffer.update({ where: { id }, data: { status: "EXPIRED" } });
     throw new BusinessError(`This offer expired on ${iso(o.validUntil)} — raise a fresh one.`);
@@ -538,10 +553,10 @@ export async function recordOfferResponse(ctx: Ctx, id: string, decision: "ACCEP
   if (decision === "DECLINED" && (!reason || reason.trim().length < 3)) throw new BusinessError("Record why the candidate declined.");
   const u = await db.jobOffer.update({
     where: { id },
-    data: { status: decision, respondedAt: new Date(), declineReason: decision === "DECLINED" ? reason!.trim() : null },
+    data: { status: decision, respondedAt: new Date(), acceptedOn: acceptedDay, declineReason: decision === "DECLINED" ? reason!.trim() : null },
   });
   // no reason in the log: why a candidate declined is kept on the offer (declineReason), which erasure clears
-  await logAudit(ctx, { action: decision === "ACCEPTED" ? "OFFER_ACCEPTED" : "OFFER_DECLINED", entity: "Candidate", entityId: o.candidateId, newValue: offerAudit(u) });
+  await logAudit(ctx, { action: decision === "ACCEPTED" ? "OFFER_ACCEPTED" : "OFFER_DECLINED", entity: "Candidate", entityId: o.candidateId, newValue: { ...offerAudit(u), ...(acceptedDay ? { acceptedOn: iso(acceptedDay) } : {}) } });
   return u;
 }
 

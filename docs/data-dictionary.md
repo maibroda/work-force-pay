@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-293 tables and 223 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+295 tables and 224 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -67,6 +67,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | surveyKioskSessions | → SurveyKioskSession[] |  |  |
 | surveyAggregates | → SurveyAggregate[] |  |  |
 | surveyActions | → SurveyAction[] |  |  |
+| recruitmentCostLines | → RecruitmentCostLine[] |  |  |
+| metricTargets | → MetricTarget[] |  |  |
 | userFunctionGrants | → UserFunctionGrant[] |  |  |
 | probationReviews | → ProbationReview[] |  |  |
 | probationDeciders | → ProbationDecider[] |  |  |
@@ -1848,6 +1850,7 @@ The employee's own terms of employment (distinct from `Contract`, which is a CLI
 | candidates | → Candidate[] |  |  |
 | criteria | → RequisitionCriterion[] |  |  |
 | screeningCriteria | → ScreeningCriterion[] |  |  |
+| costLines | → RecruitmentCostLine[] |  |  |
 
 ### Candidate
 
@@ -2079,10 +2082,50 @@ Pre-employment vetting step (references, ID, police clearance, guarantor, medica
 | approvedAt | DateTime |  |  |
 | sentAt | DateTime |  |  |
 | respondedAt | DateTime |  |  |
+| acceptedOn | DateTime |  | The day the candidate accepted, as HR says it (HR analytics A4). Filled with the day the answer is recorded unless HR gives another; never after today and never before the offer was sent. respondedAt is still the moment it was recorded. |
 | declineReason | String |  |  |
 | decisionNote | String |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
+
+### RecruitmentCostLine
+
+One cash cost of recruiting, against a requisition (HR analytics A4): an agency fee, an advert, a test, a vetting check, a referral bonus, travel. Entered by HR; VOIDED with a reason, never deleted. Staff time and salaries are not recorded here.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| requisitionId | String | yes |  |
+| requisition | → JobRequisition |  |  |
+| category | RecruitmentCostCategory | yes |  |
+| amount | Decimal | yes |  |
+| incurredOn | DateTime | yes |  |
+| note | String |  | Words about the cost (an invoice reference, a supplier). Kept here, never in the audit log. |
+| voidedAt | DateTime |  |  |
+| voidedBy | String |  |  |
+| voidReason | String |  |  |
+| createdBy | String | yes |  |
+| createdByUserId | String | yes |  |
+| createdAt | DateTime |  |  |
+
+### MetricTarget
+
+A target for a metric, effective from a day (HR analytics A4). Every target is kept as history: a figure is compared with the latest target that had started on the last day of its month. The value is a number of days, a percentage or naira, as the metric's unit says.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| metricId | String | yes |  |
+| value | Decimal | yes |  |
+| effectiveFrom | DateTime | yes |  |
+| note | String |  | Words about why (kept here, never in the audit log). |
+| setBy | String | yes |  |
+| setByUserId | String | yes |  |
+| createdAt | DateTime |  |  |
 
 ### RelationsCase
 
@@ -7439,6 +7482,12 @@ Why an employee is leaving — drives attrition analytics and (for REDUNDANCY) s
 ### OfferStatus
 
 `PENDING_APPROVAL`, `APPROVED`, `SENT`, `ACCEPTED`, `DECLINED`, `EXPIRED`, `WITHDRAWN`, `REJECTED`
+
+### RecruitmentCostCategory
+
+What a recruitment cost was for (HR analytics A4). Staff time and salaries are deliberately not a category: only cash costs are recorded.
+
+`AGENCY_FEE`, `JOB_ADVERT`, `ASSESSMENT`, `VETTING_CHECK`, `REFERRAL_BONUS`, `TRAVEL_RELOCATION`, `OTHER`
 
 ### RelationsCaseType
 

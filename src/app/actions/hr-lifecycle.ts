@@ -286,6 +286,13 @@ export async function offerResponseAction(id: string, decision: string, reason?:
     return { message: decision === "ACCEPTED" ? "Offer accepted." : "Offer declined." };
   }, HR);
 }
+/** Records an acceptance with the day the candidate accepted (blank means today). */
+export async function acceptOfferAction(id: string, v: V) {
+  return act("hr.manage", async (ctx) => {
+    await recruit.recordOfferResponse(ctx, id, "ACCEPTED", undefined, s(v.acceptedOn) || undefined);
+    return { message: "Offer accepted." };
+  }, HR);
+}
 export async function withdrawOfferAction(id: string, reason?: string) {
   return act("hr.manage", async (ctx) => {
     await recruit.withdrawOffer(ctx, id, reason ?? "");
