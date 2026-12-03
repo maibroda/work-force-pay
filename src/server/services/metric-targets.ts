@@ -5,12 +5,19 @@
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { d, iso } from "@/lib/dates";
+import { PRODUCTIVITY_REGISTRY } from "@/lib/productivity-metrics";
 import { RECRUITMENT_REGISTRY } from "@/lib/recruitment-metrics";
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
 
-/** The metrics that have a target in this piece, with their units. */
-export const TARGETABLE_METRICS = Object.fromEntries(Object.values(RECRUITMENT_REGISTRY).map((m) => [m.id, m.unit])) as Record<string, "days" | "naira" | "percent">;
+/**
+ * The metrics that have a target, with their units: the four recruitment metrics (A4) and the productivity metrics that have a better direction (A5). Overtime hours is neutral, so it has none, and shift fulfilment
+ * cannot be worked out yet, so a target for it would never be compared with anything.
+ */
+export const TARGETABLE_METRICS = Object.fromEntries([
+  ...Object.values(RECRUITMENT_REGISTRY).map((m) => [m.id, m.unit]),
+  ...Object.values(PRODUCTIVITY_REGISTRY).filter((m) => m.betterWhen !== "neutral" && m.id !== "shift-fulfilment").map((m) => [m.id, m.unit]),
+]) as Record<string, "days" | "naira" | "percent">;
 
 const targetSchema = z.object({
   metricId: z.string().refine((s) => s in TARGETABLE_METRICS, "That metric has no target in this version."),

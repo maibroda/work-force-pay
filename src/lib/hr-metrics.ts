@@ -5,7 +5,19 @@
  * caused by anything, and there are no targets yet (they come with piece A7).
  */
 import { addDays, d, iso } from "./dates";
-import { roundPlaces } from "./money-exact";
+import { koboOrZero, roundPlaces, sumKobo, type Kobo } from "./money-exact";
+
+/** Invoices that count as revenue: issued (the invoice proper), partly paid or paid. */
+export const REVENUE_STATUSES = ["ISSUED", "PARTIALLY_PAID", "PAID"] as const;
+
+/**
+ * The invoiced revenue of some invoices (the caller passes those dated in the month): the subtotal, VAT excluded, of the issued, partly paid and paid ones, added exactly in kobo. No invoice that counts gives no figure, never a zero.
+ * The executive dashboard and the productivity page both use this, so a month's revenue is the same number on both.
+ */
+export function issuedRevenue(invoices: ReadonlyArray<{ status: string; subtotal: unknown }>): Kobo | null {
+  const counted = invoices.filter((i) => (REVENUE_STATUSES as readonly string[]).includes(String(i.status)));
+  return counted.length ? sumKobo(counted.map((i) => koboOrZero(i.subtotal))) : null;
+}
 
 export const METRIC_IDS = ["headcount", "turnover", "workforce-cost", "revenue"] as const;
 export type MetricId = (typeof METRIC_IDS)[number];
