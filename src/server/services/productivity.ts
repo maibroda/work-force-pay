@@ -49,7 +49,11 @@ const monthOf = (date: Date) => iso(date).slice(0, 7);
 /** An average of two whole numbers (a half is possible), as text. */
 const averageText = (a: number, b: number) => ((a + b) % 2 === 0 ? String((a + b) / 2) : `${(a + b - 1) / 2}.5`);
 
-export async function productivityReport(ctx: Ctx, monthInput?: string | null, today: string = iso(todayUtc())) {
+/**
+ * `sickness: false` leaves out the one figure that reads sickness records (absent days inside an approved sick spell), for a caller that wants only the other figures (the HR initiatives, A6): nothing is read, so nothing is logged.
+ * It never widens what anyone may see.
+ */
+export async function productivityReport(ctx: Ctx, monthInput?: string | null, today: string = iso(todayUtc()), opts: { sickness?: boolean } = {}) {
   assertCan(ctx, "analytics.view");
   const month = monthInput ? parseMonth(monthInput) : defaultMonth(d(today));
   if (!month) throw new BusinessError("That month isn't valid. Use the form 2026-10.");
@@ -213,7 +217,7 @@ export async function productivityReport(ctx: Ctx, monthInput?: string | null, t
   const noSchedule = () => "Not available: no scheduled day was recorded in the work register in this month.";
   const absentDays = t.absent;
   let sickText: string | null = null;
-  if (absentDays > 0) {
+  if (absentDays > 0 && opts.sickness !== false) {
     const inSpells = await absentDaysInApprovedSpells(ctx, { from: cur.from, to: cur.to });
     sickText = inSpells === null ? "Not shown: it needs the right to see sickness records." : String(inSpells);
   }

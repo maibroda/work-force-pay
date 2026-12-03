@@ -49,7 +49,20 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `analytics-a5`, no migration)
+## Not yet merged (branch `analytics-a6`, one migration: 20270119090000_hr_investment_a6)
+
+- **HR analytics, piece A6: workforce cost and HR investment (Analytics > Workforce cost and HR investment). THIS CHANGES NO PAY AND NO EXISTING RECORD.** Explain-back note: `docs/plans/hr-analytics-a6-explain-back.md`.
+- **ACCESS CHANGE (your choice): the HR administrator now holds `analytics.view`.** In A4 the HR administrator could set metric targets but not open the pages where targets are set. `analytics.view` opens every Analytics page (payroll, workforce cost, client cost, profitability, cost centres, variance, locations, A1 to A6). A test pins exactly who holds it.
+- **New right `hr.investment.manage`** (HR administrator, company administrators, super administrator): records spending and manages initiatives; moves no money.
+- **Benefit and welfare cost lines:** company-wide (health cover, group life, welfare support, wellness, staff events, other), by day, optionally tagged to an initiative; voided with a reason, never deleted; audited without the note. No person is named and no health information is kept.
+- **HR investment** = benefit lines + approved training costs + recruitment costs (never salaries or statutory pay), with the previous month, six months of trend, per employee and as a share of workforce cost (the Executive dashboard's own figure), and a breakdown. A month with nothing recorded has no figure, not zero.
+- **HR initiatives:** measured by a figure the system already works out; the baseline is the figure for the month before the start, frozen when the initiative is created; the figure now is read from the system, never typed; shown beside the target and the cost recorded, with a note that the figures are no proof of cause. Measuring by absenteeism reads no sickness record.
+- **Shared rule:** the target number check (positive, two decimals, at most 100 for a percentage) is now one function used by metric targets and initiatives.
+- **Questions left for you:** an initiative's cost is only the benefit lines tagged to it (training and recruitment are not tagged); whether the wider `analytics.view` for the HR administrator is what you want.
+- **Migration `20270119090000_hr_investment_a6`:** two new types and two new tables, with `down.sql` (destructive once used, documented); round-tripped on a throwaway database with data in it. Data dictionary regenerated.
+- **Not checked in a browser yet.**
+
+## Merged in #292 (no migration)
 
 - **HR analytics, piece A5: productivity (Analytics > Productivity). THIS CHANGES NO PAY, NO RECORD AND NO TABLE: it reads what the system already holds, so there is no migration.** Explain-back note: `docs/plans/hr-analytics-a5-explain-back.md`.
 - **Seven figures for a chosen month, each with its definition, the previous month, six months of trend and (where one makes sense) its target:** post coverage; shift fulfilment (shown as not available: a site has one approved strength, not one per shift); attendance rate; absenteeism rate (days marked absent over scheduled days: present, late, absent and leave; a day off or a suspension is not scheduled); overtime hours (approved or processed records, total and per deployed operative); revenue per employee and revenue per deployed operative (the month's invoiced revenue over the average of the opening and closing headcount, or number deployed).

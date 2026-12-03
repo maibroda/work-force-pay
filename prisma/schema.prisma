@@ -244,6 +244,22 @@ enum RecruitmentCostCategory {
   OTHER
 }
 
+/// What a benefit or welfare cost line is for (HR analytics A6). Company-wide: no person is named.
+enum HrBenefitCategory {
+  HEALTH_COVER
+  GROUP_LIFE
+  WELFARE_SUPPORT
+  WELLNESS
+  STAFF_EVENTS
+  OTHER
+}
+
+enum HrInitiativeStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
 enum RelationsCaseType {
   GRIEVANCE
   MISCONDUCT
@@ -663,6 +679,8 @@ model Organization {
   surveyActions             SurveyAction[]
   recruitmentCostLines      RecruitmentCostLine[]
   metricTargets             MetricTarget[]
+  hrBenefitCostLines        HrBenefitCostLine[]
+  hrInitiatives             HrInitiative[]
   userFunctionGrants        UserFunctionGrant[]
   probationReviews          ProbationReview[]
   probationDeciders         ProbationDecider[]
@@ -3134,6 +3152,59 @@ model RecruitmentCostLine {
 
   @@index([organizationId, requisitionId])
   @@index([organizationId, incurredOn])
+}
+
+/// One company-wide cost of a benefit or welfare programme (HR analytics A6): health cover, group life, welfare support, wellness, staff events. Entered by HR with the day it belongs to; VOIDED with a reason, never deleted. It names no person and records no health information. It posts nothing and moves no money.
+model HrBenefitCostLine {
+  id              String            @id @default(cuid())
+  organizationId  String
+  organization    Organization      @relation(fields: [organizationId], references: [id])
+  category        HrBenefitCategory
+  amount          Decimal           @db.Decimal(16, 2)
+  incurredOn      DateTime          @db.Date
+  /// Words about the cost (a supplier, an invoice reference). Kept here, never in the audit log.
+  note            String?
+  /// The HR initiative this cost belongs to, if any, so the initiative can show what it cost.
+  initiativeId    String?
+  initiative      HrInitiative?     @relation(fields: [initiativeId], references: [id])
+  voidedAt        DateTime?
+  voidedBy        String?
+  voidReason      String?
+  createdBy       String
+  createdByUserId String
+  createdAt       DateTime          @default(now())
+
+  @@index([organizationId, incurredOn])
+  @@index([organizationId, initiativeId])
+}
+
+/// An HR initiative (HR analytics A6): what HR is trying to move, which system figure measures it, that figure's value the month before it started (frozen when the initiative was created and never edited), and a target. The current figure is always read from the system, never typed. Showing the figures side by side proves nothing about cause.
+model HrInitiative {
+  id              String             @id @default(cuid())
+  organizationId  String
+  organization    Organization       @relation(fields: [organizationId], references: [id])
+  name            String
+  /// What it is for, in words. Kept here, never in the audit log.
+  purpose         String?
+  /// The analytics figure it is measured by (an id from the metric registries).
+  metricId        String
+  startDate       DateTime           @db.Date
+  /// The month before the start month (YYYY-MM): the baseline is that month's figure.
+  baselineMonth   String
+  /// The system figure for the baseline month when the initiative was created; null when none was available then. In the metric unit.
+  baselineValue   Decimal?           @db.Decimal(16, 2)
+  targetValue     Decimal            @db.Decimal(16, 2)
+  status          HrInitiativeStatus @default(ACTIVE)
+  closedOn        DateTime?          @db.Date
+  closedBy        String?
+  closeNote       String?
+  createdBy       String
+  createdByUserId String
+  createdAt       DateTime           @default(now())
+
+  costLines HrBenefitCostLine[]
+
+  @@index([organizationId, status])
 }
 
 /// A target for a metric, effective from a day (HR analytics A4). Every target is kept as history: a figure is compared with the latest target that had started on the last day of its month. The value is a number of days, a percentage or naira, as the metric's unit says.

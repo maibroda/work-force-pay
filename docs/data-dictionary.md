@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-295 tables and 224 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+297 tables and 226 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -69,6 +69,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | surveyActions | → SurveyAction[] |  |  |
 | recruitmentCostLines | → RecruitmentCostLine[] |  |  |
 | metricTargets | → MetricTarget[] |  |  |
+| hrBenefitCostLines | → HrBenefitCostLine[] |  |  |
+| hrInitiatives | → HrInitiative[] |  |  |
 | userFunctionGrants | → UserFunctionGrant[] |  |  |
 | probationReviews | → ProbationReview[] |  |  |
 | probationDeciders | → ProbationDecider[] |  |  |
@@ -2109,6 +2111,53 @@ One cash cost of recruiting, against a requisition (HR analytics A4): an agency 
 | createdBy | String | yes |  |
 | createdByUserId | String | yes |  |
 | createdAt | DateTime |  |  |
+
+### HrBenefitCostLine
+
+One company-wide cost of a benefit or welfare programme (HR analytics A6): health cover, group life, welfare support, wellness, staff events. Entered by HR with the day it belongs to; VOIDED with a reason, never deleted. It names no person and records no health information. It posts nothing and moves no money.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| category | HrBenefitCategory | yes |  |
+| amount | Decimal | yes |  |
+| incurredOn | DateTime | yes |  |
+| note | String |  | Words about the cost (a supplier, an invoice reference). Kept here, never in the audit log. |
+| initiativeId | String |  | The HR initiative this cost belongs to, if any, so the initiative can show what it cost. |
+| initiative | → HrInitiative |  |  |
+| voidedAt | DateTime |  |  |
+| voidedBy | String |  |  |
+| voidReason | String |  |  |
+| createdBy | String | yes |  |
+| createdByUserId | String | yes |  |
+| createdAt | DateTime |  |  |
+
+### HrInitiative
+
+An HR initiative (HR analytics A6): what HR is trying to move, which system figure measures it, that figure's value the month before it started (frozen when the initiative was created and never edited), and a target. The current figure is always read from the system, never typed. Showing the figures side by side proves nothing about cause.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| name | String | yes |  |
+| purpose | String |  | What it is for, in words. Kept here, never in the audit log. |
+| metricId | String | yes | The analytics figure it is measured by (an id from the metric registries). |
+| startDate | DateTime | yes |  |
+| baselineMonth | String | yes | The month before the start month (YYYY-MM): the baseline is that month's figure. |
+| baselineValue | Decimal |  | The system figure for the baseline month when the initiative was created; null when none was available then. In the metric unit. |
+| targetValue | Decimal | yes |  |
+| status | HrInitiativeStatus |  |  |
+| closedOn | DateTime |  |  |
+| closedBy | String |  |  |
+| closeNote | String |  |  |
+| createdBy | String | yes |  |
+| createdByUserId | String | yes |  |
+| createdAt | DateTime |  |  |
+| costLines | → HrBenefitCostLine[] |  |  |
 
 ### MetricTarget
 
@@ -7488,6 +7537,16 @@ Why an employee is leaving — drives attrition analytics and (for REDUNDANCY) s
 What a recruitment cost was for (HR analytics A4). Staff time and salaries are deliberately not a category: only cash costs are recorded.
 
 `AGENCY_FEE`, `JOB_ADVERT`, `ASSESSMENT`, `VETTING_CHECK`, `REFERRAL_BONUS`, `TRAVEL_RELOCATION`, `OTHER`
+
+### HrBenefitCategory
+
+What a benefit or welfare cost line is for (HR analytics A6). Company-wide: no person is named.
+
+`HEALTH_COVER`, `GROUP_LIFE`, `WELFARE_SUPPORT`, `WELLNESS`, `STAFF_EVENTS`, `OTHER`
+
+### HrInitiativeStatus
+
+`ACTIVE`, `COMPLETED`, `CANCELLED`
 
 ### RelationsCaseType
 

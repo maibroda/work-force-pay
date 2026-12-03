@@ -581,6 +581,7 @@ export const ANALYTICS_AREA: Area = {
     { group: "Analysis", href: "/analytics/retention", label: "Turnover and retention", perm: "analytics.view" },
     { group: "Analysis", href: "/analytics/recruitment", label: "Recruitment", perm: "analytics.view" },
     { group: "Analysis", href: "/analytics/productivity", label: "Productivity", perm: "analytics.view" },
+    { group: "Analysis", href: "/analytics/hr-investment", label: "Workforce cost and HR investment", perm: "analytics.view" },
   ],
 };
 

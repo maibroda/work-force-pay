@@ -5,6 +5,7 @@
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { d, iso } from "@/lib/dates";
+import { parseTargetValue } from "@/lib/hr-investment";
 import { PRODUCTIVITY_REGISTRY } from "@/lib/productivity-metrics";
 import { RECRUITMENT_REGISTRY } from "@/lib/recruitment-metrics";
 import { assertCan, BusinessError, db } from "./_base";
@@ -35,11 +36,9 @@ const targetSchema = z.object({
 export async function setMetricTarget(ctx: Ctx, raw: z.input<typeof targetSchema>) {
   assertCan(ctx, "metric.target.manage");
   const v = targetSchema.parse(raw);
-  const text = String(v.value).trim();
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new BusinessError("A target must be a positive number with at most two decimal places.");
-  const n = Number(text);
-  if (n <= 0) throw new BusinessError("A target must be above zero.");
-  if (TARGETABLE_METRICS[v.metricId] === "percent" && n > 100) throw new BusinessError("A percentage target can't be more than 100.");
+  const parsed = parseTargetValue(v.value, TARGETABLE_METRICS[v.metricId]);
+  if ("error" in parsed) throw new BusinessError(parsed.error);
+  const text = parsed.text;
   const existing = await db.metricTarget.findFirst({ where: { organizationId: ctx.orgId, metricId: v.metricId, effectiveFrom: d(v.effectiveFrom) }, select: { id: true } });
   if (existing) throw new BusinessError("A target already starts on that day for this metric. Choose a later day.");
   return db.$transaction(async (tx) => {
