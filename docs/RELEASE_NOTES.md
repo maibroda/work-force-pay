@@ -49,7 +49,19 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `analytics-a4`, one migration: 20270118090000_recruitment_a4)
+## Not yet merged (branch `analytics-a5`, no migration)
+
+- **HR analytics, piece A5: productivity (Analytics > Productivity). THIS CHANGES NO PAY, NO RECORD AND NO TABLE: it reads what the system already holds, so there is no migration.** Explain-back note: `docs/plans/hr-analytics-a5-explain-back.md`.
+- **Seven figures for a chosen month, each with its definition, the previous month, six months of trend and (where one makes sense) its target:** post coverage; shift fulfilment (shown as not available: a site has one approved strength, not one per shift); attendance rate; absenteeism rate (days marked absent over scheduled days: present, late, absent and leave; a day off or a suspension is not scheduled); overtime hours (approved or processed records, total and per deployed operative); revenue per employee and revenue per deployed operative (the month's invoiced revenue over the average of the opening and closing headcount, or number deployed).
+- **Post coverage:** per site and day, the operatives present up to the approved strength over the approved strength, added across sites and days. A site with no approved strength is left out and counted. Measured against today's approved strength (no history is kept).
+- **Sickness stays protected:** the page can show how many absent days fall inside an approved sick spell, but only to people who may read sickness records (company administrators), the read is logged by reference and count like any other (G5), and it is not looked up at all in a month with no absent day. The count is worked out in the sickness service, so the guard over who may touch the sickness table is unchanged.
+- **Targets:** the A4 target table now also holds targets for post coverage, attendance, absenteeism and the two revenue figures. Overtime has no target (more or less of it is not better or worse by itself), and neither has shift fulfilment.
+- **Shared rule:** the invoiced revenue rule (issued, partly paid and paid invoices, before VAT) is now one function used by both the Executive dashboard and this page, so the two always agree.
+- **Not changed, for your attention:** Location analytics' attendance percentage counts days off and leave in its denominator and rounds with floating point, so it does not match this page's definitions. I left it alone.
+- **Questions left for you:** attendance counts late as attended (my assumption); a consultant with an active deployment counts as a deployed operative; revenue is by invoice date, not by the month the work was done.
+- **Not checked in a browser yet.**
+
+## Merged in #291 (one migration: 20270118090000_recruitment_a4)
 
 - **HR analytics, piece A4: recruitment (Analytics > Recruitment). THIS CHANGES NO PAY AND NO EXISTING RECORD.** Explain-back note: `docs/plans/hr-analytics-a4-explain-back.md`.
 - **An "accepted on" day on every offer:** when HR records an acceptance it asks for the day the candidate said yes (blank means today; never in the future, never before the offer was sent). Offers already accepted get the day their answer was recorded.

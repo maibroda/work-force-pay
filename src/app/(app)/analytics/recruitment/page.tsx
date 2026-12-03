@@ -147,7 +147,8 @@ export default async function RecruitmentAnalyticsPage({ searchParams }: { searc
   const ctx = await requirePage("analytics.view");
   const sp = await searchParams;
   const r = await recruitmentReport(ctx, sp.month || undefined);
-  const targets = await listMetricTargets(ctx);
+  // the targets table is shared with the other analytics pages (productivity from A5), so this page lists only its own metrics
+  const targets = (await listMetricTargets(ctx)).filter((t) => t.metricId in RECRUITMENT_REGISTRY);
   const setTargets = can(ctx.role, "metric.target.manage");
   const top = Math.max(...r.funnel.stages.map((s) => s.count), 1);
   const warnings = r.quality.filter((q) => q.level === "WARNING");

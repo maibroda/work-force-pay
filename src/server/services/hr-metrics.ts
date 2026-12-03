@@ -13,12 +13,14 @@ import {
   compareValues,
   defaultMonth,
   headcountOn,
+  issuedRevenue,
   leaverTypeOf,
   METRIC_REGISTRY,
   monthBounds,
   monthsEndingAt,
   parseMonth,
   previousMonth,
+  REVENUE_STATUSES,
   statusWithoutExitDate,
   type DataQualityNote,
   type MetricCard,
@@ -34,8 +36,6 @@ import { todayUtc } from "./hr-policy";
 const TREND_MONTHS = 6;
 /** Payroll runs whose employer cost counts: approved, locked or paid (never a draft, one awaiting approval, or a superseded one). */
 const COST_STATUSES = ["APPROVED", "LOCKED", "PAID"] as const;
-/** Invoices that count as revenue: issued (the invoice proper), partly paid or paid. */
-const REVENUE_STATUSES = ["ISSUED", "PARTIALLY_PAID", "PAID"] as const;
 const SEPARATE = ["CONSULTANT", "INTERNSHIP"];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -84,8 +84,7 @@ export async function executiveDashboard(ctx: Ctx, monthInput?: string | null) {
     const runsIn = runs.filter((r) => r.period.year === Number(m.slice(0, 4)) && r.period.month === Number(m.slice(5)));
     const cost: Kobo | null = runsIn.length ? sumKobo(runsIn.map((r) => koboOrZero(r.totalEmployerCost))) : null;
     const invoicesIn = invoices.filter((i) => monthOf(i.invoiceDate) === m);
-    const counted = invoicesIn.filter((i) => (REVENUE_STATUSES as readonly string[]).includes(String(i.status)));
-    const revenue: Kobo | null = counted.length ? sumKobo(counted.map((i) => koboOrZero(i.subtotal))) : null;
+    const revenue: Kobo | null = issuedRevenue(invoicesIn);
     return { m, opening, closing, exits, direct, days, rates, runsIn, cost, invoicesIn, revenue };
   };
   const byMonth = new Map(months.map((m) => [m, figures(m)]));

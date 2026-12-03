@@ -16,6 +16,7 @@ import { can, ForbiddenError } from "@/lib/auth/permissions";
 import { d, fmtDate, iso } from "@/lib/dates";
 import { leaveEligibility, workingDatesBetween } from "@/lib/leave";
 import { compensationTypeOn } from "@/lib/payroll/hourly-rates";
+import { absentDaysInSpells } from "@/lib/productivity-metrics";
 import { sickBalance, sickCycleFor } from "@/lib/sick-leave";
 import type { SicknessOperation } from "@/lib/sensitive-access";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
@@ -163,6 +164,29 @@ export async function listSickSpells(ctx: Ctx, filter: { employeeId?: string; st
   }
   if (!ctx.employeeId) return [];
   return db.sickSpell.findMany({ where: { ...base, employeeId: ctx.employeeId }, include, orderBy: [{ startDate: "desc" }, { id: "asc" }] });
+}
+
+/**
+ * HR analytics, piece A5 (the founder's choice of 2026-12-03): how many days marked ABSENT in the work register fall inside an approved sick spell of the same person, between two days. Returns a number only, never a person or a day.
+ * Sickness is special-category data, so the number is given ONLY to someone who may read sickness records (`leave.manage`); anyone else gets null and the page says it is not shown. Reading it is recorded by a reference and a count of spells,
+ * never by a person, like any other read of sickness (legal governance, piece G5). It lives here, with the other readers of the sickness table, so the guard over who may touch that table stays as it is.
+ */
+export async function absentDaysInApprovedSpells(ctx: Ctx, range: { from: string; to: string }): Promise<number | null> {
+  if (!can(ctx.role, "leave.manage")) return null;
+  const spellRows = await db.sickSpell.findMany({
+    where: { organizationId: ctx.orgId, status: "APPROVED", startDate: { lte: d(range.to) }, endDate: { gte: d(range.from) } },
+    select: { employeeId: true, startDate: true, endDate: true },
+  });
+  await recordSensitiveAccess(ctx, { kind: "SICKNESS", ref: "sickness-absence-overlap", count: spellRows.length });
+  if (spellRows.length === 0) return 0;
+  const absent = await db.workRegister.findMany({
+    where: { organizationId: ctx.orgId, attendanceStatus: "ABSENT", date: { gte: d(range.from), lte: d(range.to) }, employeeId: { in: [...new Set(spellRows.map((s) => s.employeeId))] } },
+    select: { employeeId: true, date: true },
+  });
+  return absentDaysInSpells(
+    absent.map((a) => ({ employeeId: a.employeeId, date: iso(a.date) })),
+    spellRows.map((s) => ({ employeeId: s.employeeId, startDate: iso(s.startDate), endDate: iso(s.endDate) })),
+  );
 }
 
 /** The days of paid sick leave in the leave year that contains `onDate` (today when left out): entitled, approved, waiting and left. */
