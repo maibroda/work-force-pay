@@ -649,6 +649,7 @@ model Organization {
   surveyAccessCodes         SurveyAccessCode[]
   surveyKioskSessions       SurveyKioskSession[]
   surveyAggregates          SurveyAggregate[]
+  surveyActions             SurveyAction[]
   userFunctionGrants        UserFunctionGrant[]
   probationReviews          ProbationReview[]
   probationDeciders         ProbationDecider[]
@@ -9347,6 +9348,8 @@ enum SurveyStatus {
 enum SurveyQuestionKind {
   SCALE
   COMMENT
+  /// A 0 to 10 'would you recommend working here' question: its answers give the eNPS (9 and 10 promoters, 7 and 8 passives, 0 to 6 detractors).
+  NPS
 }
 
 enum SurveyCodeStatus {
@@ -9360,6 +9363,10 @@ enum SurveyCodeStatus {
 enum SurveyBreakdown {
   ROLE
   DEPARTMENT
+  /// The employee's state of residence when invited.
+  STATE
+  /// The client site the employee was deployed to when invited.
+  SITE
 }
 
 model Survey {
@@ -9390,6 +9397,7 @@ model Survey {
   codes     SurveyAccessCode[]
   sessions  SurveyKioskSession[]
   aggregate SurveyAggregate?
+  actions   SurveyAction[]
 
   @@index([organizationId, status])
 }
@@ -9421,6 +9429,9 @@ model SurveyAccessCode {
   /// The group the person belonged to when invited (for a breakdown, shown only when safe).
   categoryId     String?
   departmentId   String?
+  /// The state of residence and the deployed client site when invited (for the state and site breakdowns, shown only when safe).
+  stateCode      String?
+  siteId         String?
   codeHash       String           @unique
   status         SurveyCodeStatus @default(ACTIVE)
   /// The day it was used (a day only).
@@ -9437,6 +9448,9 @@ model SurveyResponse {
   surveyId     String
   categoryId   String?
   departmentId String?
+  /// Like the role and department, stored ONLY for the survey's one chosen breakdown, and only when the group had ten or more people invited.
+  stateCode    String?
+  siteId       String?
 
   answers SurveyAnswer[]
 
@@ -9469,6 +9483,37 @@ model SurveyKioskSession {
   deviceLabel     String
   startedByUserId String
   createdAt       DateTime     @default(now())
+}
+
+enum SurveyActionStatus {
+  PLANNED
+  IN_PROGRESS
+  DONE
+  DROPPED
+}
+
+/// What management is doing about a survey's results (HR analytics A2): a title, an owner, a due day and a status. It never points at an answer, a comment or a person who answered. Read and managed by people who may manage surveys; employees do not see it.
+model SurveyAction {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  surveyId       String
+  survey         Survey             @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  title          String
+  /// A person's name and user id; the audit log keeps only the ids.
+  ownerName      String
+  ownerUserId    String
+  dueOn          DateTime           @db.Date
+  status         SurveyActionStatus @default(PLANNED)
+  /// What happened, or why it stopped. Required once the action is done or dropped.
+  outcome        String?
+  createdBy      String
+  createdByUserId String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([organizationId, surveyId])
+  @@index([organizationId, status])
 }
 
 /// The anonymised results kept after the raw answers are deleted.

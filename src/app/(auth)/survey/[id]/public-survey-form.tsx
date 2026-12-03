@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { COMMENT_GUIDANCE, SCALE_LABELS } from "@/lib/survey-scale";
+import { COMMENT_GUIDANCE, NPS_OPTIONS, SCALE_LABELS, npsOptionLabel } from "@/lib/survey-scale";
 import { submitPublicSurveyAction } from "./submit";
 
 interface Q {
@@ -44,7 +44,7 @@ export function PublicSurveyForm({ surveyId, title, intro, questions }: { survey
         e.preventDefault();
         setError(null);
         start(async () => {
-          const answers = questions.map((q) => (q.kind === "SCALE" ? { questionId: q.id, value: values[q.id] ? Number(values[q.id]) : undefined } : { questionId: q.id, comment: values[q.id] }));
+          const answers = questions.map((q) => (q.kind === "SCALE" || q.kind === "NPS" ? { questionId: q.id, value: values[q.id] ? Number(values[q.id]) : undefined } : { questionId: q.id, comment: values[q.id] }));
           const r = await submitPublicSurveyAction(surveyId, code, answers);
           if (r.status === "ok") setDone(true);
           else if (r.status === "slow") setError("Too many tries from this connection. Wait a minute and try again.");
@@ -67,7 +67,16 @@ export function PublicSurveyForm({ surveyId, title, intro, questions }: { survey
             {q.text}
             {q.kind === "COMMENT" ? " (optional)" : ""}
           </label>
-          {q.kind === "SCALE" ? (
+          {q.kind === "NPS" ? (
+            <select id={`q_${q.id}`} value={values[q.id] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [q.id]: e.target.value }))} className="mt-1 w-full rounded border p-2 text-base">
+              <option value="">— Choose —</option>
+              {NPS_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {npsOptionLabel(n)}
+                </option>
+              ))}
+            </select>
+          ) : q.kind === "SCALE" ? (
             <select id={`q_${q.id}`} value={values[q.id] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [q.id]: e.target.value }))} className="mt-1 w-full rounded border p-2 text-base">
               <option value="">— Choose —</option>
               {[5, 4, 3, 2, 1].map((n) => (
