@@ -58,6 +58,7 @@ export const PERMISSIONS = [
   "reports.view",
   "analytics.view",
   "metric.target.manage", // set a target for an analytics metric (recruitment time to fill, time to hire, cost per hire, offer acceptance rate): the HR administrator and the company administrators (HR analytics A4). A target is a number to compare with; it changes no record
+  "hr.investment.manage", // record HR spending (benefit costs) and manage HR initiatives (HR analytics A6): the HR administrator and the company administrators. It records figures and moves no money
   "settings.manage",
   "users.manage",
   "audit.view",
@@ -178,6 +179,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   COMPANY_ADMIN: ALL.filter((p) => p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [
     "metric.target.manage",
+    "hr.investment.manage",
+    "analytics.view", // HR analytics A6 (founder, 2026-12-03): the HR administrator could set metric targets (A4) but not open the pages where they are set
     "policy.view",
     "probation.view",
     "dashboard.view",
