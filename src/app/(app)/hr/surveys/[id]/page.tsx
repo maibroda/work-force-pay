@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import { requirePage } from "@/lib/auth/session";
 import { canCtx } from "@/lib/hr-functions";
-import { MIN_RESPONSES, SCALE_LABELS } from "@/lib/survey";
-import { getSurvey, results } from "@/server/services/survey";
+import { BREAKDOWN_LABELS, MIN_RESPONSES, SCALE_LABELS } from "@/lib/survey";
+import { ACTION_STATUSES, ACTION_STATUS_LABELS } from "@/lib/survey-actions";
+import { actionOwnerOptions, getSurvey, listActions, results } from "@/server/services/survey";
 import { BusinessError } from "@/server/services/_base";
 import { fmtDate } from "@/lib/dates";
 import { Empty, PageHeader, Section } from "@/components/page";
@@ -10,10 +11,12 @@ import { ActionButton } from "@/components/action-button";
 import { OpenSurveyWithSheet, ReissueCode } from "@/components/survey-code-tools";
 import { SmartForm } from "@/components/smart-form";
 import { Badge } from "@/components/ui/badge";
-import { addQuestionAction, closeSurveyAction, hideCommentAction, openSurveyAction, reissueCodeAction, removeQuestionAction, setFollowUpAction, startAssistedSessionAction } from "@/app/actions/survey";
+import { addActionAction, addQuestionAction, closeSurveyAction, hideCommentAction, openSurveyAction, reissueCodeAction, removeQuestionAction, setFollowUpAction, startAssistedSessionAction, updateActionAction } from "@/app/actions/survey";
 
 type Summary = { shown: boolean; count: number | null; average: number | null; distribution: Record<string, number> | null };
 const cell = (s: Summary | null | undefined) => (!s ? "—" : s.shown ? `${s.average} (${s.count} answers)` : "fewer than 5");
+type Nps = { shown: boolean; count: number | null; promoters: number | null; passives: number | null; detractors: number | null; enps: number | null; distribution: Record<string, number> | null };
+const npsCell = (n: Nps | null | undefined) => (!n ? "—" : n.shown ? `eNPS ${n.enps} (${n.promoters} promoters, ${n.passives} passives, ${n.detractors} detractors; ${n.count} answers)` : "fewer than 5");
 
 export default async function SurveyPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requirePage("survey.manage");
@@ -28,6 +31,8 @@ export default async function SurveyPage({ params }: { params: Promise<{ id: str
   const closed = s.state === "CLOSED";
   const r = closed ? await results(ctx, id) : null;
   const canAssist = canCtx(ctx, "survey.assist");
+  const tracked = s.state !== "DRAFT";
+  const [actions, owners] = tracked ? await Promise.all([listActions(ctx, id), actionOwnerOptions(ctx)]) : [[], []];
   return (
     <>
       <PageHeader title={s.title} description={`${s.intro ? s.intro + " " : ""}Opens ${fmtDate(s.opensOn)}, closes ${fmtDate(s.closesOn)}.`} />
@@ -57,7 +62,7 @@ export default async function SurveyPage({ params }: { params: Promise<{ id: str
           <ol className="list-decimal space-y-1 pl-5 text-sm">
             {s.questions.map((q) => (
               <li key={q.id} className="flex flex-wrap items-center gap-2">
-                {q.text} <span className="text-xs text-muted-foreground">({q.kind === "SCALE" ? "rated 1 to 5" : "comment"})</span>
+                {q.text} <span className="text-xs text-muted-foreground">({q.kind === "SCALE" ? "rated 1 to 5" : q.kind === "NPS" ? "scored 0 to 10" : "comment"})</span>
                 {s.state === "DRAFT" && (
                   <ActionButton action={removeQuestionAction.bind(null, q.id)} confirm="Remove this question?" variant="outline">
                     Remove
@@ -74,7 +79,7 @@ export default async function SurveyPage({ params }: { params: Promise<{ id: str
               submitLabel="Add the question"
               action={addQuestionAction.bind(null, s.id)}
               fields={[
-                { name: "kind", label: "Kind", type: "select", required: true, options: [{ value: "SCALE", label: "A statement rated 1 to 5" }, { value: "COMMENT", label: "An optional comment" }] },
+                { name: "kind", label: "Kind", type: "select", required: true, options: [{ value: "SCALE", label: "A statement rated 1 to 5" }, { value: "NPS", label: "A recommend question scored 0 to 10 (gives the eNPS)" }, { value: "COMMENT", label: "An optional comment" }] },
                 { name: "text", label: "The question or statement", required: true, span: 2 },
               ]}
             />
@@ -113,27 +118,43 @@ export default async function SurveyPage({ params }: { params: Promise<{ id: str
             <p className="mb-3 text-sm">
               {r.participation.took} of {r.participation.invited} took part. {r.responses === null ? `Fewer than ${MIN_RESPONSES} answers: nothing is shown.` : `${r.responses} submissions.`}
             </p>
-            <p className="mb-3 text-xs text-muted-foreground">Broken down by {r.breakdownBy === "DEPARTMENT" ? "department" : "role"} only (chosen when the survey was created): one breakdown per survey, so two views cannot be subtracted to reveal a small group.</p>
+            <p className="mb-3 text-xs text-muted-foreground">Broken down by {BREAKDOWN_LABELS[r.breakdownBy].toLowerCase()} only (chosen when the survey was created): one breakdown per survey, so two views cannot be subtracted to reveal a small group.</p>
             {r.questions.map((q) => (
               <div key={q.id} className="mb-4 rounded border p-3">
                 <p className="text-sm font-medium">{q.text}</p>
-                {q.kind === "SCALE" ? (
+                {q.kind !== "COMMENT" ? (
                   <>
-                    <p className="mt-1 text-sm">Overall: {cell(q.summary as Summary | null)}</p>
-                    {(q.summary as Summary | null)?.shown && (q.summary as Summary).distribution && (
-                      <p className="text-xs text-muted-foreground">{Object.entries((q.summary as Summary).distribution!).map(([k, v]) => `${k} ${SCALE_LABELS[Number(k)]}: ${v}`).join(" · ")}</p>
+                    {q.kind === "NPS" ? (
+                      <>
+                        <p className="mt-1 text-sm">Overall: {npsCell(q.nps as Nps | null)}</p>
+                        {(q.nps as Nps | null)?.shown && (q.nps as Nps).distribution && (
+                          <p className="text-xs text-muted-foreground">{Object.entries((q.nps as Nps).distribution!).map(([k, v]) => `${k}: ${v}`).join(" · ")}</p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <p className="mt-1 text-sm">Overall: {cell(q.summary as Summary | null)}</p>
+                        {(q.summary as Summary | null)?.shown && (q.summary as Summary).distribution && (
+                          <p className="text-xs text-muted-foreground">{Object.entries((q.summary as Summary).distribution!).map(([k, v]) => `${k} ${SCALE_LABELS[Number(k)]}: ${v}`).join(" · ")}</p>
+                        )}
+                      </>
                     )}
-                    {q.byRole && (
-                      <div className="mt-2 text-xs">
-                        <b>By role:</b> {q.byRole.shown.map((g) => `${g.label} ${cell(g.summary as Summary)}`).join("; ") || "no role is shown on its own"}
-                        {q.byRole.other && `; other roles combined: ${q.byRole.other.shown ? cell(q.byRole.other.summary as Summary) : "not shown"}`}
-                      </div>
-                    )}
-                    {q.byDepartment && (
-                      <div className="mt-1 text-xs">
-                        <b>By department:</b> {q.byDepartment.shown.map((g) => `${g.label} ${cell(g.summary as Summary)}`).join("; ") || "no department is shown on its own"}
-                        {q.byDepartment.other && `; other departments combined: ${q.byDepartment.other.shown ? cell(q.byDepartment.other.summary as Summary) : "not shown"}`}
-                      </div>
+                    {(
+                      [
+                        ["role", q.byRole],
+                        ["department", q.byDepartment],
+                        ["state", q.byState],
+                        ["site", q.bySite],
+                      ] as const
+                    ).map(
+                      ([name, g]) =>
+                        g && (
+                          <div key={name} className="mt-2 text-xs">
+                            <b>By {name}:</b>{" "}
+                            {g.shown.map((x) => `${x.label} ${q.kind === "NPS" ? npsCell(x.nps as Nps | null) : cell(x.summary as Summary | null)}`).join("; ") || `no ${name} is shown on its own`}
+                            {g.other && `; other ${name}s combined: ${g.other.shown ? (q.kind === "NPS" ? npsCell(g.other.nps as Nps | null) : cell(g.other.summary as Summary | null)) : "not shown"}`}
+                          </div>
+                        ),
                     )}
                   </>
                 ) : q.comments === null ? (
@@ -158,6 +179,53 @@ export default async function SurveyPage({ params }: { params: Promise<{ id: str
             <SmartForm columns={1} submitLabel="Save" action={setFollowUpAction.bind(null, s.id)} resetOnSuccess={false} fields={[{ name: "followUp", label: "A short note", type: "textarea", required: true, defaultValue: s.followUp ?? "" }]} />
           </Section>
         </>
+      )}
+      {tracked && (
+        <Section title="Action tracker" description="What management is doing about this survey. Only people who manage surveys see it: employees do not, and it never points at an answer or a person who answered.">
+          {actions.length === 0 ? (
+            <Empty>No action yet.</Empty>
+          ) : (
+            <ul className="space-y-3">
+              {actions.map((a) => (
+                <li key={a.id} className="rounded border p-3 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <b>{a.title}</b>
+                    <Badge tone={a.status === "DONE" ? "green" : a.status === "DROPPED" ? "gray" : a.status === "IN_PROGRESS" ? "blue" : "amber"}>{ACTION_STATUS_LABELS[a.status]}</Badge>
+                    {a.overdue && <Badge tone="red">Overdue</Badge>}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Owner {a.ownerName} · due {fmtDate(a.dueOn)}
+                    {a.outcome ? ` · outcome: ${a.outcome}` : ""}
+                  </p>
+                  <div className="mt-2">
+                    <SmartForm
+                      columns={3}
+                      submitLabel="Update"
+                      action={updateActionAction.bind(null, a.id)}
+                      resetOnSuccess={false}
+                      fields={[
+                        { name: "status", label: "Status", type: "select", required: true, defaultValue: a.status, options: ACTION_STATUSES.map((x) => ({ value: x, label: ACTION_STATUS_LABELS[x] })) },
+                        { name: "outcome", label: "Outcome (needed when done or dropped)", span: 2, defaultValue: a.outcome ?? "" },
+                      ]}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3">
+            <SmartForm
+              columns={3}
+              submitLabel="Add an action"
+              action={addActionAction.bind(null, s.id)}
+              fields={[
+                { name: "title", label: "What will be done", required: true, span: 3 },
+                { name: "ownerUserId", label: "Owner", type: "select", required: true, options: owners },
+                { name: "dueOn", label: "Due on", type: "date", required: true },
+              ]}
+            />
+          </div>
+        </Section>
       )}
     </>
   );

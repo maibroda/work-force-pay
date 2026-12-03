@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-292 tables and 222 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+293 tables and 223 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -66,6 +66,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | surveyAccessCodes | → SurveyAccessCode[] |  |  |
 | surveyKioskSessions | → SurveyKioskSession[] |  |  |
 | surveyAggregates | → SurveyAggregate[] |  |  |
+| surveyActions | → SurveyAction[] |  |  |
 | userFunctionGrants | → UserFunctionGrant[] |  |  |
 | probationReviews | → ProbationReview[] |  |  |
 | probationDeciders | → ProbationDecider[] |  |  |
@@ -6988,6 +6989,7 @@ One assessment of one person's level of one skill. Append-only: the current leve
 | codes | → SurveyAccessCode[] |  |  |
 | sessions | → SurveyKioskSession[] |  |  |
 | aggregate | → SurveyAggregate |  |  |
+| actions | → SurveyAction[] |  |  |
 
 ### SurveyQuestion
 
@@ -7018,6 +7020,8 @@ One invited employee's single-use access code (stored only as a hash). It is the
 | employee | → Employee |  |  |
 | categoryId | String |  | The group the person belonged to when invited (for a breakdown, shown only when safe). |
 | departmentId | String |  |  |
+| stateCode | String |  | The state of residence and the deployed client site when invited (for the state and site breakdowns, shown only when safe). |
+| siteId | String |  |  |
 | codeHash | String | yes | (unique) |
 | status | SurveyCodeStatus |  |  |
 | usedOn | DateTime |  | The day it was used (a day only). |
@@ -7033,6 +7037,8 @@ One submitted survey. NO person, NO user, NO time: only the survey and the group
 | surveyId | String | yes |  |
 | categoryId | String |  |  |
 | departmentId | String |  |  |
+| stateCode | String |  | Like the role and department, stored ONLY for the survey's one chosen breakdown, and only when the group had ten or more people invited. |
+| siteId | String |  |  |
 | answers | → SurveyAnswer[] |  |  |
 
 ### SurveyAnswer
@@ -7066,6 +7072,28 @@ A record that an authorised HR representative ran an assisted session: the surve
 | deviceLabel | String | yes |  |
 | startedByUserId | String | yes |  |
 | createdAt | DateTime |  |  |
+
+### SurveyAction
+
+What management is doing about a survey's results (HR analytics A2): a title, an owner, a due day and a status. It never points at an answer, a comment or a person who answered. Read and managed by people who may manage surveys; employees do not see it.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| surveyId | String | yes |  |
+| survey | → Survey |  |  |
+| title | String | yes |  |
+| ownerName | String | yes | A person's name and user id; the audit log keeps only the ids. |
+| ownerUserId | String | yes |  |
+| dueOn | DateTime | yes |  |
+| status | SurveyActionStatus |  |  |
+| outcome | String |  | What happened, or why it stopped. Required once the action is done or dropped. |
+| createdBy | String | yes |  |
+| createdByUserId | String | yes |  |
+| createdAt | DateTime |  |  |
+| updatedAt | DateTime |  |  |
 
 ### SurveyAggregate
 
@@ -8188,7 +8216,7 @@ Stage 3 of the training evaluation: did the person's performance on the work the
 
 ### SurveyQuestionKind
 
-`SCALE`, `COMMENT`
+`SCALE`, `COMMENT`, `NPS`
 
 ### SurveyCodeStatus
 
@@ -8198,7 +8226,11 @@ Stage 3 of the training evaluation: did the person's performance on the work the
 
 An engagement survey: a few five-point statements and optional comments, for everyone, one role or one department. What a survey's results are broken down by. ONE per survey, never both: showing the role and the department views together lets a reader subtract one from the other and recover a group the rules hide.
 
-`ROLE`, `DEPARTMENT`
+`ROLE`, `DEPARTMENT`, `STATE`, `SITE`
+
+### SurveyActionStatus
+
+`PLANNED`, `IN_PROGRESS`, `DONE`, `DROPPED`
 
 ### HrFunction
 

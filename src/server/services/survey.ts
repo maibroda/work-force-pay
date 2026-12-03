@@ -17,7 +17,8 @@ import type { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
 import { d, iso } from "@/lib/dates";
 import { surveyCodeLimiter, surveyCodeSurveyLimiter } from "@/lib/rate-limit";
-import { MAX_QUESTIONS, COMMENT_MAX, QUESTION_TEXT_MAX, MIN_INVITED_FOR_GROUP, MIN_RESPONSES, breakdown, generateCode, hashCode, normaliseCode, retentionDue, summarise, surveyState, type GroupCount, type ScaleSummary } from "@/lib/survey";
+import { MAX_QUESTIONS, COMMENT_MAX, QUESTION_TEXT_MAX, MIN_INVITED_FOR_GROUP, MIN_RESPONSES, NPS_MAX, NPS_MIN, BREAKDOWNS, breakdown, generateCode, hashCode, normaliseCode, npsSummarise, retentionDue, summarise, surveyState, type BreakdownKey, type GroupCount, type NpsSummary, type ScaleSummary } from "@/lib/survey";
+import { ACTION_NOTE_MAX, ACTION_STATUSES, ACTION_TITLE_MAX, actionOverdue, outcomeRequired, type ActionStatus } from "@/lib/survey-actions";
 import { canCtx } from "@/lib/hr-functions";
 import { assertCan, BusinessError, db } from "./_base";
 
@@ -45,8 +46,8 @@ export const surveySchema = z.object({
     .transform((v) => (v ? v : undefined)),
   categoryId: z.string().optional().nullable(),
   departmentId: z.string().optional().nullable(),
-  /** The ONE breakdown the results show: by role (the default) or by department, never both (they could be subtracted to recover a small group). */
-  breakdownBy: z.enum(["ROLE", "DEPARTMENT"]).default("ROLE"),
+  /** The ONE breakdown the results show: by role (the default), department, state of residence or deployed client site, never two (they could be subtracted to recover a small group). */
+  breakdownBy: z.enum(BREAKDOWNS).default("ROLE"),
   opensOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Give the opening day"),
   closesOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Give the closing day"),
 });
@@ -71,9 +72,9 @@ async function loadSurvey(ctx: Ctx, id: string) {
   return s;
 }
 
-export async function addQuestion(ctx: Ctx, surveyId: string, raw: { kind: "SCALE" | "COMMENT"; text: string }) {
+export async function addQuestion(ctx: Ctx, surveyId: string, raw: { kind: "SCALE" | "COMMENT" | "NPS"; text: string }) {
   assertCan(ctx, "survey.manage");
-  const v = z.object({ kind: z.enum(["SCALE", "COMMENT"]), text: z.string().trim().min(3, "Write the question").max(QUESTION_TEXT_MAX) }).parse(raw);
+  const v = z.object({ kind: z.enum(["SCALE", "COMMENT", "NPS"]), text: z.string().trim().min(3, "Write the question").max(QUESTION_TEXT_MAX) }).parse(raw);
   const s = await loadSurvey(ctx, surveyId);
   if (s.status !== "DRAFT") throw new BusinessError("Questions can be changed only while the survey is a draft.");
   const count = await db.surveyQuestion.count({ where: { surveyId } });
@@ -100,7 +101,7 @@ export async function openSurvey(ctx: Ctx, id: string) {
   if (!(await db.surveyQuestion.count({ where: { surveyId: id } }))) throw new BusinessError("Add at least one question first.");
   const people = await db.employee.findMany({
     where: { organizationId: ctx.orgId, status: { in: ["ACTIVE", "ON_LEAVE"] }, ...(s.categoryId ? { categoryId: s.categoryId } : {}), ...(s.departmentId ? { departmentId: s.departmentId } : {}) },
-    select: { id: true, employeeNumber: true, firstName: true, lastName: true, categoryId: true, departmentId: true },
+    select: { id: true, employeeNumber: true, firstName: true, lastName: true, categoryId: true, departmentId: true, stateOfResidence: true, currentClientId: true },
     orderBy: { employeeNumber: "asc" },
   });
   if (!people.length) throw new BusinessError("No one is invited: the audience is empty.");
@@ -108,7 +109,7 @@ export async function openSurvey(ctx: Ctx, id: string) {
   const rows = people.map((p) => {
     const code = generateCode();
     sheet.push({ employeeNumber: p.employeeNumber, name: `${p.firstName} ${p.lastName}`, code });
-    return { organizationId: ctx.orgId, surveyId: id, employeeId: p.id, categoryId: p.categoryId, departmentId: p.departmentId, codeHash: hashCode(normaliseCode(code)) };
+    return { organizationId: ctx.orgId, surveyId: id, employeeId: p.id, categoryId: p.categoryId, departmentId: p.departmentId, stateCode: p.stateOfResidence?.trim() || null, siteId: p.currentClientId, codeHash: hashCode(normaliseCode(code)) };
   });
   const survey = await db.$transaction(async (tx) => {
     await tx.surveyAccessCode.createMany({ data: rows });
@@ -123,14 +124,14 @@ export async function reissueCode(ctx: Ctx, surveyId: string, employeeId: string
   assertCan(ctx, "survey.manage");
   const s = await loadSurvey(ctx, surveyId);
   if (s.status !== "OPEN") throw new BusinessError("Codes can be reissued only while the survey is open.");
-  const old = await db.surveyAccessCode.findMany({ where: { surveyId, employeeId }, select: { id: true, status: true, categoryId: true, departmentId: true } });
+  const old = await db.surveyAccessCode.findMany({ where: { surveyId, employeeId }, select: { id: true, status: true, categoryId: true, departmentId: true, stateCode: true, siteId: true } });
   if (!old.length) throw new BusinessError("That person was not invited.");
   const alreadyUsed = old.some((o) => o.status === "USED");
   const code = generateCode();
   await db.$transaction(async (tx) => {
     await tx.surveyAccessCode.updateMany({ where: { surveyId, employeeId, status: "ACTIVE" }, data: { status: "CANCELLED" } });
     await tx.surveyAccessCode.create({
-      data: { organizationId: ctx.orgId, surveyId, employeeId, categoryId: old[0].categoryId, departmentId: old[0].departmentId, codeHash: hashCode(normaliseCode(code)), status: alreadyUsed ? "CANCELLED" : "ACTIVE" },
+      data: { organizationId: ctx.orgId, surveyId, employeeId, categoryId: old[0].categoryId, departmentId: old[0].departmentId, stateCode: old[0].stateCode, siteId: old[0].siteId, codeHash: hashCode(normaliseCode(code)), status: alreadyUsed ? "CANCELLED" : "ACTIVE" },
     });
   });
   await logAudit(ctx, { action: "SURVEY_CODE_REISSUE", entity: "Survey", entityId: surveyId, newValue: { employeeId } });
@@ -218,15 +219,19 @@ export async function getSurvey(ctx: Ctx, id: string) {
 
 // ───────────────────────────── Results ─────────────────────────────
 
-type Row = { value: number | null; comment: string | null; id: string; hidden: boolean; questionId: string; categoryId: string | null; departmentId: string | null };
+type Row = { value: number | null; comment: string | null; id: string; hidden: boolean; questionId: string; categoryId: string | null; departmentId: string | null; stateCode: string | null; siteId: string | null };
+type GroupKey = "categoryId" | "departmentId" | "stateCode" | "siteId";
+/** Which stored label each breakdown uses. */
+const GROUP_KEY: Record<BreakdownKey, GroupKey> = { ROLE: "categoryId", DEPARTMENT: "departmentId", STATE: "stateCode", SITE: "siteId" };
 
-function groupResult(rows: Array<{ key: string; label: string; invited: number; values: number[] }>) {
+function groupResult(rows: Array<{ key: string; label: string; invited: number; values: number[] }>, kind: "SCALE" | "NPS") {
   const b = breakdown(rows.map((r) => ({ key: r.key, label: r.label, invited: r.invited, answers: r.values.length })));
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const hiddenValues = rows.filter((r) => !b.shown.some((g) => g.key === r.key)).flatMap((r) => r.values);
+  const figures = (values: number[]) => (kind === "NPS" ? { summary: null as ScaleSummary | null, nps: npsSummarise(values) as NpsSummary | null } : { summary: summarise(values) as ScaleSummary | null, nps: null as NpsSummary | null });
   return {
-    shown: b.shown.map((g) => ({ label: g.label, invited: g.invited, summary: summarise(byKey.get(g.key)!.values) })),
-    other: b.other ? { invited: b.other.invited, answers: b.other.shown ? b.other.answers : null, shown: b.other.shown, summary: b.other.shown ? summarise(hiddenValues) : null } : null,
+    shown: b.shown.map((g) => ({ label: g.label, invited: g.invited, ...figures(byKey.get(g.key)!.values) })),
+    other: b.other ? { invited: b.other.invited, answers: b.other.shown ? b.other.answers : null, shown: b.other.shown, ...(b.other.shown ? figures(hiddenValues) : { summary: null as ScaleSummary | null, nps: null as NpsSummary | null }) } : null,
   };
 }
 
@@ -244,11 +249,18 @@ export async function results(ctx: Ctx, id: string) {
     commentsVisible: words,
     questions: r.questions.map((q) => (words ? q : { ...q, comments: null })) as R["questions"],
   });
-  // ONE breakdown per survey: whatever is stored (a result kept from before the choice existed holds both), only the chosen one is returned
-  const one = <R extends { questions: Array<{ byRole: unknown; byDepartment: unknown }> }>(r: R) => ({
+  // ONE breakdown per survey: whatever is stored (a result kept from before the choice existed holds both), only the chosen one is returned. A result kept before the eNPS question and the state and site breakdowns existed has none of those fields.
+  const one = <R extends { questions: Array<{ byRole: unknown; byDepartment: unknown; byState?: unknown; bySite?: unknown; nps?: unknown }> }>(r: R) => ({
     ...r,
     breakdownBy: s.breakdownBy,
-    questions: r.questions.map((q) => ({ ...q, byRole: s.breakdownBy === "ROLE" ? q.byRole : null, byDepartment: s.breakdownBy === "DEPARTMENT" ? q.byDepartment : null })) as R["questions"],
+    questions: r.questions.map((q) => ({
+      ...q,
+      nps: q.nps ?? null,
+      byRole: s.breakdownBy === "ROLE" ? q.byRole : null,
+      byDepartment: s.breakdownBy === "DEPARTMENT" ? q.byDepartment : null,
+      byState: s.breakdownBy === "STATE" ? (q.byState ?? null) : null,
+      bySite: s.breakdownBy === "SITE" ? (q.bySite ?? null) : null,
+    })) as R["questions"],
   });
   if (s.aggregate) return { ...reader(one(s.aggregate.summary as unknown as Built)), purged: true as const };
   const r = await buildResults(s.id, s.organizationId, s.invitedCount, s.breakdownBy);
@@ -257,20 +269,25 @@ export async function results(ctx: Ctx, id: string) {
 
 type Built = Awaited<ReturnType<typeof buildResults>>;
 
-async function buildResults(surveyId: string, orgId: string, invited: number, breakdownBy: "ROLE" | "DEPARTMENT") {
-  const [questions, responses, codes, cats, depts] = await Promise.all([
+async function buildResults(surveyId: string, orgId: string, invited: number, breakdownBy: BreakdownKey) {
+  const [questions, responses, codes, cats, depts, sites] = await Promise.all([
     db.surveyQuestion.findMany({ where: { surveyId }, select: { id: true, position: true, kind: true, text: true }, orderBy: { position: "asc" } }),
-    db.surveyResponse.findMany({ where: { surveyId }, select: { id: true, categoryId: true, departmentId: true, answers: { select: { id: true, questionId: true, value: true, comment: true, hidden: true } } } }),
-    db.surveyAccessCode.findMany({ where: { surveyId }, select: { employeeId: true, status: true, categoryId: true, departmentId: true } }),
+    db.surveyResponse.findMany({ where: { surveyId }, select: { id: true, categoryId: true, departmentId: true, stateCode: true, siteId: true, answers: { select: { id: true, questionId: true, value: true, comment: true, hidden: true } } } }),
+    db.surveyAccessCode.findMany({ where: { surveyId }, select: { employeeId: true, status: true, categoryId: true, departmentId: true, stateCode: true, siteId: true } }),
     db.employeeCategory.findMany({ where: { organizationId: orgId }, select: { id: true, name: true } }),
     db.department.findMany({ where: { organizationId: orgId }, select: { id: true, name: true } }),
+    db.client.findMany({ where: { organizationId: orgId }, select: { id: true, name: true } }),
   ]);
   const total = responses.length;
   const enough = total >= MIN_RESPONSES;
-  const catName = new Map(cats.map((c) => [c.id, c.name]));
-  const deptName = new Map(depts.map((x) => [x.id, x.name]));
-  const flat: Row[] = responses.flatMap((r) => r.answers.map((a) => ({ ...a, categoryId: r.categoryId, departmentId: r.departmentId })));
-  const invitedBy = (key: "categoryId" | "departmentId") => {
+  const names: Record<BreakdownKey, Map<string, string>> = {
+    ROLE: new Map(cats.map((c) => [c.id, c.name])),
+    DEPARTMENT: new Map(depts.map((x) => [x.id, x.name])),
+    STATE: new Map(), // a state's name is its own key
+    SITE: new Map(sites.map((x) => [x.id, x.name])),
+  };
+  const flat: Row[] = responses.flatMap((r) => r.answers.map((a) => ({ ...a, categoryId: r.categoryId, departmentId: r.departmentId, stateCode: r.stateCode, siteId: r.siteId })));
+  const invitedBy = (key: GroupKey) => {
     const m = new Map<string, Set<string>>();
     for (const c of codes) {
       const k = c[key] ?? "none";
@@ -278,10 +295,11 @@ async function buildResults(surveyId: string, orgId: string, invited: number, br
     }
     return m;
   };
-  const invCat = invitedBy("categoryId");
-  const invDept = invitedBy("departmentId");
+  const chosen = GROUP_KEY[breakdownBy];
+  const invChosen = invitedBy(chosen);
   const out = questions.map((q) => {
     const mine = flat.filter((a) => a.questionId === q.id);
+    const none = { byRole: null, byDepartment: null, byState: null, bySite: null };
     if (q.kind === "COMMENT") {
       const comments = enough
         ? mine
@@ -289,27 +307,33 @@ async function buildResults(surveyId: string, orgId: string, invited: number, br
             .map((a) => ({ id: a.id, text: a.comment! }))
             .sort((a, b) => a.text.localeCompare(b.text))
         : null;
-      return { id: q.id, text: q.text, kind: q.kind, summary: null as ScaleSummary | null, byRole: null, byDepartment: null, comments };
+      return { id: q.id, text: q.text, kind: q.kind, summary: null as ScaleSummary | null, nps: null as NpsSummary | null, ...none, comments };
     }
+    const kind = q.kind === "NPS" ? ("NPS" as const) : ("SCALE" as const);
     const values = mine.filter((a) => a.value !== null).map((a) => a.value as number);
     // A response carries its group only when the group had ten or more invited (see record()). A smaller group's answers (and those of people with no group) therefore cannot be told
     // apart by group, and are counted together: the groups themselves are still counted one by one for the "exactly one hidden" rule, with all the answers on the first of them.
-    const rowsFor = (key: "categoryId" | "departmentId", inv: Map<string, Set<string>>, names: Map<string, string>) => {
-      const stored = (k: string) => k !== "none" && (inv.get(k)?.size ?? 0) >= MIN_INVITED_FOR_GROUP;
-      const valuesOf = (pick: (k: string) => boolean) => mine.filter((a) => pick(a[key] ?? "none") && a.value !== null).map((a) => a.value as number);
-      const entries = [...inv.entries()];
-      const big = entries.filter(([k]) => stored(k)).map(([k, set]) => ({ key: k, label: names.get(k) ?? "No group", invited: set.size, values: valuesOf((x) => x === k) }));
+    const rowsFor = () => {
+      const stored = (k: string) => k !== "none" && (invChosen.get(k)?.size ?? 0) >= MIN_INVITED_FOR_GROUP;
+      const valuesOf = (pick: (k: string) => boolean) => mine.filter((a) => pick(a[chosen] ?? "none") && a.value !== null).map((a) => a.value as number);
+      const label = (k: string) => (breakdownBy === "STATE" && k !== "none" ? k : (names[breakdownBy].get(k) ?? "No group"));
+      const entries = [...invChosen.entries()];
+      const big = entries.filter(([k]) => stored(k)).map(([k, set]) => ({ key: k, label: label(k), invited: set.size, values: valuesOf((x) => x === k) }));
       const smallValues = valuesOf((x) => !stored(x));
-      const small = entries.filter(([k]) => !stored(k)).map(([k, set], i) => ({ key: k, label: names.get(k) ?? "No group", invited: set.size, values: i === 0 ? smallValues : [] }));
+      const small = entries.filter(([k]) => !stored(k)).map(([k, set], i) => ({ key: k, label: label(k), invited: set.size, values: i === 0 ? smallValues : [] }));
       return [...big, ...small];
     };
+    const grouped = enough ? groupResult(rowsFor(), kind) : null;
     return {
       id: q.id,
       text: q.text,
       kind: q.kind,
-      summary: summarise(values),
-      byRole: enough && breakdownBy === "ROLE" ? groupResult(rowsFor("categoryId", invCat, catName)) : null,
-      byDepartment: enough && breakdownBy === "DEPARTMENT" ? groupResult(rowsFor("departmentId", invDept, deptName)) : null,
+      summary: kind === "NPS" ? null : summarise(values),
+      nps: kind === "NPS" ? npsSummarise(values) : null,
+      byRole: breakdownBy === "ROLE" ? grouped : null,
+      byDepartment: breakdownBy === "DEPARTMENT" ? grouped : null,
+      byState: breakdownBy === "STATE" ? grouped : null,
+      bySite: breakdownBy === "SITE" ? grouped : null,
       comments: null as Array<{ id: string; text: string }> | null,
     };
   });
@@ -341,6 +365,11 @@ function cleanAnswers(questions: Array<{ id: string; kind: string }>, raw: Answe
       const v = Number(a.value);
       if (!Number.isInteger(v) || v < 1 || v > 5) throw new BusinessError("Rate each statement from 1 to 5.");
       out.push({ questionId: q.id, value: v, comment: null });
+    } else if (q.kind === "NPS") {
+      if (a.value === undefined || a.value === null || (a.value as unknown) === "") continue;
+      const v = Number(a.value);
+      if (!Number.isInteger(v) || v < NPS_MIN || v > NPS_MAX) throw new BusinessError("Give a score from 0 to 10.");
+      out.push({ questionId: q.id, value: v, comment: null });
     } else {
       const c = (a.comment ?? "").trim();
       if (!c) continue;
@@ -353,18 +382,18 @@ function cleanAnswers(questions: Array<{ id: string; kind: string }>, raw: Answe
 }
 
 /** The only place an answer is written: the code is marked used and the answer is stored WITHOUT it, in one step. A second use of the same code finds it used. */
-async function record(surveyId: string, code: { id: string; categoryId: string | null; departmentId: string | null }, answers: Array<{ questionId: string; value: number | null; comment: string | null }>) {
+async function record(surveyId: string, code: { id: string; categoryId: string | null; departmentId: string | null; stateCode: string | null; siteId: string | null }, answers: Array<{ questionId: string; value: number | null; comment: string | null }>) {
   await db.$transaction(async (tx) => {
     const claimed = await tx.surveyAccessCode.updateMany({ where: { id: code.id, status: "ACTIVE" }, data: { status: "USED", usedOn: d(todayIso()) } });
     if (claimed.count !== 1) throw new BusinessError("INVALID_CODE");
-    // Only the ONE group the survey is broken down by (its role or its department) goes on the response, and only when ten or more people were invited in that group, so a person in a small
-    // group cannot be matched to their answer by anyone reading the tables, and the unused dimension is not kept at all. The access-code row keeps both (the invited counts come from it);
+    // Only the ONE group the survey is broken down by (its role, department, state or deployed site) goes on the response, and only when ten or more people were invited in that group, so a person in a small
+    // group cannot be matched to their answer by anyone reading the tables, and the unused dimensions are not kept at all. The access-code row keeps them all (the invited counts come from it);
     // a smaller group's answers are counted together in the results.
     const survey = await tx.survey.findUniqueOrThrow({ where: { id: surveyId }, select: { breakdownBy: true } });
-    const invitedIn = async (where: { categoryId: string } | { departmentId: string }) => (await tx.surveyAccessCode.findMany({ where: { surveyId, ...where }, select: { employeeId: true }, distinct: ["employeeId"] })).length;
-    const categoryId = survey.breakdownBy === "ROLE" && code.categoryId && (await invitedIn({ categoryId: code.categoryId })) >= MIN_INVITED_FOR_GROUP ? code.categoryId : null;
-    const departmentId = survey.breakdownBy === "DEPARTMENT" && code.departmentId && (await invitedIn({ departmentId: code.departmentId })) >= MIN_INVITED_FOR_GROUP ? code.departmentId : null;
-    const resp = await tx.surveyResponse.create({ data: { surveyId, categoryId, departmentId } });
+    const key = GROUP_KEY[survey.breakdownBy];
+    const mine = code[key];
+    const invitedIn = mine ? (await tx.surveyAccessCode.findMany({ where: { surveyId, [key]: mine }, select: { employeeId: true }, distinct: ["employeeId"] })).length : 0;
+    const resp = await tx.surveyResponse.create({ data: { surveyId, categoryId: null, departmentId: null, stateCode: null, siteId: null, [key]: mine && invitedIn >= MIN_INVITED_FOR_GROUP ? mine : null } });
     await tx.surveyAnswer.createMany({ data: answers.map((a) => ({ responseId: resp.id, questionId: a.questionId, value: a.value, comment: a.comment })) });
   });
 }
@@ -403,7 +432,7 @@ async function ownActiveCode(ctx: Ctx, surveyId: string) {
   const s = await db.survey.findFirst({ where: { id: surveyId, organizationId: ctx.orgId }, select: { id: true, title: true, intro: true, status: true, opensOn: true, closesOn: true } });
   if (!s || s.status === "DRAFT") throw new BusinessError(NOT_FOUND);
   if (!isOpen(s)) throw new BusinessError("This survey is not open.");
-  const codes = await db.surveyAccessCode.findMany({ where: { surveyId, employeeId: ctx.employeeId }, select: { id: true, status: true, categoryId: true, departmentId: true } });
+  const codes = await db.surveyAccessCode.findMany({ where: { surveyId, employeeId: ctx.employeeId }, select: { id: true, status: true, categoryId: true, departmentId: true, stateCode: true, siteId: true } });
   if (!codes.length) throw new BusinessError("You were not invited to this survey.");
   const active = codes.find((c) => c.status === "ACTIVE");
   if (!active) throw new BusinessError("You have already answered this survey.");
@@ -448,7 +477,7 @@ export async function submitWithCode(surveyId: string, rawCode: string, raw: Ans
   if (!surveyCodeSurveyLimiter.check(surveyId).ok) return { status: "slow" };
   const s = await db.survey.findFirst({ where: { id: surveyId }, select: { id: true, status: true, opensOn: true, closesOn: true } });
   if (!s || !isOpen(s)) return { status: "invalid" };
-  const code = await db.surveyAccessCode.findFirst({ where: { surveyId, codeHash: hashCode(normaliseCode(rawCode ?? "")), status: "ACTIVE" }, select: { id: true, categoryId: true, departmentId: true } });
+  const code = await db.surveyAccessCode.findFirst({ where: { surveyId, codeHash: hashCode(normaliseCode(rawCode ?? "")), status: "ACTIVE" }, select: { id: true, categoryId: true, departmentId: true, stateCode: true, siteId: true } });
   if (!code) return { status: "invalid" };
   const questions = await db.surveyQuestion.findMany({ where: { surveyId }, select: { id: true, kind: true } });
   const answers = cleanAnswers(questions, raw); // a bad answer is the person's to fix: the code is not used until the answers are valid
@@ -526,3 +555,75 @@ export async function openSurveysFor(orgId: string, today = todayUtc()) {
   return out;
 }
 
+// ───────────────────────────── The action tracker (HR analytics A2) ─────────────────────────────
+// What management is doing about a survey's results. Read and managed only by people who may manage surveys; employees never see it. It points at the survey, never at an answer, a comment or a
+// person who answered. The audit log keeps ids and the status, never the title, the outcome or the owner's name.
+
+const actionSchema = z.object({
+  title: z.string().trim().min(3, "Give the action a title").max(ACTION_TITLE_MAX),
+  ownerUserId: z.string().min(1, "Choose an owner"),
+  dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Give the due day"),
+});
+
+async function ownerOf(orgId: string, userId: string) {
+  const u = await db.user.findFirst({ where: { id: userId, organizationId: orgId }, select: { id: true, name: true } });
+  if (!u) throw new BusinessError("That owner is not a user of this company.");
+  return u;
+}
+
+const dueDay = (v: string) => {
+  if (Number.isNaN(d(v).getTime())) throw new BusinessError("Give the due day as a real date.");
+  return d(v);
+};
+
+export async function addAction(ctx: Ctx, surveyId: string, raw: { title: string; ownerUserId: string; dueOn: string }) {
+  assertCan(ctx, "survey.manage");
+  const v = actionSchema.parse(raw);
+  await loadSurvey(ctx, surveyId);
+  const owner = await ownerOf(ctx.orgId, v.ownerUserId);
+  const a = await db.surveyAction.create({
+    data: { organizationId: ctx.orgId, surveyId, title: v.title, ownerName: owner.name, ownerUserId: owner.id, dueOn: dueDay(v.dueOn), createdBy: ctx.name, createdByUserId: ctx.userId },
+  });
+  await logAudit(ctx, { action: "SURVEY_ACTION_CREATE", entity: "SurveyAction", entityId: a.id, newValue: { surveyId, ownerUserId: owner.id, status: a.status } });
+  return a;
+}
+
+export async function updateAction(ctx: Ctx, id: string, raw: { status?: ActionStatus; outcome?: string | null; title?: string; dueOn?: string; ownerUserId?: string }) {
+  assertCan(ctx, "survey.manage");
+  const v = z
+    .object({
+      status: z.enum(ACTION_STATUSES).optional(),
+      outcome: z.string().trim().max(ACTION_NOTE_MAX).nullable().optional(),
+      title: z.string().trim().min(3, "Give the action a title").max(ACTION_TITLE_MAX).optional(),
+      dueOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Give the due day").optional(),
+      ownerUserId: z.string().min(1).optional(),
+    })
+    .parse(raw);
+  const a = await db.surveyAction.findFirst({ where: { id, organizationId: ctx.orgId } });
+  if (!a) throw new BusinessError("Action not found.");
+  const status = v.status ?? a.status;
+  const outcome = v.outcome === undefined ? a.outcome : v.outcome?.trim() || null;
+  if (outcomeRequired(status) && !outcome) throw new BusinessError("Write the outcome before marking an action done or dropped.");
+  const owner = v.ownerUserId ? await ownerOf(ctx.orgId, v.ownerUserId) : null;
+  const next = await db.surveyAction.update({
+    where: { id },
+    data: { status, outcome, ...(v.title ? { title: v.title } : {}), ...(v.dueOn ? { dueOn: dueDay(v.dueOn) } : {}), ...(owner ? { ownerUserId: owner.id, ownerName: owner.name } : {}) },
+  });
+  await logAudit(ctx, { action: "SURVEY_ACTION_UPDATE", entity: "SurveyAction", entityId: id, oldValue: { status: a.status }, newValue: { surveyId: a.surveyId, status: next.status } });
+  return next;
+}
+
+/** The people an action can be given to: active staff users of the company (not employees using self-service, nor client users). Names and roles only. */
+export async function actionOwnerOptions(ctx: Ctx) {
+  assertCan(ctx, "survey.manage");
+  const users = await db.user.findMany({ where: { organizationId: ctx.orgId, active: true, role: { notIn: ["EMPLOYEE", "CLIENT_APPROVER", "CLIENT_HR"] } }, select: { id: true, name: true, role: true }, orderBy: { name: "asc" }, take: 500 });
+  return users.map((u) => ({ value: u.id, label: `${u.name} (${u.role.replace(/_/g, " ").toLowerCase()})` }));
+}
+
+export async function listActions(ctx: Ctx, surveyId: string) {
+  assertCan(ctx, "survey.manage");
+  await loadSurvey(ctx, surveyId);
+  const rows = await db.surveyAction.findMany({ where: { organizationId: ctx.orgId, surveyId }, orderBy: [{ dueOn: "asc" }, { createdAt: "asc" }] });
+  const today = todayIso();
+  return rows.map((r) => ({ id: r.id, title: r.title, ownerName: r.ownerName, ownerUserId: r.ownerUserId, dueOn: r.dueOn, status: r.status as ActionStatus, outcome: r.outcome, overdue: actionOverdue(r.status as ActionStatus, iso(r.dueOn), today) }));
+}

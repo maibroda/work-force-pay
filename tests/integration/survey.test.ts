@@ -143,7 +143,8 @@ describe("taking a survey as an employee with a login", () => {
     await expect(submitAsEmployee(me, qs.s.id, w.answersOf(qs, 1, 1))).rejects.toThrow(/already/i);
     const responses = await db.surveyResponse.findMany({ where: { surveyId: qs.s.id } });
     expect(responses).toHaveLength(1);
-    expect(Object.keys(responses[0]).sort()).toEqual(["categoryId", "departmentId", "id", "surveyId"]);
+    // CHANGED 2026-12-03 on the founder's decision (HR analytics piece A2): two more group labels, stateCode and siteId, for the state and deployed-site breakdowns. Like categoryId and departmentId they are stored ONLY for the survey's one chosen breakdown and only when ten or more were invited in the group. Still no person, no user and no time.
+    expect(Object.keys(responses[0]).sort()).toEqual(["categoryId", "departmentId", "id", "siteId", "stateCode", "surveyId"]);
     expect(responses[0].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     const answers = await db.surveyAnswer.findMany({ where: { responseId: responses[0].id } });
     expect(answers).toHaveLength(3);

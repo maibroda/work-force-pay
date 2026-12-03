@@ -49,7 +49,16 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `analytics-a1`, no migration)
+## Not yet merged (branch `analytics-a2`, one migration: 20270117090000_survey_engagement_a2)
+
+- **HR analytics, piece A2: engagement. THIS CHANGES NO PAY. It touches the survey module, so the anonymity rules are unchanged and re-tested.** Explain-back note: `docs/plans/hr-analytics-a2-explain-back.md`.
+- **A 0 to 10 "would you recommend working here" question and the eNPS** (9 and 10 promoters, 7 and 8 passives, 0 to 6 detractors; % promoters minus % detractors, a whole number, rounded half up). Shown from five answers only, overall and for a group under the same group rules.
+- **Two more breakdowns, state of residence and deployed client site, still ONE per survey** (role, department, state or site, chosen at creation and fixed). The state and site are recorded on each invitation when the survey opens. A group is shown on its own only with ten or more invited and five answers; the rest are combined and never named; what is stored on an answer follows the one chosen breakdown.
+- **An action tracker** for each survey (title, owner, due day, status planned, in progress, done or dropped, and a written outcome once done or dropped; overdue is flagged). Only people who may manage surveys see it; it never points at an answer; changes are audited with ids and status only.
+- **Not built:** dimension tags for the 14 indicators (the list has not been supplied yet).
+- **Migration `20270117090000_survey_engagement_a2`:** two new enum values, four nullable columns, one new type and one new table, with `down.sql` (destructive once used, documented); round-tripped on a throwaway database with data in it. Data dictionary regenerated. **One existing guard test changed on the founder's decision:** the two tests that pin the exact columns of a stored survey response now include the two new group labels. **Tests:** `tests/unit/survey-enps.test.ts` (written first), `tests/integration/survey-engagement-a2.test.ts`.
+
+## Merged in #288 (no migration)
 
 - **HR analytics, piece A1: the Executive dashboard (Analytics > Executive dashboard). THIS CHANGES NO PAY AND NO RECORD: it reads what the system already holds.** Explain-back note: `docs/plans/hr-analytics-a1-explain-back.md`.
 - **Four cards for a chosen month** (opening on the last complete month): headcount of direct employees (permanent, fixed-term, probation, casual; consultants and interns on a separate line), staff turnover, workforce cost (approved, locked or paid payrolls only) and invoiced revenue (issued invoices, excluding VAT). Each shows its written definition, the previous month, the change, six months of trend and "No target set". The status says only better, worse, unchanged or changed against the previous month.

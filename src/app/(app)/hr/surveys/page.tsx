@@ -47,8 +47,10 @@ export default async function SurveysPage() {
                 options: [
                   { value: "ROLE", label: "Role (the default)" },
                   { value: "DEPARTMENT", label: "Department" },
+                  { value: "STATE", label: "State of residence (when invited)" },
+                  { value: "SITE", label: "Deployed client site (when invited)" },
                 ],
-                help: "One only, chosen now and fixed. Showing both would let the two be subtracted to reveal a small group.",
+                help: "One only, chosen now and fixed. Showing two would let them be subtracted to reveal a small group. A group is shown on its own only with ten or more invited and five answers.",
               },
               { name: "intro", label: "A short introduction employees will read (optional)", type: "textarea", span: 3 },
             ]}

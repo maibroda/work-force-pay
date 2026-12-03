@@ -71,6 +71,74 @@ export function summarise(values: number[]): ScaleSummary {
   return { shown: true, count: n, average: Math.floor((sum * 20 + n) / (2 * n)) / 10, distribution: distribution(values) };
 }
 
+// ───────────────────────────── The 0 to 10 eNPS question (HR analytics A2) ─────────────────────────────
+
+export const NPS_MIN = 0;
+export const NPS_MAX = 10;
+export type NpsClass = "PROMOTER" | "PASSIVE" | "DETRACTOR";
+
+/** The founder's definition (2026-12-03): 9 or 10 promoters, 7 or 8 passives, 0 to 6 detractors. */
+export const npsClass = (v: number): NpsClass => (v >= 9 ? "PROMOTER" : v >= 7 ? "PASSIVE" : "DETRACTOR");
+
+export interface NpsSummary {
+  shown: boolean;
+  /** null while hidden (fewer than the minimum), 0 when there are no answers at all. */
+  count: number | null;
+  promoters: number | null;
+  passives: number | null;
+  detractors: number | null;
+  /** Each share to one decimal, rounded half up. */
+  promoterPct: number | null;
+  passivePct: number | null;
+  detractorPct: number | null;
+  /** % promoters minus % detractors, a whole number from -100 to +100, rounded half up (towards the higher number) from the exact counts. */
+  enps: number | null;
+  /** How many answered each score, 0 to 10. */
+  distribution: Record<number, number> | null;
+}
+
+const hiddenNps = (count: number | null): NpsSummary => ({ shown: false, count, promoters: null, passives: null, detractors: null, promoterPct: null, passivePct: null, detractorPct: null, enps: null, distribution: null });
+
+/** The eNPS of a set of 0 to 10 answers. Below five answers nothing is shown (the same minimum as every survey result). Counts are exact whole numbers; no floating point is used for the figures. */
+export function npsSummarise(values: number[]): NpsSummary {
+  const valid = values.filter((v) => Number.isInteger(v) && v >= NPS_MIN && v <= NPS_MAX);
+  const n = valid.length;
+  if (n === 0) return hiddenNps(0);
+  if (n < MIN_RESPONSES) return hiddenNps(null);
+  const distribution: Record<number, number> = {};
+  for (let i = NPS_MIN; i <= NPS_MAX; i++) distribution[i] = 0;
+  let promoters = 0;
+  let passives = 0;
+  let detractors = 0;
+  for (const v of valid) {
+    distribution[v]++;
+    const c = npsClass(v);
+    if (c === "PROMOTER") promoters++;
+    else if (c === "PASSIVE") passives++;
+    else detractors++;
+  }
+  const pctOf = (k: number) => Math.floor((k * 2000 + n) / (2 * n)) / 10;
+  return {
+    shown: true,
+    count: n,
+    promoters,
+    passives,
+    detractors,
+    promoterPct: pctOf(promoters),
+    passivePct: pctOf(passives),
+    detractorPct: pctOf(detractors),
+    enps: Math.floor((200 * (promoters - detractors) + n) / (2 * n)),
+    distribution,
+  };
+}
+
+// ───────────────────────────── What the results are broken down by ─────────────────────────────
+
+/** ONE per survey, never two: showing two views of the same people together lets a reader subtract one from the other and recover a hidden group (measured 2026-11-17). */
+export const BREAKDOWNS = ["ROLE", "DEPARTMENT", "STATE", "SITE"] as const;
+export type BreakdownKey = (typeof BREAKDOWNS)[number];
+export const BREAKDOWN_LABELS: Record<BreakdownKey, string> = { ROLE: "Role", DEPARTMENT: "Department", STATE: "State of residence", SITE: "Deployed client site" };
+
 export interface GroupCount {
   key: string;
   label: string;

@@ -18,14 +18,14 @@ function answersFrom(v: V) {
 // ── HR builds and runs a survey ──
 export async function createSurveyAction(v: V) {
   return act("survey.manage", async (ctx) => {
-    const s = await sv.createSurvey(ctx, { title: str(v.title) ?? "", intro: str(v.intro), categoryId: str(v.categoryId) || null, departmentId: str(v.departmentId) || null, breakdownBy: (str(v.breakdownBy) || "ROLE") as "ROLE" | "DEPARTMENT", opensOn: str(v.opensOn) ?? "", closesOn: str(v.closesOn) ?? "" });
+    const s = await sv.createSurvey(ctx, { title: str(v.title) ?? "", intro: str(v.intro), categoryId: str(v.categoryId) || null, departmentId: str(v.departmentId) || null, breakdownBy: (str(v.breakdownBy) || "ROLE") as "ROLE" | "DEPARTMENT" | "STATE" | "SITE", opensOn: str(v.opensOn) ?? "", closesOn: str(v.closesOn) ?? "" });
     return { message: "Survey created. Add its questions, then open it.", redirectTo: `/hr/surveys/${s.id}` };
   }, PAGES);
 }
 
 export async function addQuestionAction(surveyId: string, v: V) {
   return act("survey.manage", async (ctx) => {
-    await sv.addQuestion(ctx, surveyId, { kind: (str(v.kind) ?? "SCALE") as "SCALE" | "COMMENT", text: str(v.text) ?? "" });
+    await sv.addQuestion(ctx, surveyId, { kind: (str(v.kind) ?? "SCALE") as "SCALE" | "COMMENT" | "NPS", text: str(v.text) ?? "" });
     return { message: "Question added." };
   }, PAGES);
 }
@@ -50,6 +50,20 @@ export async function closeSurveyAction(surveyId: string) {
   return act("survey.manage", async (ctx) => {
     await sv.closeSurvey(ctx, surveyId);
     return { message: "Survey closed. The results are now available." };
+  }, PAGES);
+}
+
+export async function addActionAction(surveyId: string, v: V) {
+  return act("survey.manage", async (ctx) => {
+    await sv.addAction(ctx, surveyId, { title: str(v.title) ?? "", ownerUserId: str(v.ownerUserId) ?? "", dueOn: str(v.dueOn) ?? "" });
+    return { message: "Action added." };
+  }, PAGES);
+}
+
+export async function updateActionAction(actionId: string, v: V) {
+  return act("survey.manage", async (ctx) => {
+    await sv.updateAction(ctx, actionId, { status: str(v.status) as "PLANNED" | "IN_PROGRESS" | "DONE" | "DROPPED" | undefined, outcome: str(v.outcome) ?? null });
+    return { message: "Action updated." };
   }, PAGES);
 }
 

@@ -52,7 +52,8 @@ const columnsOf = async (table: string) => (await db.$queryRawUnsafe<Array<{ col
 describe("what is stored for an answer", () => {
   it("has exactly these columns: nothing that names a person or a user, and no time", async () => {
     // A new column on either table would be a decision about anonymity, so it fails here until someone reads this test and decides on purpose.
-    expect(await columnsOf("SurveyResponse")).toEqual(["categoryId", "departmentId", "id", "surveyId"]);
+    // CHANGED 2026-12-03 on the founder's decision (HR analytics piece A2): two more group labels, stateCode and siteId, for the state and deployed-site breakdowns. Like categoryId and departmentId they are stored ONLY for the survey's one chosen breakdown and only when ten or more were invited in the group. Still no person, no user and no time.
+    expect(await columnsOf("SurveyResponse")).toEqual(["categoryId", "departmentId", "id", "siteId", "stateCode", "surveyId"]);
     expect(await columnsOf("SurveyAnswer")).toEqual(["comment", "hidden", "hiddenReason", "id", "questionId", "responseId", "value"]);
   });
   it("is not linked from the row that records who took part: the access code row has no response and no answer", async () => {
