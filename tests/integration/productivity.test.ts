@@ -189,6 +189,22 @@ describe("attendance and absenteeism", () => {
     expect(c.trend.map((x) => x.value)).toEqual([null, null, null, null, 25, 23.1]);
   });
 
+  it("with trendMonths: 2 (A8, for the scorecard and the downloads) gives the same figures, the previous month and the targets, and a trend of only two months", async () => {
+    const w = await world();
+    await setMetricTarget(w.hr, { metricId: "absenteeism-rate", value: "20", effectiveFrom: "2026-01-01" });
+    const full = await productivityReport(w.analyst, "2026-10", "2026-11-05", { sickness: false });
+    const short = await productivityReport(w.analyst, "2026-10", "2026-11-05", { sickness: false, trendMonths: 2 });
+    expect(full.cards.every((c) => c.trend.length === 6)).toBe(true);
+    expect(short.cards.every((c) => c.trend.length === 2)).toBe(true);
+    for (const c of short.cards) {
+      const f = card(full, c.id);
+      const { trend: shortTrend, ...rest } = c;
+      const { trend: fullTrend, ...fullRest } = f;
+      expect(rest, c.id).toEqual(fullRest);
+      expect(shortTrend, c.id).toEqual(fullTrend.slice(-2));
+    }
+  });
+
   it("is not available, with the reason, when nothing was scheduled", async () => {
     const w = await world();
     const r = await productivityReport(w.analyst, "2026-07");

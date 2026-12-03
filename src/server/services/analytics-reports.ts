@@ -47,7 +47,7 @@ export async function analyticsReport(ctx: Ctx, type: AnalyticsReportType, p: { 
       return cardsReport("Recruitment analytics", "Time to fill, time to hire, cost per hire and offer acceptance, with their targets.", (await recruitmentReport(ctx, month, today)).cards as CardLike[]);
     case "analytics-productivity":
       // without the sickness detail: a download reads no sickness record
-      return cardsReport("Productivity", "Post coverage, shift fulfilment, attendance, absenteeism, overtime and revenue per head, with their targets. No sickness detail.", (await productivityReport(ctx, month, today, { sickness: false })).cards as CardLike[]);
+      return cardsReport("Productivity", "Post coverage, shift fulfilment, attendance, absenteeism, overtime and revenue per head, with their targets. No sickness detail.", (await productivityReport(ctx, month, today, { sickness: false, trendMonths: 2 })).cards as CardLike[]);
     case "analytics-hr-investment":
       return cardsReport("Workforce cost and HR investment", "HR investment, per employee and as a share of workforce cost.", (await hrInvestmentReport(ctx, month, today)).cards as CardLike[]);
   }

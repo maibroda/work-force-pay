@@ -6,6 +6,7 @@ import { reportPermission } from "@/lib/report-access";
 import { createEmployee } from "@/server/services/employees";
 import { freezeScorecard } from "@/server/services/scorecard";
 import { GET } from "@/app/api/reports/[type]/route";
+import { reportDownloadLimiter } from "@/lib/rate-limit";
 import { isolatedOrg } from "../helpers";
 
 vi.mock("server-only", () => ({}));
@@ -16,6 +17,7 @@ vi.mock("@/lib/auth/two-factor-gate", async (orig) => ({ ...(await orig<typeof i
 beforeEach(() => {
   sess.ctx = null;
   sess.twoFactor = "OK";
+  reportDownloadLimiter.reset(); // the download limit is tested in report-download-limit.test.ts
 });
 
 /**

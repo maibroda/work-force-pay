@@ -113,5 +113,7 @@ export const surveyCodeLimiter = createLimiter({ limit: codeLimits.perAddress, w
 export const surveyCodeSurveyLimiter = createLimiter({ limit: codeLimits.perSurvey, windowMs: 60_000 });
 /** A person downloading data (CSV exports, reports, data-request files): 10 in five minutes. */
 export const exportLimiter = createLimiter({ limit: 10, windowMs: 5 * 60_000 });
+/** A person downloading from the general report download (/api/reports/[type]: payroll, statutory, audit and analytics files): 10 in five minutes, counted apart from the CRM exports. */
+export const reportDownloadLimiter = createLimiter({ limit: 10, windowMs: 5 * 60_000 });
 /** A person sending email to contacts from the sales module: 60 an hour. */
 export const emailSendLimiter = createLimiter({ limit: 60, windowMs: 60 * 60_000 });
