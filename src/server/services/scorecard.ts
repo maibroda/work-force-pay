@@ -34,7 +34,7 @@ export async function liveRows(ctx: Ctx, month: string, today: string): Promise<
   const [exec, rec, prod, inv, enps, enpsPrev] = await Promise.all([
     executiveDashboard(ctx, month),
     recruitmentReport(ctx, month, today),
-    productivityReport(ctx, month, today, { sickness: false }),
+    productivityReport(ctx, month, today, { sickness: false, trendMonths: 2 }),
     hrInvestmentReport(ctx, month, today),
     readsSurveys ? enpsForMonth(ctx, monthBounds(month).from, monthBounds(month).to) : Promise.resolve(null),
     readsSurveys ? enpsForMonth(ctx, monthBounds(prev).from, monthBounds(prev).to) : Promise.resolve(null),

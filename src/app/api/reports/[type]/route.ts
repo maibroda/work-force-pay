@@ -9,6 +9,8 @@ import { reportPermission } from "@/lib/report-access";
 import { logAudit } from "@/server/services/audit";
 import { routeRefusal } from "@/server/services/entitlement-guard";
 import { scorecardPdf } from "@/lib/scorecard-pdf";
+import { reportDownloadLimiter } from "@/lib/rate-limit";
+import { limitedResponse } from "@/lib/rate-limit-http";
 import { BusinessError } from "@/server/services/_base";
 
 export async function GET(req: Request, { params }: { params: Promise<{ type: string }> }) {
@@ -22,6 +24,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ type: st
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   if (!REPORT_TYPES.includes(type as ReportType))
     return NextResponse.json({ error: "Unknown report" }, { status: 404 });
+  // 10 downloads in 5 minutes per person (A8). Checked after the right and the two-factor state, so a refused call never uses up the allowance and the limit tells a person nothing they were not allowed to know.
+  const slow = limitedResponse(reportDownloadLimiter, ctx.userId);
+  if (slow) return slow;
   const sp = Object.fromEntries(new URL(req.url).searchParams.entries());
   let report;
   try {

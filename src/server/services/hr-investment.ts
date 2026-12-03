@@ -135,7 +135,7 @@ async function figureFor(ctx: Ctx, m: InitiativeMetric, month: string, today: st
   let value: number | null = null;
   if (m.source === "executive") value = (await executiveDashboard(ctx, month)).cards.find((c) => c.id === m.id)?.value ?? null;
   else if (m.source === "recruitment") value = (await recruitmentReport(ctx, month, today)).cards.find((c) => c.id === m.id)?.value ?? null;
-  else value = (await productivityReport(ctx, month, today, { sickness: false })).cards.find((c) => c.id === m.id)?.value ?? null;
+  else value = (await productivityReport(ctx, month, today, { sickness: false, trendMonths: 2 })).cards.find((c) => c.id === m.id)?.value ?? null;
   cache.set(key, value);
   return value;
 }

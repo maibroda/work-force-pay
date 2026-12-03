@@ -6,6 +6,7 @@
  * (and the headcount, revenue and month rules shared with the executive dashboard in `lib/hr-metrics.ts`). Everything in the report is a count, a number of hours or a total: no person, site name or
  * client appears. The one figure that touches sickness (absent days inside an approved sick spell) is worked out in the sickness service, shown only to people who may see sickness records, and logged.
  */
+import { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
 import { addDays, d, iso } from "@/lib/dates";
 import {
@@ -43,7 +44,8 @@ import { todayUtc } from "./hr-policy";
 import { absentDaysInApprovedSpells } from "./sick-leave";
 
 const TREND_MONTHS = 6;
-const SCHEDULED_FOR_COVERAGE = ["PRESENT", "LATE", "ABSENT"];
+/** One site on one day, with the register rows of that day counted by status (what the database hands back, in one row, so that six months of a large company is about half the rows it would be per status). */
+type SiteDayCounts = { beatId: string; date: Date; present: number; late: number; absent: number; leave: number };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const monthOf = (date: Date) => iso(date).slice(0, 7);
 /** An average of two whole numbers (a half is possible), as text. */
@@ -52,12 +54,15 @@ const averageText = (a: number, b: number) => ((a + b) % 2 === 0 ? String((a + b
 /**
  * `sickness: false` leaves out the one figure that reads sickness records (absent days inside an approved sick spell), for a caller that wants only the other figures (the HR initiatives, A6): nothing is read, so nothing is logged.
  * It never widens what anyone may see.
+ *
+ * `trendMonths` (default 6) is how many months, ending at the chosen month, are worked out. The Productivity page shows six months of trend; the scorecard, the alerts check and the card downloads use only
+ * the month and the one before it, so they ask for 2 and the register is read for a third of the time (A8, the performance check at 3,000 employees). The figures themselves are the same either way.
  */
-export async function productivityReport(ctx: Ctx, monthInput?: string | null, today: string = iso(todayUtc()), opts: { sickness?: boolean } = {}) {
+export async function productivityReport(ctx: Ctx, monthInput?: string | null, today: string = iso(todayUtc()), opts: { sickness?: boolean; trendMonths?: number } = {}) {
   assertCan(ctx, "analytics.view");
   const month = monthInput ? parseMonth(monthInput) : defaultMonth(d(today));
   if (!month) throw new BusinessError("That month isn't valid. Use the form 2026-10.");
-  const months = monthsEndingAt(month, TREND_MONTHS);
+  const months = monthsEndingAt(month, Math.max(2, Math.min(opts.trendMonths ?? TREND_MONTHS, TREND_MONTHS)));
   const prev = previousMonth(month);
   const windowFrom = d(monthBounds(months[0]).from);
   const windowTo = d(monthBounds(month).to);
@@ -66,7 +71,16 @@ export async function productivityReport(ctx: Ctx, monthInput?: string | null, t
   const [employeeRows, contractRows, registerRows, overtimeRows, pendingOvertime, deploymentRows, beatRows, invoices, everIssued, targetRows] = await Promise.all([
     db.employee.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, employmentDate: true, exitDate: true, status: true } }),
     db.employmentContract.findMany({ where: { organizationId: ctx.orgId }, select: { employeeId: true, type: true, startDate: true, endDate: true } }),
-    db.workRegister.groupBy({ by: ["beatId", "date", "attendanceStatus"], where: { organizationId: ctx.orgId, date: { gte: windowFrom, lte: windowTo } }, _count: { _all: true } }),
+    // one row per site and day, counted by status inside the database; scoped to the caller's company like every other read here
+    db.$queryRaw<SiteDayCounts[]>(Prisma.sql`
+      SELECT "beatId", "date",
+        (count(*) FILTER (WHERE "attendanceStatus" = 'PRESENT'))::int AS present,
+        (count(*) FILTER (WHERE "attendanceStatus" = 'LATE'))::int AS late,
+        (count(*) FILTER (WHERE "attendanceStatus" = 'ABSENT'))::int AS absent,
+        (count(*) FILTER (WHERE "attendanceStatus" = 'LEAVE'))::int AS leave
+      FROM "WorkRegister"
+      WHERE "organizationId" = ${ctx.orgId} AND "date" >= ${windowFrom} AND "date" <= ${windowTo}
+      GROUP BY "beatId", "date"`),
     db.overtime.findMany({ where: { organizationId: ctx.orgId, status: { in: ["APPROVED", "PROCESSED"] }, date: { gte: windowFrom, lte: windowTo } }, select: { date: true, hours: true } }),
     db.overtime.count({ where: { organizationId: ctx.orgId, status: "PENDING", date: { gte: d(monthBounds(month).from), lte: windowTo } } }),
     db.deployment.findMany({
@@ -97,22 +111,31 @@ export async function productivityReport(ctx: Ctx, monthInput?: string | null, t
     return ids.size;
   };
 
+  // the register rows by month, once, instead of looking at every row again for each of the months
+  const registerByMonth = new Map<string, SiteDayCounts[]>();
+  for (const r of registerRows) {
+    const key = monthOf(r.date);
+    const list = registerByMonth.get(key);
+    if (list) list.push(r);
+    else registerByMonth.set(key, [r]);
+  }
+
   const figuresFor = (m: string) => {
     const { from, to } = monthBounds(m);
     const dayBefore = iso(addDays(d(from), -1));
-    const rows = registerRows.filter((r) => monthOf(r.date) === m);
-    const totals = registerTotals(rows.map((r) => ({ status: String(r.attendanceStatus), count: r._count._all })));
-    // post coverage: per site and day, the operatives present or late, on days someone was marked present, late or absent there
-    const siteDays = new Map<string, { beatId: string; date: string; present: number; recorded: boolean }>();
-    for (const r of rows) {
-      const key = `${r.beatId}|${iso(r.date)}`;
-      const row = siteDays.get(key) ?? { beatId: r.beatId, date: iso(r.date), present: 0, recorded: false };
-      const status = String(r.attendanceStatus);
-      if (status === "PRESENT" || status === "LATE") row.present += r._count._all;
-      if (SCHEDULED_FOR_COVERAGE.includes(status)) row.recorded = true;
-      siteDays.set(key, row);
-    }
-    const coverageDays: CoverageDay[] = [...siteDays.values()].filter((s) => s.recorded).map((s) => ({ beatId: s.beatId, date: s.date, present: s.present, strength: strengthOf.get(s.beatId) ?? null }));
+    const rows = registerByMonth.get(m) ?? [];
+    const totals = registerTotals(
+      rows.flatMap((r) => [
+        { status: "PRESENT", count: r.present },
+        { status: "LATE", count: r.late },
+        { status: "ABSENT", count: r.absent },
+        { status: "LEAVE", count: r.leave },
+      ]),
+    );
+    // post coverage: per site and day, the operatives present or late, on days someone was marked present, late or absent there (a day with only leave, off or suspended rows is not a day of attendance)
+    const coverageDays: CoverageDay[] = rows
+      .filter((r) => r.present + r.late + r.absent > 0)
+      .map((r) => ({ beatId: r.beatId, date: iso(r.date), present: r.present + r.late, strength: strengthOf.get(r.beatId) ?? null }));
     const coverage = postCoverage(coverageDays);
     const overtimeIn = overtimeRows.filter((o) => monthOf(o.date) === m);
     const deployedOpening = deployedOn(dayBefore);
