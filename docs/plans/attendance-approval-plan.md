@@ -63,7 +63,7 @@ Built on your "go" and the specification you pasted with it. Where the pasted sp
 **Taken from the pasted specification:** the switch records the day it was turned on; days before that date stay "not required" (so a day is never falsely marked approved), recorded days on or after it start "waiting"; approved leave days count as approved at once; a save that changes nothing is not a correction; with the switch on a correction needs a reason, with it off it does not; an approver can withdraw an approval ("unapprove"); payroll is stopped by a hard block with no override; only a settings administrator turns the switch on; every approval, withdrawal and correction is audited and kept in the history.
 
 **Kept from your answers (the paste differs):**
-1. **Who approves:** Operations only, not "a manager or HR administrator". The Company Administrator is deliberately not an approver (question 1 in the release notes).
+1. **Who approves:** Operations, not "a manager or HR administrator". **Update 2026-12-04, on your answer to the question:** the Company Administrator may approve too (never the platform's super administrator), under the same rules, so a company with one Operations user is not stuck.
 2. **Payroll still calculates** with waiting days; it is **submitting, approving and locking** that is blocked (the paste says the Run button is disabled). You said "count them, but block approval".
 3. **Editing an approved day:** an edit with a reason sends it back to waiting; it does not require withdrawing the approval first (the paste says "unapprove first"). Withdrawal exists as a separate action.
 4. **Changing the switch while a payroll is open** is allowed: the switch only affects submitting and approving, and days before the start date are never held.

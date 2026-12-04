@@ -271,7 +271,7 @@ describe("who may approve", () => {
     await setAttendanceApprovalRequired(w.admin, true, `${Y}-05-01`);
     await recordAttendance(w.ops, [entry(w, `${Y}-05-20`)]);
     const id = (await row(w, `${Y}-05-20`)).id;
-    for (const who of [w.admin, w.hr, w.payroll, w.fin, w.auditor]) await expect(approveAttendance(who, [id]), who.role).rejects.toThrow();
+    for (const who of [w.hr, w.payroll, w.fin, w.auditor]) await expect(approveAttendance(who, [id]), who.role).rejects.toThrow();
     await expect(approveAttendance(w.ops, [id])).rejects.toThrow(/recorded|your own/i); // the recorder, even though Operations
     expect((await row(w, `${Y}-05-20`)).approvalStatus).toBe("WAITING");
 
@@ -299,12 +299,37 @@ describe("who may approve", () => {
     const id = (await row(w, `${Y}-05-22`)).id;
     await approveAttendance(w.ops2, [id]);
     await expect(unapproveAttendance(w.ops2, [id], "")).rejects.toThrow(/reason/i);
-    await expect(unapproveAttendance(w.admin, [id], "Wrong site")).rejects.toThrow();
+    await expect(unapproveAttendance(w.hr, [id], "Wrong site")).rejects.toThrow();
     await unapproveAttendance(w.ops2, [id], "Wrong site on the sheet");
     expect(await row(w, `${Y}-05-22`)).toMatchObject({ approvalStatus: "WAITING", approvedByUserId: null });
     const hist = await attendanceHistory(w.ops2, id);
     expect(hist.map((h) => h.kind)).toEqual(["APPROVED", "UNAPPROVED"]);
     expect(hist[1].reason).toBe("Wrong site on the sheet");
+  }, 60_000);
+});
+
+describe("the Company Administrator may approve too, under the same rules", () => {
+  it("approves a day someone else recorded, is refused on a day they recorded themselves, and so a company with one Operations user is not stuck", async () => {
+    const w = await world();
+    await setAttendanceApprovalRequired(w.admin, true, `${Y}-05-01`);
+    // the only Operations user (ops) records and then corrects a day: another Operations user is not needed, the administrator approves
+    await recordAttendance(w.ops, [entry(w, `${Y}-05-23`)]);
+    await recordAttendance(w.ops, [entry(w, `${Y}-05-23`, "LATE")], "MANUAL", { reason: "Arrived late per site log" });
+    const id = (await row(w, `${Y}-05-23`)).id;
+    await expect(approveAttendance(w.ops, [id])).rejects.toThrow(/recorded|your own/i);
+    await approveAttendance(w.admin, [id]);
+    expect(await row(w, `${Y}-05-23`)).toMatchObject({ approvalStatus: "APPROVED", approvedByUserId: w.admin.userId });
+    expect((await db.auditLog.findFirst({ where: { organizationId: w.admin.orgId, action: "ATTENDANCE_APPROVED" } }))?.userId).toBe(w.admin.userId);
+    // the administrator can withdraw the approval too (with a reason)
+    await unapproveAttendance(w.admin, [id], "Checked against the guard book");
+    expect((await row(w, `${Y}-05-23`)).approvalStatus).toBe("WAITING");
+    // but never a day the administrator recorded
+    await recordAttendance(w.admin, [entry(w, `${Y}-05-24`)]);
+    await expect(approveAttendance(w.admin, [(await row(w, `${Y}-05-24`)).id])).rejects.toThrow(/recorded|your own/i);
+    // another company's administrator has no reach into this company's days
+    const t2 = await isolatedOrg();
+    const stranger = await actor(t2.org.id, "COMPANY_ADMIN", uid());
+    await expect(approveAttendance(stranger, [id])).rejects.toThrow(/not found/i);
   }, 60_000);
 });
 

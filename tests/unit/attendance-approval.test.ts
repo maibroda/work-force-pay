@@ -5,9 +5,9 @@ import { changedFields, statusForDay, type DayValues } from "@/lib/attendance-ap
 const roles = Object.keys(ROLE_PERMISSIONS) as Role[];
 
 describe("who may approve attendance", () => {
-  it("is the Operations role and nobody else (not even the administrators)", () => {
+  it("is the Operations role and the Company Administrator, and nobody else (not the platform's super administrator, not finance, payroll, HR, the auditor or a supervisor)", () => {
     expect(PERMISSIONS).toContain("attendance.approve");
-    expect(roles.filter((r) => can(r, "attendance.approve" as Permission)).sort()).toEqual(["OPERATIONS"]);
+    expect(roles.filter((r) => can(r, "attendance.approve" as Permission)).sort()).toEqual(["COMPANY_ADMIN", "OPERATIONS"]);
   });
 
   it("switching the company requirement on and off is for the administrators who hold the settings right", () => {
