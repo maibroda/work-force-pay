@@ -1155,6 +1155,7 @@ async function validate(
       organizationId: ctx.orgId,
       startDate: { lte: period.endDate },
       OR: [{ endDate: null }, { endDate: { gte: period.startDate } }],
+      replacedByDeploymentId: null, // a same-day replaced record is history only (G9)
     },
     include: { client: true, beat: true },
   });

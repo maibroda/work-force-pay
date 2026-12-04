@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-300 tables and 229 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+300 tables and 230 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -2622,6 +2622,8 @@ A proposed personal monthly gross for an employee (HR or payroll proposes; the p
 | endDate | DateTime |  |  |
 | status | DeploymentStatus |  |  |
 | movementId | String |  |  |
+| endReason | DeploymentEndReason |  | Why the deployment ended on its end date (null for rows that ended in the usual way, and for every row from before 2027-01-22). |
+| replacedByDeploymentId | String |  | Set when a same-day replacement ended this record: the id of the deployment that replaced it. Readers that work by date ignore a row that has this set, so nobody is counted twice on that day. |
 | createdAt | DateTime |  |  |
 
 ### StaffMovement
@@ -7930,6 +7932,10 @@ The two sign-offs a statutory rate change needs before it reaches any client: on
 ### PayRateProposalStatus
 
 `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`
+
+### DeploymentEndReason
+
+`REPLACED_SAME_DAY`, `ABSENT`, `RESIGNED`, `CLIENT_REQUEST`
 
 ### AttendanceApproval
 
