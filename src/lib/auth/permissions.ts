@@ -46,7 +46,7 @@ export const PERMISSIONS = [
   "operations.view",
   "operations.manage",
   "attendance.record",
-  "attendance.approve", // approve a day of attendance, or withdraw an approval: the Operations role ONLY (not even the administrators), and never the person who recorded or last corrected that day (the service checks). Only has an effect once the company switches attendance approval on
+  "attendance.approve", // approve a day of attendance, or withdraw an approval: the Operations role and the Company Administrator (so a company with one Operations user is not stuck; the founder's decision of 2026-12-04), never the platform's super administrator, and never the person who recorded or last corrected that day (the service checks). Only has an effect once the company switches attendance approval on
   "movement.approve",
   "payroll.view",
   "payroll.run",
@@ -177,7 +177,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
   SUPER_ADMIN: ALL.filter((p) => p !== "attendance.approve" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
-  COMPANY_ADMIN: ALL.filter((p) => p !== "attendance.approve" && p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  COMPANY_ADMIN: ALL.filter((p) => p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [
     "metric.target.manage",
     "hr.investment.manage",
