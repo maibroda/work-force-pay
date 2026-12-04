@@ -324,6 +324,7 @@ export async function beatReconciliation(ctx: Ctx, runId: string) {
         organizationId: ctx.orgId,
         startDate: { lte: endDate },
         OR: [{ endDate: null }, { endDate: { gte: endDate } }],
+        replacedByDeploymentId: null,
       },
     }),
     db.workRegister.findMany({
