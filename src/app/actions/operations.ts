@@ -54,10 +54,12 @@ export async function recordAttendanceAction(v: V) {
   return act(
     "attendance.record",
     async (ctx) => {
+      const { reason, ...entry } = v; // the reason for correcting a day that is already recorded (needed when the company requires attendance approval) is not part of the day
       const r = await svc.recordAttendance(
         ctx,
-        [v as never],
+        [entry as never],
         ctx.role === "SUPERVISOR" ? "SUPERVISOR" : "MANUAL",
+        { reason: typeof reason === "string" ? reason : undefined },
       );
       return {
         message: r.mismatches.length
@@ -68,7 +70,7 @@ export async function recordAttendanceAction(v: V) {
     ["/operations", "/supervisor"],
   );
 }
-export async function bulkAttendanceAction(entries: Array<Record<string, unknown>>) {
+export async function bulkAttendanceAction(entries: Array<Record<string, unknown>>, reason?: string) {
   return act(
     "attendance.record",
     async (ctx) => {
@@ -76,6 +78,7 @@ export async function bulkAttendanceAction(entries: Array<Record<string, unknown
         ctx,
         entries as never,
         ctx.role === "SUPERVISOR" ? "SUPERVISOR" : "MANUAL",
+        { reason },
       );
       return {
         message: `${r.saved} attendance record(s) saved${r.mismatches.length ? ` — ${r.mismatches.length} location exception(s) flagged` : ""}.`,
@@ -89,11 +92,12 @@ export async function recordMonthlyAttendanceAction(
   year: number,
   month: number,
   rows: Array<{ employeeId: string; daysWorked: number }>,
+  reason?: string,
 ) {
   return act(
     "attendance.record",
     async (ctx) => {
-      const r = await svc.recordMonthlyAttendance(ctx, { beatId, year, month, rows });
+      const r = await svc.recordMonthlyAttendance(ctx, { beatId, year, month, rows, reason });
       return {
         message: `${r.summary.length} employee(s) updated for the month${r.mismatches.length ? ` — ${r.mismatches.length} location exception(s) flagged` : ""}.`,
       };
@@ -105,7 +109,7 @@ export async function importWorkRegisterAction(v: V) {
   return act(
     "attendance.record",
     async (ctx) => {
-      const r = await svc.importWorkRegisterCsv(ctx, String(v.csv ?? ""));
+      const r = await svc.importWorkRegisterCsv(ctx, String(v.csv ?? ""), typeof v.reason === "string" ? v.reason : undefined);
       if (r.errors.length && !r.saved) throw new Error(r.errors.slice(0, 5).join(" | "));
       return {
         message: `Imported ${r.saved} row(s); ${r.mismatches.length} exception(s); ${r.errors.length} error(s)${r.errors.length ? `: ${r.errors.slice(0, 3).join(" | ")}` : ""}.`,

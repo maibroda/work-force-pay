@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { supervisorToday } from "@/server/services/operations";
+import { attendanceApprovalState } from "@/server/services/attendance-approval";
 import { pendingLeaveCount } from "@/server/services/leave";
 import { iso, fmtDate } from "@/lib/dates";
 import { FilterBar, FilterField, Empty } from "@/components/page";
@@ -18,7 +19,7 @@ export default async function SupervisorPage({
   const ctx = await requirePage("attendance.record");
   const sp = await searchParams;
   const date = sp.date ?? iso(new Date());
-  const [beats, pendingLeave] = await Promise.all([supervisorToday(ctx, date), pendingLeaveCount(ctx)]);
+  const [beats, pendingLeave, approval] = await Promise.all([supervisorToday(ctx, date), pendingLeaveCount(ctx), attendanceApprovalState(ctx.orgId)]);
   return (
     <div className="mx-auto max-w-lg">
       <h1 className="text-lg font-semibold">Today&apos;s work register</h1>
@@ -69,6 +70,7 @@ export default async function SupervisorPage({
               staff={b.staff}
               action={bulkAttendanceAction}
               compact
+              approvalRequired={approval.required}
             />
           </Card>
         ))}

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { listWorkRegister, LOCATION_MISMATCH } from "@/server/services/operations";
+import { attendanceApprovalState } from "@/server/services/attendance-approval";
+import { approvalLabel } from "@/lib/attendance-approval";
 import { enumOptions, options } from "@/server/options";
 import { fmtDate, iso } from "@/lib/dates";
 import { num } from "@/lib/money";
@@ -38,7 +40,7 @@ export default async function WorkRegisterPage({
   const from = sp.from ?? iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)));
   const to = sp.to ?? iso(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)));
   const mismatchOnly = sp.exceptions === "1";
-  const [rows, exceptions, o] = await Promise.all([
+  const [rows, exceptions, o, approval] = await Promise.all([
     listWorkRegister(ctx, {
       from,
       to,
@@ -50,8 +52,13 @@ export default async function WorkRegisterPage({
     }),
     listWorkRegister(ctx, { from, to, mismatchOnly: true, take: 100 }),
     options(ctx),
+    attendanceApprovalState(ctx.orgId),
   ]);
   const manage = can(ctx.role, "operations.manage");
+  // When the company requires attendance approval, correcting a day that is already recorded needs a reason (and the day then waits for approval again).
+  const reasonField = approval.required
+    ? [{ name: "reason", label: "Reason for correcting a day that is already recorded (needed only if you change one)", span: 2 as const }]
+    : [];
   return (
     <>
       <PageHeader
@@ -182,6 +189,7 @@ export default async function WorkRegisterPage({
                 { name: "overtimeHours", label: "Overtime hours", type: "number", min: 0, max: 24 },
                 { name: "supervisor", label: "Supervisor" },
                 { name: "remarks", label: "Remarks", span: 2 },
+                ...reasonField,
               ]}
               action={recordAttendanceAction}
               submitLabel="Record"
@@ -203,6 +211,7 @@ export default async function WorkRegisterPage({
                   placeholder:
                     "date,employee_number,beat_code,status\n2026-09-22,EMP-000003,BT-00001,PRESENT",
                 },
+                ...reasonField,
               ]}
               action={importWorkRegisterAction}
               submitLabel="Import"
@@ -272,6 +281,7 @@ export default async function WorkRegisterPage({
               <TH className="text-right">OT</TH>
               <TH>Supervisor</TH>
               <TH>Recorded by</TH>
+              {approval.required && <TH>Approval</TH>}
               <TH>Flags</TH>
             </TR>
           </THead>
@@ -296,6 +306,15 @@ export default async function WorkRegisterPage({
                   {r.recordedBy}
                   <div className="text-muted-foreground">{r.source}</div>
                 </TD>
+                {approval.required && (
+                  <TD>
+                    {r.approvalStatus === "NOT_REQUIRED" ? (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    ) : (
+                      <Badge tone={approvalLabel(r.approvalStatus).tone}>{approvalLabel(r.approvalStatus).text}</Badge>
+                    )}
+                  </TD>
+                )}
                 <TD>
                   {r.locationMismatch && !r.mismatchResolved ? (
                     <Badge tone="red">Location mismatch</Badge>

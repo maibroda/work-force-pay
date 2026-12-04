@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/permissions";
 import { getRunDetail, listRecords } from "@/server/services/payroll";
 import { reconciliationFor } from "@/server/services/payroll-controls";
 import { statutoryStatus } from "@/server/services/statutory-verification";
+import { attendanceWaiting } from "@/server/services/attendance-approval";
 import { StatutoryNotice } from "@/components/statutory-notice";
 import { ReconciliationPanel } from "./reconciliation-panel";
 import { PayslipDelivery } from "./payslip-delivery";
@@ -60,6 +61,7 @@ export default async function RunPage({
   const records = await listRecords(ctx, id, sp.q);
   const statutory = await statutoryStatus(ctx, run.periodId);
   const recon = run.type === "REGULAR" ? await reconciliationFor(ctx, id) : null;
+  const waitingDays = await attendanceWaiting(ctx.orgId, run.period.startDate, run.period.endDate); // zero unless the company requires attendance approval
   const controlPolicy = recon && can(ctx.role, "settings.manage") ? { policy: recon.policy, reconciliationRequired: recon.reconciliationRequired } : null;
   const mine = run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId;
   const open = run.issues.filter((i) => !i.resolved && !i.overridden);
@@ -131,6 +133,20 @@ export default async function RunPage({
         }
       />
       <StatutoryNotice status={statutory} />
+      {waitingDays.count > 0 && ["CALCULATED", "PENDING_APPROVAL", "APPROVED"].includes(run.status) && (
+        <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
+          <b>Payroll blocked: unapproved attendance.</b> {waitingDays.count} attendance {waitingDays.count === 1 ? "day is" : "days are"} waiting for approval ({waitingDays.sites.map((s) => `${s.beatName}: ${s.count}`).join("; ")}). The figures below already
+          count {waitingDays.count === 1 ? "it" : "them"}, but this payroll cannot be submitted, approved or locked until Operations approve {waitingDays.count === 1 ? "it" : "them"}; there is no override.
+          {can(ctx.role, "attendance.approve") && (
+            <>
+              {" "}
+              <Link className="underline" href="/operations/attendance-approval">
+                Open attendance approval
+              </Link>
+            </>
+          )}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         Prepared by {run.calculatedBy ?? "—"}
         {run.submittedBy ? ` · submitted by ${run.submittedBy} on ${fmtDate(run.submittedAt)}` : ""}

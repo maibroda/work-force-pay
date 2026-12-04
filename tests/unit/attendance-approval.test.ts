@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PERMISSIONS, ROLE_PERMISSIONS, can, type Permission, type Role } from "@/lib/auth/permissions";
-import { changedFields, statusForDay, type DayValues } from "@/lib/attendance-approval";
+import { approvalLabel, changedFields, describeChange, statusForDay, type DayValues } from "@/lib/attendance-approval";
 
 const roles = Object.keys(ROLE_PERMISSIONS) as Role[];
 
@@ -65,5 +65,32 @@ describe("statusForDay: where a day starts", () => {
 
   it("is WAITING for every day when approval is on and no start date was kept", () => {
     expect(statusForDay({ required: true, from: null, day: "2001-01-01" })).toBe("WAITING");
+  });
+});
+
+describe("approvalLabel: how a status reads on a screen", () => {
+  it("uses plain words, and only WAITING is flagged as holding payroll up", () => {
+    expect(approvalLabel("NOT_REQUIRED")).toEqual({ text: "Not required", tone: "gray", holdsPayroll: false });
+    expect(approvalLabel("WAITING")).toEqual({ text: "Waiting for approval", tone: "amber", holdsPayroll: true });
+    expect(approvalLabel("APPROVED")).toEqual({ text: "Approved", tone: "green", holdsPayroll: false });
+  });
+});
+
+describe("describeChange: what a history entry says changed", () => {
+  it("names each changed value, old to new, in plain words", () => {
+    const before = { beatId: "b1", shift: "DAY", attendanceStatus: "PRESENT", hoursWorked: 12, overtimeHours: 0, supervisor: null, remarks: null, approvalStatus: "APPROVED" };
+    expect(describeChange(before, { ...before, attendanceStatus: "ABSENT", hoursWorked: 0, approvalStatus: "WAITING" })).toBe("attendance: PRESENT → ABSENT; hours: 12 → 0");
+    expect(describeChange(before, { ...before, beatId: "b2" })).toBe("site changed");
+    expect(describeChange(before, { ...before, remarks: "Sick, certificate seen" })).toBe("note: none → Sick, certificate seen");
+  });
+
+  it("says nothing for an approval or withdrawal, which change no value of the day", () => {
+    const before = { beatId: "b1", shift: "DAY", attendanceStatus: "PRESENT", hoursWorked: 12, overtimeHours: 0, supervisor: null, remarks: null, approvalStatus: "WAITING" };
+    expect(describeChange(before, { ...before, approvalStatus: "APPROVED" })).toBe("");
+  });
+
+  it("copes with a history entry that is not shaped as expected", () => {
+    expect(describeChange(null, undefined)).toBe("");
+    expect(describeChange("x", 3)).toBe("");
   });
 });

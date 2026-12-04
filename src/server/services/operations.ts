@@ -820,6 +820,8 @@ export async function supervisorToday(ctx: Ctx, dateIso: string) {
         employeeNumber: x.employee.employeeNumber,
         name: fullName(x.employee),
         status: recMap.get(`${x.employeeId}|${b.id}`)?.attendanceStatus ?? null,
+        /** Where the recorded day stands for approval (null when nothing is recorded yet). Only meaningful when the company requires approval. */
+        approval: recMap.get(`${x.employeeId}|${b.id}`)?.approvalStatus ?? null,
       }))
       .sort((a, z2) => a.employeeNumber.localeCompare(z2.employeeNumber));
     const present = staff.filter((s) => s.status === "PRESENT").length;

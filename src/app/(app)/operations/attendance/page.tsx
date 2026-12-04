@@ -1,5 +1,6 @@
 import { requirePage } from "@/lib/auth/session";
 import { supervisorToday } from "@/server/services/operations";
+import { attendanceApprovalState } from "@/server/services/attendance-approval";
 import { daysInMonth, iso } from "@/lib/dates";
 import { FilterBar, FilterField, PageHeader, Section } from "@/components/page";
 import { AttendanceSheet, MonthlyAttendanceSheet } from "@/components/attendance-sheet";
@@ -17,7 +18,7 @@ export default async function AttendancePage({
   const date = sp.date ?? iso(new Date());
   const [year, month] = date.split("-").map(Number);
   const dim = daysInMonth(year, month);
-  const all = await supervisorToday(ctx, date);
+  const [all, approval] = await Promise.all([supervisorToday(ctx, date), attendanceApprovalState(ctx.orgId)]);
   const beats = sp.beatId ? all.filter((b) => b.beat.id === sp.beatId) : all;
   const monthLabel = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-GB", {
     month: "long",
@@ -62,7 +63,7 @@ export default async function AttendancePage({
               </span>
             }
           >
-            <AttendanceSheet beatId={b.beat.id} date={date} staff={b.staff} action={bulkAttendanceAction} />
+            <AttendanceSheet beatId={b.beat.id} date={date} staff={b.staff} action={bulkAttendanceAction} approvalRequired={approval.required} />
             <details className="mt-4 rounded-md border">
               <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold text-primary">
                 Monthly attendance (quick entry) — {monthLabel}
@@ -80,6 +81,7 @@ export default async function AttendancePage({
                   daysInMonth={dim}
                   staff={b.staff}
                   action={recordMonthlyAttendanceAction}
+                  approvalRequired={approval.required}
                 />
               </div>
             </details>

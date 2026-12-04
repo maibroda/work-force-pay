@@ -5,6 +5,7 @@ import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
 import { assertPeriodEditable, FROZEN } from "./operations";
 import { approvalSettings, LEAVE_APPROVER, revisionsOf, snapshot, writeRevisions } from "./attendance-history";
+import { fullName } from "@/lib/utils";
 
 /**
  * Attendance approval (core workflow audit gap G1, the founder's decisions of 2026-12-04): a per-company switch, OFF by default. When it is on, a day of attendance is recorded as WAITING and
@@ -126,6 +127,113 @@ export async function enforceAttendanceApproved(orgId: string, period: { startDa
   throw new BusinessError(
     `${w.count} attendance ${plural(w.count, "day is", "days are")} waiting for approval (${w.sites.map((s) => `${s.beatName}: ${s.count}`).join("; ")}). Operations must approve ${plural(w.count, "it", "them")} first; this cannot be overridden.`,
   );
+}
+
+/** The company's setting as the screens read it: whether approval is required, and the date it applies from (yyyy-mm-dd). */
+export async function attendanceApprovalState(orgId: string) {
+  return approvalSettings(db, orgId);
+}
+
+export interface ApprovalRow {
+  id: string;
+  date: string;
+  employeeNumber: string;
+  name: string;
+  beatId: string;
+  beatName: string;
+  clientName: string;
+  attendanceStatus: string;
+  hoursWorked: number;
+  overtimeHours: number;
+  approval: "NOT_REQUIRED" | "WAITING" | "APPROVED";
+  recordedBy: string;
+  /** The viewer recorded or last corrected this day, so cannot approve it. */
+  own: boolean;
+  approvedBy: string | null;
+  approvedAt: Date | null;
+  /** The pay month of this day is already approved or locked: nothing about it can change. */
+  locked: boolean;
+  history: Array<{ id: string; kind: string; reason: string | null; changedBy: string; changedAt: Date; before: unknown; after: unknown }>;
+}
+
+const sameRecorder = (r: { recordedByUserId: string | null; recordedBy: string }, ctx: Ctx) => (r.recordedByUserId ? r.recordedByUserId === ctx.userId : r.recordedBy === ctx.name);
+
+async function frozenRanges(orgId: string, from: Date, to: Date) {
+  return db.payrollPeriod.findMany({ where: { organizationId: orgId, status: FROZEN, startDate: { lte: to }, endDate: { gte: from } }, select: { startDate: true, endDate: true } });
+}
+
+/** The days an approver works from, with who recorded them, whether they are the viewer's own, whether their month is closed, and the history of each. Waiting days by default. */
+export async function listAttendanceForApproval(
+  ctx: Ctx,
+  f: { from: string; to: string; beatId?: string; status?: "WAITING" | "APPROVED" | "ALL"; take?: number },
+): Promise<{ rows: ApprovalRow[]; truncated: boolean }> {
+  assertCan(ctx, "attendance.approve");
+  const from = d(f.from);
+  const to = d(f.to);
+  const take = Math.min(f.take ?? 500, 1000);
+  const status = f.status ?? "WAITING";
+  const found = await db.workRegister.findMany({
+    where: {
+      organizationId: ctx.orgId,
+      date: { gte: from, lte: to },
+      ...(f.beatId ? { beatId: f.beatId } : {}),
+      ...(status === "ALL" ? { approvalStatus: { in: ["WAITING", "APPROVED"] } } : { approvalStatus: status }),
+    },
+    include: { employee: true, beat: true, client: true },
+    orderBy: [{ date: "asc" }, { employee: { employeeNumber: "asc" } }],
+    take: take + 1,
+  });
+  const truncated = found.length > take;
+  const page = found.slice(0, take);
+  const [frozen, revisions] = await Promise.all([
+    frozenRanges(ctx.orgId, from, to),
+    page.length ? db.attendanceRevision.findMany({ where: { organizationId: ctx.orgId, workRegisterId: { in: page.map((r) => r.id) } }, orderBy: [{ changedAt: "asc" }, { id: "asc" }] }) : Promise.resolve([]),
+  ]);
+  const byRow = new Map<string, typeof revisions>();
+  for (const v of revisions) byRow.set(v.workRegisterId, [...(byRow.get(v.workRegisterId) ?? []), v]);
+  const rows: ApprovalRow[] = page.map((r) => ({
+    id: r.id,
+    date: iso(r.date),
+    employeeNumber: r.employee.employeeNumber,
+    name: fullName(r.employee),
+    beatId: r.beatId,
+    beatName: r.beat.name,
+    clientName: r.client.name,
+    attendanceStatus: r.attendanceStatus,
+    hoursWorked: Number(r.hoursWorked),
+    overtimeHours: Number(r.overtimeHours),
+    approval: r.approvalStatus,
+    recordedBy: r.recordedBy,
+    own: sameRecorder(r, ctx),
+    approvedBy: r.approvedBy,
+    approvedAt: r.approvedAt,
+    locked: frozen.some((p) => p.startDate <= r.date && p.endDate >= r.date),
+    history: (byRow.get(r.id) ?? []).map((v) => ({ id: v.id, kind: v.kind, reason: v.reason, changedBy: v.changedBy, changedAt: v.changedAt, before: v.before, after: v.after })),
+  }));
+  return { rows, truncated };
+}
+
+/** Approves every waiting day in the range (and site, if given) except the days the approver recorded or last corrected and the days in a month whose payroll is closed, and says how many of each were left. */
+export async function approveWaiting(ctx: Ctx, f: { from: string; to: string; beatId?: string }) {
+  assertCan(ctx, "attendance.approve");
+  const from = d(f.from);
+  const to = d(f.to);
+  const waiting = await db.workRegister.findMany({
+    where: { organizationId: ctx.orgId, approvalStatus: "WAITING", date: { gte: from, lte: to }, ...(f.beatId ? { beatId: f.beatId } : {}) },
+    select: { id: true, date: true, recordedBy: true, recordedByUserId: true },
+    take: 5000,
+  });
+  const frozen = await frozenRanges(ctx.orgId, from, to);
+  let skippedOwn = 0;
+  let skippedLocked = 0;
+  const ids: string[] = [];
+  for (const r of waiting) {
+    if (frozen.some((p) => p.startDate <= r.date && p.endDate >= r.date)) skippedLocked++;
+    else if (sameRecorder(r, ctx)) skippedOwn++;
+    else ids.push(r.id);
+  }
+  const approved = ids.length ? await approveAttendance(ctx, ids) : 0;
+  return { approved, skippedOwn, skippedLocked };
 }
 
 /** The history of one day (corrections with the original, approvals, withdrawals), oldest first. */
