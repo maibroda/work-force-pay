@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-299 tables and 227 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+300 tables and 229 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -298,6 +298,9 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | journalReversals | → JournalReversal[] |  |  |
 | journalApprovalRequired | Boolean |  | Whether a manual journal needs a second person's approval before it posts. |
 | invoiceApprovalRequired | Boolean |  | Whether invoices are generated as drafts that a second person approves before they post. Off: invoices post when generated. |
+| attendanceApprovalRequired | Boolean |  | Whether attendance days must be approved by Operations (never by whoever recorded them) before a payroll can be approved. Off: every day counts as it always did. |
+| attendanceApprovalFrom | DateTime |  | The first day the requirement applies to: days before it are "not required". Set when the switch is turned on. |
+| attendanceRevisions | → AttendanceRevision[] |  |  |
 | closeChecklistRequired | Boolean |  | Whether every sign-off on a period's close checklist must be done before the period can be closed. |
 | matchPricePct | Decimal |  | Three-way match: how far above the order's price (percent) a bill line may be before it needs a second person's approval. |
 | matchQtyPct | Decimal |  | Three-way match: how far above the quantity received (percent) a bill line may be. Zero means exact. |
@@ -2684,8 +2687,33 @@ Operational source of truth for WHERE an employee worked on each day.
 | mismatchResolved | Boolean |  |  |
 | resolutionNote | String |  |  |
 | recordedBy | String | yes |  |
+| recordedByUserId | String |  | The user who recorded (or last corrected) the day: the person who can never approve it. Empty on days that existed before approval was introduced. |
+| approvalStatus | AttendanceApproval |  | NOT_REQUIRED counts like APPROVED. WAITING is the only state that stops a payroll from being approved. |
+| approvedAt | DateTime |  |  |
+| approvedBy | String |  |  |
+| approvedByUserId | String |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
+
+### AttendanceRevision
+
+Append-only (a database trigger refuses any update or delete): one row for every correction, approval and withdrawal of approval of an attendance day, with the day exactly as it was and as it became. Deliberately not linked to WorkRegister, so the history survives the day being removed.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| workRegisterId | String | yes |  |
+| employeeId | String | yes |  |
+| date | DateTime | yes |  |
+| kind | AttendanceRevisionKind | yes |  |
+| reason | String |  |  |
+| before | Json | yes |  |
+| after | Json | yes |  |
+| changedBy | String | yes |  |
+| changedByUserId | String | yes |  |
+| changedAt | DateTime |  |  |
 
 ### PayrollPeriod
 
@@ -7902,6 +7930,14 @@ The two sign-offs a statutory rate change needs before it reaches any client: on
 ### PayRateProposalStatus
 
 `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`
+
+### AttendanceApproval
+
+`NOT_REQUIRED`, `WAITING`, `APPROVED`
+
+### AttendanceRevisionKind
+
+`CORRECTION`, `APPROVED`, `UNAPPROVED`
 
 ### FindingFollowUp
 

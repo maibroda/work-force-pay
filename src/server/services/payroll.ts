@@ -45,6 +45,7 @@ import { employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from 
 import { enforceVerifiedRules } from "./statutory-verification";
 import { carryOverFollowUp } from "@/lib/compliance-findings";
 import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "./policy-gate";
+import { enforceAttendanceApproved } from "./attendance-approval";
 
 const FROZEN_STATUSES = ["APPROVED", "LOCKED", "PAID", "CLOSED"] as const;
 const EXITED = ["TERMINATED", "RESIGNED", "EXITED"];
@@ -1293,6 +1294,10 @@ export async function submitForApproval(ctx: Ctx, runId: string) {
   await enforcePolicyGate(ctx, "submit", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   const blockers = await submissionBlockers(ctx.orgId, run);
   if (blockers.length) throw new BusinessError(`This payroll can't be submitted yet. ${blockers.join(" ")}`);
+  await enforceAttendanceApproved(ctx.orgId, run.period).catch((e) => {
+    if (e instanceof BusinessError) throw new BusinessError(`This payroll can't be submitted yet. ${e.message}`);
+    throw e;
+  }); // attendance approval (audit gap G1): a hard stop, no override; only when the company has switched approval on
   await db.payrollRun.update({
     where: { id: runId },
     data: { status: "PENDING_APPROVAL", submittedBy: ctx.name, submittedByUserId: ctx.userId, submittedAt: new Date() },
@@ -1312,6 +1317,7 @@ export async function approveRun(ctx: Ctx, runId: string) {
     throw new BusinessError("You prepared or submitted this payroll, so someone else has to approve it.");
   await enforceVerifiedRules(ctx, run.period.endDate, "approve");
   await enforcePolicyGate(ctx, "approve", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
+  await enforceAttendanceApproved(ctx.orgId, run.period); // attendance approval (audit gap G1): a hard stop, no override; only when the company has switched approval on
   const critical = await openCriticalCount(runId);
   if (critical)
     throw new BusinessError(
@@ -1372,6 +1378,7 @@ export async function lockRun(ctx: Ctx, runId: string) {
   if (run.status !== "APPROVED") throw new BusinessError("Only an approved payroll can be locked.");
   await enforceVerifiedRules(ctx, run.period.endDate, "lock");
   await enforcePolicyGate(ctx, "lock", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
+  await enforceAttendanceApproved(ctx.orgId, run.period); // attendance approval (audit gap G1): no override
   if (run.type === "REGULAR" && (await db.organization.findUnique({ where: { id: ctx.orgId }, select: { clientApprovalRequired: true } }))?.clientApprovalRequired) {
     const last = await db.payrollClientApproval.findFirst({ where: { runId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
     if (!last || last.decision !== "APPROVED" || last.calculationCount !== run.calculationCount)

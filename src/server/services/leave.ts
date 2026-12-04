@@ -8,6 +8,7 @@ import { hourlyLeaveDates, hourlyLeaveNotice } from "@/lib/payroll/hourly-leave"
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { assertPeriodEditable, deploymentOn } from "./operations";
+import { approvalSettings, LEAVE_APPROVER, snapshot, startStatus, writeRevisions } from "./attendance-history";
 import { payrollRuleFor } from "./statutory";
 
 const todayUtc = () => d(iso(new Date()));
@@ -318,6 +319,7 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
   return db.$transaction(async (tx) => {
     let marked = 0;
     const skipped: string[] = [];
+    const attendance = await approvalSettings(tx, ctx.orgId);
     if (decision === "APPROVED") {
       const policy = await getLeavePolicy(ctx.orgId, tx);
       const beats = new Map<string, { id: string; clientId: string; contractId: string } | null>();
@@ -343,6 +345,8 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
           skipped.push(`${iso(date)} (already recorded as worked)`);
           continue;
         }
+        // Approved leave has been approved already, so its days never wait for attendance approval (when the company requires it, they count as approved at once).
+        const autoApprove = startStatus(attendance, iso(date)) === "WAITING";
         const data = {
           clientId: beat.clientId,
           contractId: beat.contractId,
@@ -358,9 +362,16 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
           locationMismatch: false,
           mismatchResolved: false,
           recordedBy: ctx.name,
+          recordedByUserId: ctx.userId,
+          approvalStatus: autoApprove ? ("APPROVED" as const) : ("NOT_REQUIRED" as const),
+          approvedAt: autoApprove ? new Date() : null,
+          approvedBy: autoApprove ? LEAVE_APPROVER : null,
+          approvedByUserId: null,
         };
-        if (existing) await tx.workRegister.update({ where: { id: existing.id }, data });
-        else
+        if (existing) {
+          const updated = await tx.workRegister.update({ where: { id: existing.id }, data });
+          await writeRevisions(tx, ctx, [{ workRegisterId: existing.id, employeeId: req.employeeId, date, kind: "CORRECTION", reason: `Approved leave (request ${req.id})`, before: snapshot(existing), after: snapshot(updated) }]); // the day as it was recorded is kept
+        } else
           await tx.workRegister.create({
             data: { organizationId: ctx.orgId, employeeId: req.employeeId, date, ...data },
           });

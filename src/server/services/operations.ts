@@ -5,8 +5,10 @@ import { addDays, d, daysInMonth, eachDay, iso, monthEnd, monthStart } from "@/l
 import { num } from "@/lib/money";
 import { fullName } from "@/lib/utils";
 import { buildLocationRanges, type AttendanceStatus } from "@/lib/payroll/engine";
+import { changedFields, type DayValues } from "@/lib/attendance-approval";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { approvalSettings, snapshot, startStatus, writeRevisions } from "./attendance-history";
 import { recomputeBeatStatus } from "./clients";
 
 export const LOCATION_MISMATCH =
@@ -15,7 +17,7 @@ export const CLIENT_MISMATCH = "Client mismatch detected.";
 
 // ─────────────────────────── Locked-period guard ───────────────────────────
 
-const FROZEN: Prisma.PayrollPeriodWhereInput["status"] = { in: ["APPROVED", "LOCKED", "PAID", "CLOSED"] };
+export const FROZEN: Prisma.PayrollPeriodWhereInput["status"] = { in: ["APPROVED", "LOCKED", "PAID", "CLOSED"] };
 
 /** Once Finance approves & locks payroll, normal operational modifications stop. */
 export async function assertPeriodEditable(tx: Tx, orgId: string, date: Date) {
@@ -386,12 +388,18 @@ export interface RecordResult {
   errors: string[];
 }
 
+/**
+ * Records days of attendance. A day that already exists is CORRECTED only if a value actually changes (saving the same values again does nothing). Every correction keeps the original in the attendance
+ * history. When the company requires attendance approval, a correction needs `reason`, and the day (new or corrected) waits for Operations to approve it; otherwise days need no approval.
+ */
 export async function recordAttendance(
   ctx: Ctx,
   entries: AttendanceInput[],
   source: "MANUAL" | "IMPORT" | "SUPERVISOR" = "MANUAL",
+  opts: { reason?: string } = {},
 ): Promise<RecordResult> {
   assertCan(ctx, "attendance.record");
+  const reason = opts.reason?.trim() || null;
   const parsed = entries.map((e) => attendanceSchema.parse(e));
   const result: RecordResult = { saved: 0, mismatches: [], errors: [] };
   const beatIds = [...new Set(parsed.map((p) => p.beatId))];
@@ -406,6 +414,7 @@ export async function recordAttendance(
   }
   await db.$transaction(
     async (tx) => {
+      const settings = await approvalSettings(tx, ctx.orgId);
       for (const e of parsed) {
         const beat = beatMap.get(e.beatId);
         if (!beat) {
@@ -439,23 +448,41 @@ export async function recordAttendance(
           locationMismatch: mismatch,
           mismatchResolved: false,
           recordedBy: ctx.name,
+          recordedByUserId: ctx.userId,
         };
         if (existing) {
-          await tx.workRegister.update({ where: { id: existing.id }, data });
-          await logAudit(
-            ctx,
-            {
-              action: "ATTENDANCE_CHANGE",
-              entity: "WorkRegister",
-              entityId: existing.id,
-              oldValue: { beatId: existing.beatId, status: existing.attendanceStatus },
-              newValue: { beatId: beat.id, status: e.status },
-            },
-            tx,
-          );
+          const before: DayValues = { beatId: existing.beatId, shift: existing.shift, attendanceStatus: existing.attendanceStatus, hoursWorked: Number(existing.hoursWorked), overtimeHours: Number(existing.overtimeHours), supervisor: existing.supervisor, remarks: existing.remarks };
+          const after: DayValues = { beatId: beat.id, shift: e.shift, attendanceStatus: e.status, hoursWorked: Number(data.hoursWorked), overtimeHours: e.overtimeHours, supervisor: data.supervisor ?? existing.supervisor, remarks: e.remarks === undefined ? existing.remarks : e.remarks };
+          const fields = changedFields(before, after);
+          if (!fields.length) {
+            // The same values saved again: not a correction. Nothing is recorded and an approval stands; only what is worked out from the assignment (client, contract, category, location flag) is kept current.
+            const derived = { clientId: beat.clientId, contractId: beat.contractId, categoryId: data.categoryId, locationMismatch: mismatch };
+            if (existing.clientId !== derived.clientId || existing.contractId !== derived.contractId || existing.categoryId !== derived.categoryId || existing.locationMismatch !== mismatch)
+              await tx.workRegister.update({ where: { id: existing.id }, data: { ...derived, ...(mismatch !== existing.locationMismatch ? { mismatchResolved: false } : {}) } });
+          } else {
+            if (settings.required && !reason)
+              throw new BusinessError(`A reason is needed to correct attendance that is already recorded (${emp.employeeNumber}, ${e.date}). Nothing was changed.`);
+            const next = startStatus(settings, e.date);
+            await tx.workRegister.update({ where: { id: existing.id }, data: { ...data, approvalStatus: next, approvedAt: null, approvedBy: null, approvedByUserId: null } });
+            await writeRevisions(tx, ctx, [
+              { workRegisterId: existing.id, employeeId: emp.id, date, kind: "CORRECTION", reason, before: snapshot(existing), after: snapshot({ ...after, approvalStatus: next }) },
+            ]);
+            await logAudit(
+              ctx,
+              {
+                action: "ATTENDANCE_CHANGE",
+                entity: "WorkRegister",
+                entityId: existing.id,
+                oldValue: { beatId: existing.beatId, status: existing.attendanceStatus, approval: existing.approvalStatus, fields },
+                newValue: { beatId: beat.id, status: e.status, approval: next },
+                reason: reason ?? undefined,
+              },
+              tx,
+            );
+          }
         } else {
           await tx.workRegister.create({
-            data: { organizationId: ctx.orgId, employeeId: emp.id, date, ...data },
+            data: { organizationId: ctx.orgId, employeeId: emp.id, date, ...data, approvalStatus: startStatus(settings, e.date) },
           });
         }
         result.saved++;
@@ -509,6 +536,8 @@ export async function recordMonthlyAttendance(
     year: number | string;
     month: number | string;
     rows: Array<{ employeeId: string; daysWorked: number | string }>;
+    /** Needed when the company requires attendance approval and the entry changes days already recorded. */
+    reason?: string;
   },
 ): Promise<RecordResult & { summary: MonthlyAttendanceRow[] }> {
   assertCan(ctx, "attendance.record");
@@ -569,12 +598,12 @@ export async function recordMonthlyAttendance(
     });
   }
   if (!entries.length) throw new BusinessError("No employees to update for this month.");
-  const result = await recordAttendance(ctx, entries, ctx.role === "SUPERVISOR" ? "SUPERVISOR" : "MANUAL");
+  const result = await recordAttendance(ctx, entries, ctx.role === "SUPERVISOR" ? "SUPERVISOR" : "MANUAL", { reason: raw.reason });
   return { ...result, summary };
 }
 
 /** CSV columns: date,employee_number,beat_code,status[,hours,overtime_hours,shift,remarks] */
-export async function importWorkRegisterCsv(ctx: Ctx, csv: string): Promise<RecordResult> {
+export async function importWorkRegisterCsv(ctx: Ctx, csv: string, reason?: string): Promise<RecordResult> {
   const lines = csv
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -623,7 +652,7 @@ export async function importWorkRegisterCsv(ctx: Ctx, csv: string): Promise<Reco
     });
   });
   const res = entries.length
-    ? await recordAttendance(ctx, entries, "IMPORT")
+    ? await recordAttendance(ctx, entries, "IMPORT", { reason })
     : { saved: 0, mismatches: [], errors: [] };
   return { ...res, errors: [...errors, ...res.errors] };
 }
@@ -666,15 +695,27 @@ export async function resolveMismatch(ctx: Ctx, raw: z.input<typeof resolveSchem
       throw new BusinessError(
         "Employee has no assignment on this date — accept as relief or deploy the employee first.",
       );
-    await db.workRegister.update({
-      where: { id: row.id },
-      data: {
-        beatId: dep.beatId,
-        clientId: dep.clientId,
-        contractId: dep.contractId,
-        locationMismatch: false,
-        resolutionNote: v.note,
-      },
+    // Moving a day to another site changes what the client is billed and where the guard is costed, so it is a correction: the original is kept, and the day waits for approval again when approval is required. The note is the reason.
+    await db.$transaction(async (tx) => {
+      const settings = await approvalSettings(tx, ctx.orgId);
+      const next = startStatus(settings, iso(row.date));
+      const updated = await tx.workRegister.update({
+        where: { id: row.id },
+        data: {
+          beatId: dep.beatId,
+          clientId: dep.clientId,
+          contractId: dep.contractId,
+          locationMismatch: false,
+          resolutionNote: v.note,
+          approvalStatus: next,
+          approvedAt: null,
+          approvedBy: null,
+          approvedByUserId: null,
+          recordedBy: ctx.name,
+          recordedByUserId: ctx.userId,
+        },
+      });
+      await writeRevisions(tx, ctx, [{ workRegisterId: row.id, employeeId: row.employeeId, date: row.date, kind: "CORRECTION", reason: v.note, before: snapshot(row), after: snapshot(updated) }]);
     });
   } else {
     await db.workRegister.update({
