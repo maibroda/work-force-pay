@@ -32,6 +32,7 @@ const OLD_ANALYTICS: Record<string, Permission> = {
   "/analytics/client-cost": "analytics.view",
   "/analytics/profitability": "analytics.view",
   "/analytics/contract-profitability": "analytics.view",
+  "/analytics/profitability-trend": "analytics.view", // added with profitability by month (audit gap G6)
   "/analytics/cost-centers": "analytics.view",
   "/analytics/variance": "analytics.view",
   "/analytics/locations": "analytics.view",
