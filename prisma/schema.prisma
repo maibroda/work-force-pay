@@ -916,6 +916,11 @@ model Organization {
   journalApprovalRequired   Boolean                    @default(true)
   /// Whether invoices are generated as drafts that a second person approves before they post. Off: invoices post when generated.
   invoiceApprovalRequired   Boolean                    @default(false)
+  /// Whether attendance days must be approved by Operations (never by whoever recorded them) before a payroll can be approved. Off: every day counts as it always did.
+  attendanceApprovalRequired Boolean                   @default(false)
+  /// The first day the requirement applies to: days before it are "not required". Set when the switch is turned on.
+  attendanceApprovalFrom    DateTime?                  @db.Date
+  attendanceRevisions       AttendanceRevision[]
   /// Whether every sign-off on a period's close checklist must be done before the period can be closed.
   closeChecklistRequired    Boolean                    @default(false)
   /// Three-way match: how far above the order's price (percent) a bill line may be before it needs a second person's approval.
@@ -3791,12 +3796,53 @@ model WorkRegister {
   mismatchResolved Boolean          @default(false)
   resolutionNote   String?
   recordedBy       String
+  /// The user who recorded (or last corrected) the day: the person who can never approve it. Empty on days that existed before approval was introduced.
+  recordedByUserId String?
+  /// NOT_REQUIRED counts like APPROVED. WAITING is the only state that stops a payroll from being approved.
+  approvalStatus   AttendanceApproval @default(NOT_REQUIRED)
+  approvedAt       DateTime?
+  approvedBy       String?
+  approvedByUserId String?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
   @@unique([organizationId, employeeId, date])
   @@index([organizationId, date])
   @@index([organizationId, beatId, date])
+  @@index([organizationId, approvalStatus, date])
+}
+
+enum AttendanceApproval {
+  NOT_REQUIRED
+  WAITING
+  APPROVED
+}
+
+enum AttendanceRevisionKind {
+  CORRECTION
+  APPROVED
+  UNAPPROVED
+}
+
+/// Append-only (a database trigger refuses any update or delete): one row for every correction, approval and withdrawal of approval of an attendance day, with the day exactly as it was and as it became.
+/// Deliberately not linked to WorkRegister, so the history survives the day being removed.
+model AttendanceRevision {
+  id              String                 @id @default(cuid())
+  organizationId  String
+  organization    Organization           @relation(fields: [organizationId], references: [id])
+  workRegisterId  String
+  employeeId      String
+  date            DateTime               @db.Date
+  kind            AttendanceRevisionKind
+  reason          String?
+  before          Json
+  after           Json
+  changedBy       String
+  changedByUserId String
+  changedAt       DateTime               @default(now())
+
+  @@index([organizationId, workRegisterId])
+  @@index([organizationId, employeeId, date])
 }
 
 // ─────────────────────────────── PAYROLL ───────────────────────────────
