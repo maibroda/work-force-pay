@@ -57,7 +57,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
   - **Not done here:** ending deployments when someone exits (so exited staff leave the lists), and a different person taking over a post. Both need your word first.
   - Tests: six integration tests (original kept with reason and link; every date reader sees only the new deployment; strength counted once; history still lists it; the usual path unchanged; another company sees none of it). The migration was run up, down and up again on a seeded copy with no change to the 116 existing deployments and no difference from the schema.
 
-## Not yet merged: attendance approval screens (branch g1g2-attendance-screens, no migration)
+## Merged in #304 (no migration): attendance approval screens
 
 - **Screens for the attendance approval engine (gaps G1 and G2). WITH THE COMPANY SWITCH OFF, WHICH IS THE DEFAULT, NOTHING CHANGES FOR ANYONE EXCEPT THAT APPROVERS SEE A NEW PAGE EXPLAINING THE SWITCH IS OFF.** No database change and no pay change; this only adds screens over the engine merged in #302 and #303.
   - **Attendance approval page** (Operations menu, for Operations and Company Administrator): choose dates, site and status; see the days waiting by site; tick days and approve them, or press "Approve everything waiting here (except my own)". Days you recorded or last corrected yourself, and days in a month already locked for payroll, cannot be ticked. A ticked approved day can be withdrawn, with a reason. Each day shows its history (original and corrected values, who, when, why).
