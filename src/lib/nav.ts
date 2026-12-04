@@ -577,6 +577,7 @@ export const ANALYTICS_AREA: Area = {
     { group: "Payroll & workforce cost", href: "/analytics/client-cost", label: "Client cost", perm: "analytics.view" },
     { group: "Profitability", href: "/analytics/profitability", label: "Client profitability", perm: "analytics.view" },
     { group: "Profitability", href: "/analytics/contract-profitability", label: "Contract profitability", perm: "analytics.view" },
+    { group: "Profitability", href: "/analytics/profitability-trend", label: "Profitability by month", perm: "analytics.view" },
     { group: "Profitability", href: "/analytics/cost-centers", label: "Cost center P&L", perm: "analytics.view" },
     { group: "Analysis", href: "/analytics/variance", label: "Variance analysis", perm: "analytics.view" },
     { group: "Analysis", href: "/analytics/locations", label: "Location analytics", perm: "analytics.view" },

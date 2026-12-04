@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { contractProfitability, resolveRun } from "@/server/services/reports";
 import { options, runOptions } from "@/server/options";
@@ -24,6 +25,11 @@ export default async function ContractProfitabilityPage({
         title="Contract profitability"
         description="Revenue and cost broken down by employee category, other (statutory-style) costs shown individually, and a flat back-office overhead allocation — Gross Contribution before back office, Net Contribution after."
       />
+      <p className="no-print mb-3 text-sm">
+        <Link className="text-primary underline" href="/analytics/profitability-trend">
+          See these figures month by month, by site, with an unprofitable-contract flag
+        </Link>
+      </p>
       <RunPicker
         runs={runs}
         runId={run?.id}
