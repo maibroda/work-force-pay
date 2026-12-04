@@ -49,7 +49,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `fix-alerts-column-heading`, no migration)
+## Merged in #298 (no migration)
+
+- **Core workflow audit: an end-to-end test of the whole chain, and a written gap analysis. THIS CHANGES NO PAY, NO FIGURE, NO RECORD AND NO SCREEN, AND NEEDS NO MIGRATION.** The document is `docs/plans/core-workflow-audit.md` (status of the seven modules, ten gaps, the decisions D1 to D8 that need you, and a proposed order).
+  - **The test** (`tests/integration/core-workflow-chain.test.ts`) takes one invented employee from registration to contract profitability with the real services: statutory profile, client, contract, rate and site, deployment, 31 days of attendance, payroll made, approved by someone else and locked, the client invoice from the contract rate, a half payment, the outstanding balance in the invoice, the statement and the ageing, and profitability reconciled to the invoice and to the payroll. It also checks the refusals (wrong roles, duplicates, over-allocation, an exited employee). Seven `it.todo` entries name the gaps so they are not forgotten; nothing missing is pinned as if it worked.
+  - **It runs in a company of its own.** The first version used the shared demo company and failed twice in CI because other test files leave data there (payroll months and employees that raise critical payroll findings). That is a lesson for any future test that approves a payroll: use `isolatedOrg()` with `copyStatutoryRules`.
+  - **Not built, waiting for your decisions:** an attendance verify-and-approve step, keeping the original attendance record on a correction, clock times, shifts and rosters, a leave-conflict check, profitability by month and site, and the split of invoiced, recognised and collected revenue.
+
+## Merged in #297 (no migration)
 
 - **HR alerts page: the second column of the alerts table is now headed "Value" instead of a second "Figure".** Found in the browser check of the analytics screens. Wording only: no figure, record or access changes.
 
