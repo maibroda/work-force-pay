@@ -5,10 +5,15 @@ import { CURRENCIES, CURRENCY_CODES } from "@/lib/money";
 import { KV, PageHeader, Section } from "@/components/page";
 import { SmartForm } from "@/components/smart-form";
 import { updateOrganizationAction } from "@/app/actions/workforce";
+import { setAttendanceApprovalAction } from "@/app/actions/attendance-approval";
+import { attendanceApprovalState } from "@/server/services/attendance-approval";
+import { AttendanceApprovalSwitch } from "@/components/attendance-approval-switch";
+import { iso } from "@/lib/dates";
 
 export default async function OrganizationPage() {
   const ctx = await requirePage();
   const org = await db.organization.findUniqueOrThrow({ where: { id: ctx.orgId } });
+  const attendance = await attendanceApprovalState(ctx.orgId);
   return (
     <>
       <PageHeader
@@ -26,6 +31,9 @@ export default async function OrganizationPage() {
             ["Currency", `${org.currency} (${CURRENCIES[org.currency as keyof typeof CURRENCIES]?.symbol ?? org.currency})`],
           ]}
         />
+      </Section>
+      <Section title="Attendance approval" description="Whether recorded days of attendance must be approved by Operations (never by whoever recorded them) before a payroll can be approved. Off until you switch it on.">
+        <AttendanceApprovalSwitch required={attendance.required} from={attendance.from} canChange={can(ctx.role, "settings.manage")} today={iso(new Date())} setAction={setAttendanceApprovalAction} />
       </Section>
       {can(ctx.role, "settings.manage") && (
         <Section

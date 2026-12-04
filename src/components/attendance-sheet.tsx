@@ -2,11 +2,22 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
+import { approvalLabel } from "@/lib/attendance-approval";
 import { toast } from "./toaster";
 import type { ActionResult } from "@/lib/action-result";
 
 const STATUSES = ["PRESENT", "LATE", "ABSENT", "LEAVE", "OFF", "SUSPENDED"] as const;
+
+/** Shown when the company requires attendance approval: a day that is already recorded can only be changed with a reason, and then waits for approval again. */
+function ReasonBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block text-xs">
+      <span className="mb-1 block text-muted-foreground">Reason for changing a day that is already recorded (needed only if you change one; the day then waits for approval again)</span>
+      <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="For example: guard was on sick leave, certificate seen" />
+    </label>
+  );
+}
 
 /** Mark attendance for every employee deployed at a beat on a date (attendance is recorded against the LOCATION). */
 export function AttendanceSheet({
@@ -15,15 +26,19 @@ export function AttendanceSheet({
   staff,
   action,
   compact,
+  approvalRequired,
 }: {
   beatId: string;
   date: string;
-  staff: Array<{ employeeId: string; employeeNumber: string; name: string; status: string | null }>;
-  action: (entries: Array<Record<string, unknown>>) => Promise<ActionResult>;
+  staff: Array<{ employeeId: string; employeeNumber: string; name: string; status: string | null; approval?: "NOT_REQUIRED" | "WAITING" | "APPROVED" | null }>;
+  action: (entries: Array<Record<string, unknown>>, reason?: string) => Promise<ActionResult>;
   compact?: boolean;
+  /** The company requires attendance approval: shows each day's approval state and asks for a reason when a recorded day is changed. */
+  approvalRequired?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [reason, setReason] = useState("");
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(staff.map((s) => [s.employeeId, s.status ?? "PRESENT"])),
   );
@@ -31,6 +46,7 @@ export function AttendanceSheet({
     start(async () => {
       const r = await action(
         staff.map((s) => ({ employeeId: s.employeeId, beatId, date, status: values[s.employeeId] })),
+        reason.trim() || undefined,
       );
       toast(r.ok, r.ok ? (r.message ?? "Saved") : (r.error ?? "Failed"));
       if (r.ok) router.refresh();
@@ -48,6 +64,9 @@ export function AttendanceSheet({
               {!s.status && !compact && (
                 <span className="ml-2 text-[11px] text-amber-700">not yet recorded</span>
               )}
+              {approvalRequired && s.approval && s.approval !== "NOT_REQUIRED" && (
+                <span className={`ml-2 text-[11px] ${approvalLabel(s.approval).holdsPayroll ? "text-amber-700" : "text-emerald-700"}`}>{approvalLabel(s.approval).text.toLowerCase()}</span>
+              )}
             </span>
             <Select
               aria-label={`Status for ${s.employeeNumber}`}
@@ -62,6 +81,7 @@ export function AttendanceSheet({
           </li>
         ))}
       </ul>
+      {approvalRequired && <ReasonBox value={reason} onChange={setReason} />}
       <div className="flex gap-2">
         <Button
           size="sm"
@@ -92,6 +112,7 @@ export function MonthlyAttendanceSheet({
   daysInMonth,
   staff,
   action,
+  approvalRequired,
 }: {
   beatId: string;
   year: number;
@@ -103,10 +124,13 @@ export function MonthlyAttendanceSheet({
     year: number,
     month: number,
     rows: Array<{ employeeId: string; daysWorked: number }>,
+    reason?: string,
   ) => Promise<ActionResult>;
+  approvalRequired?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [reason, setReason] = useState("");
   const [values, setValues] = useState<Record<string, number>>(() =>
     Object.fromEntries(staff.map((s) => [s.employeeId, daysInMonth])),
   );
@@ -117,6 +141,7 @@ export function MonthlyAttendanceSheet({
         year,
         month,
         staff.map((s) => ({ employeeId: s.employeeId, daysWorked: values[s.employeeId] })),
+        reason.trim() || undefined,
       );
       toast(r.ok, r.ok ? (r.message ?? "Saved") : (r.error ?? "Failed"));
       if (r.ok) router.refresh();
@@ -159,6 +184,7 @@ export function MonthlyAttendanceSheet({
           </li>
         ))}
       </ul>
+      {approvalRequired && <ReasonBox value={reason} onChange={setReason} />}
       <div className="flex gap-2">
         <Button
           size="sm"

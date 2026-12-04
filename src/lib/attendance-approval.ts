@@ -38,3 +38,31 @@ export function statusForDay(o: { required: boolean; from: string | null; day: s
   if (o.from && o.day < o.from) return "NOT_REQUIRED";
   return "WAITING";
 }
+
+/** How a status reads on a screen. Only WAITING holds a payroll up. */
+export function approvalLabel(status: ApprovalStatus): { text: string; tone: "gray" | "amber" | "green"; holdsPayroll: boolean } {
+  if (status === "WAITING") return { text: "Waiting for approval", tone: "amber", holdsPayroll: true };
+  if (status === "APPROVED") return { text: "Approved", tone: "green", holdsPayroll: false };
+  return { text: "Not required", tone: "gray", holdsPayroll: false };
+}
+
+const FIELD_WORDS: Array<[key: string, word: string]> = [
+  ["attendanceStatus", "attendance"],
+  ["hoursWorked", "hours"],
+  ["overtimeHours", "overtime hours"],
+  ["shift", "shift"],
+  ["supervisor", "supervisor"],
+  ["remarks", "note"],
+];
+
+/** What a history entry changed, old to new, in plain words (for example "attendance: PRESENT → ABSENT; hours: 12 → 0"). An approval or its withdrawal changes no value of the day, so says nothing. */
+export function describeChange(before: unknown, after: unknown): string {
+  if (!before || !after || typeof before !== "object" || typeof after !== "object") return "";
+  const b = before as Record<string, unknown>;
+  const a = after as Record<string, unknown>;
+  const show = (v: unknown) => (v === null || v === undefined || v === "" ? "none" : String(v));
+  const parts: string[] = [];
+  for (const [key, word] of FIELD_WORDS) if (show(b[key]) !== show(a[key])) parts.push(`${word}: ${show(b[key])} → ${show(a[key])}`);
+  if (b.beatId !== a.beatId) parts.push("site changed");
+  return parts.join("; ");
+}

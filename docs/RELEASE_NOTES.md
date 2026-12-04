@@ -49,6 +49,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged: attendance approval screens (branch g1g2-attendance-screens, no migration)
+
+- **Screens for the attendance approval engine (gaps G1 and G2). WITH THE COMPANY SWITCH OFF, WHICH IS THE DEFAULT, NOTHING CHANGES FOR ANYONE EXCEPT THAT APPROVERS SEE A NEW PAGE EXPLAINING THE SWITCH IS OFF.** No database change and no pay change; this only adds screens over the engine merged in #302 and #303.
+  - **Attendance approval page** (Operations menu, for Operations and Company Administrator): choose dates, site and status; see the days waiting by site; tick days and approve them, or press "Approve everything waiting here (except my own)". Days you recorded or last corrected yourself, and days in a month already locked for payroll, cannot be ticked. A ticked approved day can be withdrawn, with a reason. Each day shows its history (original and corrected values, who, when, why).
+  - **Switch in settings:** the switch, with its start date, is on the approval page and on Settings, Organization, for those who hold the settings right.
+  - **Reason box:** on the attendance sheet, the supervisor's page, the monthly sheet, the work register form and the CSV import, a reason box appears only when the switch is on; saving a changed existing day without a reason is refused by the engine as before.
+  - **Payroll blocked message:** a payroll run shows a plain amber message naming the sites and the number of days still waiting, with a link to the approval page for approvers.
+  - Tests: new integration tests (list by role and filter, own and locked days, approve-all counts, cross-company) and unit tests for the labels and the change wording.
+
 ## Merged in #302, with a follow-up (one migration: 20270121090000_attendance_approval)
 
 - **Follow-up (branch g1g2-admin-approver, no migration): the Company Administrator may approve attendance too.** You answered "yes" on 2026-12-04 to the question below, so the right `attendance.approve` is now held by the Operations role **and the Company Administrator** (and nobody else: not the platform's super administrator, finance, payroll, HR, the auditor or a supervisor). The same rules apply to the administrator as to Operations: **never a day they recorded or last corrected themselves**, never another company's days, never a month whose payroll is approved, and every approval is audited. This means a company with a single Operations user is not stuck: the administrator approves that user's corrections. It changes who can click "approve", not any pay figure. Tests: the right is held by exactly those two roles; the administrator approves, withdraws and is refused on their own day and on another company's days. At the same time you confirmed two readings that need no change: days dated before the start date stay "not required" when corrected later, and an edit to an approved day with a reason sends it back to waiting (taken as your "yes" to the choice between that and "unapprove first"; say if you meant the other).
