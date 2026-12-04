@@ -49,7 +49,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch `g6-profitability-trend`, no migration)
+## Merged in #300 (no migration)
 
 - **Profitability by month: a new read-only screen (Analytics, Profitability, "Profitability by month") that shows each contract's revenue, cost and contribution month by month, by site, with an unprofitable-contract flag. THIS CHANGES NO PAY, NO FIGURE, NO RECORD AND NO PERMISSION, AND NEEDS NO MIGRATION.** This is gap G6 of the core workflow audit (`docs/plans/core-workflow-audit.md`). It writes nothing, not even an audit entry.
   - **Which payrolls count:** only payrolls that are **locked or paid** (the same rule invoices, bank files and the ledger use), including a supplementary payroll that is locked or paid, in the month of the payroll period. A payroll that is still being prepared, awaiting approval, approved but not locked, or superseded is left out, so recalculating a draft can never move a figure here. On the demo company this means September 2026 (approved) and the calculated Supplementary #2 for August are not counted.
