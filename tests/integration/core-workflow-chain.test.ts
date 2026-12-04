@@ -11,7 +11,9 @@ import { approveRun, createPeriod, lockRun, runPayroll, submitForApproval } from
 import { generateInvoices } from "@/server/services/billing";
 import { clientStatement, receivablesAgeing, recordClientReceipt } from "@/server/services/receipts";
 import { contractProfitability } from "@/server/services/reports";
-import { ctxFor, explainVariances, uid } from "../helpers";
+import type { Ctx } from "@/lib/auth/context";
+import { copyStatutoryRules } from "@/server/services/statutory";
+import { explainVariances, isolatedOrg, uid } from "../helpers";
 
 /**
  * CORE WORKFLOW CHAIN (the audit of 2026-12-03): one invented employee taken through the whole lifecycle with the real services, no shortcuts:
@@ -20,20 +22,36 @@ import { ctxFor, explainVariances, uid } from "../helpers";
  * It checks that every figure reconciles to the same underlying records, that the refusals hold (duplicates, over-allocation, wrong roles), and that the audit trail is written.
  *
  * Steps the application does NOT yet support are listed as `it.todo` at the bottom (see docs/plans/core-workflow-audit.md); they are not asserted so that this file does not pin a missing behaviour.
- * March and April 2085 are used because no other test file mentions 2085 (checked by searching tests, src and prisma for the year; other files that share the demo company use 2043-2083), and a payroll month on the shared demo company can only be used by one file. Invented data only.
+ * March and April 2085 are used inside this test's own company (see world()), so no other file can collide with them. Invented data only.
  */
 const YEAR = 2085;
 const MONTH = 3;
 
+/** A real user (so maker and checker are different people in the audit log) with the given role, in the given company. */
+async function actor(orgId: string, role: Ctx["role"], tag: string): Promise<Ctx> {
+  const u = await db.user.create({ data: { organizationId: orgId, email: `chain.${role.toLowerCase()}.${tag}@chain.test`.toLowerCase(), name: `Chain ${role}`, role, passwordHash: "x" } });
+  return { userId: u.id, orgId, role, name: u.name, email: u.email, employeeId: null };
+}
+
+/**
+ * The whole chain runs in its OWN company, with a copy of the demo company's statutory rules. The seeded demo company is shared by every test file and they all run at the
+ * same time against one database: another file's hourly or holiday-adjustment employees raise CRITICAL payroll findings there, which blocked this payroll's approval in CI
+ * (found 2026-12-03). A company of its own cannot be reached by any other file.
+ */
 async function world() {
-  const admin = await ctxFor("COMPANY_ADMIN");
-  const hr = await ctxFor("HR_ADMIN");
-  const ops = await ctxFor("OPERATIONS");
-  const payroll = await ctxFor("PAYROLL_ADMIN");
-  const fin = await ctxFor("FINANCE");
+  const t = await isolatedOrg();
+  const dss = await db.organization.findUniqueOrThrow({ where: { code: "DSS" } });
+  await db.$transaction((tx) => copyStatutoryRules(tx, dss.id, t.org.id));
   const tag = uid();
-  const cat = await db.employeeCategory.findFirstOrThrow({ where: { organizationId: admin.orgId, code: "GUARD" } });
-  const pfaRow = await db.pensionFundAdministrator.findFirstOrThrow({ where: { organizationId: admin.orgId } }); // the application only accepts an administrator from the company's own list
+  const admin = await actor(t.org.id, "COMPANY_ADMIN", tag);
+  const hr = await actor(t.org.id, "HR_ADMIN", tag);
+  const ops = await actor(t.org.id, "OPERATIONS", tag);
+  const payroll = await actor(t.org.id, "PAYROLL_ADMIN", tag);
+  const fin = await actor(t.org.id, "FINANCE", tag);
+  const auditor = await actor(t.org.id, "AUDITOR", tag);
+  const sales = await actor(t.org.id, "SALES_REP", tag);
+  const cat = { id: t.guardId };
+  const pfaRow = await db.pensionFundAdministrator.create({ data: { organizationId: t.org.id, name: `Chain PFA ${tag}`, createdBy: "Test" } }); // the application only accepts an administrator from the company's own list
 
   // 2. compensation: a salary structure and the contract's rate (what the client pays) for the category
   const structure = await createStructure(payroll, {
@@ -64,7 +82,7 @@ async function world() {
     accountNumber: `71${String(Date.now()).slice(-8)}`,
     accountName: `CHAIN WORKER ${tag}`,
   });
-  return { admin, hr, ops, payroll, fin, tag, cat, client, contract, beat, emp };
+  return { admin, hr, ops, payroll, fin, auditor, sales, tag, cat, client, contract, beat, emp };
 }
 
 describe("employee -> deployment -> attendance -> payroll -> invoice -> receipt -> profitability", () => {
@@ -106,7 +124,8 @@ describe("employee -> deployment -> attendance -> payroll -> invoice -> receipt 
     expect(num(rec.daysWorked)).toBeLessThanOrEqual(31);
     expect(num(rec.netPay)).toBeGreaterThan(0);
     expect(num(rec.totalEarnings) - num(rec.totalDeductions)).toBeCloseTo(num(rec.netPay), 2);
-    expect(await db.payrollValidationIssue.count({ where: { runId: run.id, severity: "CRITICAL", overridden: false } })).toBe(0);
+    const blocking = await db.payrollValidationIssue.findMany({ where: { runId: run.id, severity: "CRITICAL", overridden: false }, select: { code: true, category: true, message: true } });
+    expect(blocking).toEqual([]); // listing them (not just counting) makes a failure explain itself
     await explainVariances(w.payroll, run.id);
     await submitForApproval(w.payroll, run.id);
     await expect(approveRun(w.payroll, run.id)).rejects.toThrow(); // the preparer cannot approve their own payroll
@@ -161,8 +180,7 @@ describe("employee -> deployment -> attendance -> payroll -> invoice -> receipt 
 
   it("refuses roles that must not do a step, and records nothing for the refusal", async () => {
     const w = await world();
-    const auditor = await ctxFor("AUDITOR");
-    const sales = await ctxFor("SALES_REP");
+    const { auditor, sales } = w;
     await expect(recordAttendance(auditor, [{ employeeId: w.emp.id, beatId: w.beat.id, date: `${YEAR}-04-02`, status: "PRESENT", shift: "DAY" }])).rejects.toThrow();
     await expect(deployEmployee(auditor, { employeeId: w.emp.id, beatId: w.beat.id, startDate: `${YEAR}-04-01` })).rejects.toThrow();
     await expect(recordClientReceipt(sales, { clientId: w.client.id, amount: 100, receivedDate: iso(new Date()), allocations: [] })).rejects.toThrow();
