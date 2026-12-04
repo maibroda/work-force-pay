@@ -49,6 +49,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch d3-shift-definitions, one migration: 20270123090000_shift_definitions)
+
+- **Shift definitions: the company's own list of shifts (D3, slice 1 of 3). NOTHING ON ANY PAYROLL, ATTENDANCE DAY OR DEPLOYMENT CHANGES.** Operations menu, Attendance group, "Shift definitions". Rosters (slice 2) and the warning rules (slice 3) are not built yet; this slice only gives them something to refer to.
+  - **A shift is:** a code (for example D12, unique in the company, never changed), a name, a start and an end on the 24-hour clock, an unpaid break in minutes, and a night flag. A shift that ends at or before its start runs past midnight; the same time again is a full 24 hours (the double). Paid hours are worked out: the length minus the unpaid break (a 12-hour day with a one-hour break shows 11 paid hours). The break must be shorter than the shift.
+  - **Who:** anyone who can see operations can read the list; whoever manages operations adds, changes, retires or brings back a shift. A shift is retired, never deleted. Every change is audited (who, which shift, which fields). Each company sees only its own list, and starts with none.
+  - **Module:** it sits behind Time & Attendance in the module map. The existing DAY, NIGHT and FULL setting on deployments and attendance is untouched.
+  - **Database:** one new table, `ShiftDefinition`, with the times kept as minutes from midnight (so no time zone is stored) and database checks on their ranges. The migration was run up, down and up again on a seeded copy with no difference from the schema.
+  - Tests: unit tests for the clock, length, midnight and break rules, and integration tests for adding day, night and 24-hour shifts, refusing a repeated code or an impossible shift, changing a shift but not its code, retiring and bringing back, the audit trail, who may read or change, and another company seeing none of it.
+
 ## Not yet merged: attendance approval screens (branch g1g2-attendance-screens, no migration)
 
 - **Screens for the attendance approval engine (gaps G1 and G2). WITH THE COMPANY SWITCH OFF, WHICH IS THE DEFAULT, NOTHING CHANGES FOR ANYONE EXCEPT THAT APPROVERS SEE A NEW PAGE EXPLAINING THE SWITCH IS OFF.** No database change and no pay change; this only adds screens over the engine merged in #302 and #303.
