@@ -63,7 +63,7 @@ FULL = works end to end (code and test evidence). PARTIAL = exists but incomplet
 5. G5 clock times and capture (D4).
 6. G8 encryption (D8), G9 and G10 small items.
 
-**Update 2026-12-04:** G6 is built on branch `g6-profitability-trend` (see the release notes): profitability by month, by site and trend with an unprofitable flag, read only, no migration. The invoiced, recognised and collected split (G7) is not part of it and still waits for D6.
+**Update 2026-12-04:** G6 is built and merged in #300 (see the release notes): profitability by month, by site and trend with an unprofitable flag, read only, no migration. The invoiced, recognised and collected split (G7) is not part of it and still waits for D6.
 
 ## 7. End-to-end workflow, as it runs today
 
