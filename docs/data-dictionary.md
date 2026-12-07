@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-305 tables and 232 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+306 tables and 232 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -141,6 +141,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | rosterRotations | → RosterRotation[] |  |  |
 | rosters | → Roster[] |  |  |
 | rosterEntries | → RosterEntry[] |  |  |
+| clientRosterRules | → ClientRosterRule[] |  |  |
 | disciplinaryRecords | → DisciplinaryRecord[] |  |  |
 | onboardingTasks | → OnboardingTask[] |  |  |
 | exitRecords | → ExitRecord[] |  |  |
@@ -2384,6 +2385,7 @@ What an exiting employee is owed (or owes) beyond their final month's pay. Compu
 | notes | → ClientNote[] |  |  |
 | taxCertificates | → TaxCertificate[] |  |  |
 | salaryStructures | → SalaryStructure[] |  |  |
+| rosterRule | → ClientRosterRule |  |  |
 
 ### Contract
 
@@ -7607,6 +7609,23 @@ Every attempt to switch hourly pay or the recovery ON in a production company, w
 | decidedAt | DateTime |  |  |
 | decisionReason | String |  |  |
 | gateAtDecision | Json |  | The gate as it stood when it was decided (or refused): [{ ref, status, open }]. |
+
+### ClientRosterRule
+
+D3 slice 3a: a client's own limits for the roster warnings. A blank (null) value means the default (60 hours a week, 8 hours of rest). Warnings only: nothing is blocked or paid.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| clientId | String | yes | (unique) |
+| client | → Client |  |  |
+| weeklyHoursCap | Int |  |  |
+| minRestHours | Int |  |  |
+| updatedBy | String |  |  |
+| createdAt | DateTime |  |  |
+| updatedAt | DateTime |  |  |
 
 ## Fixed sets of values
 

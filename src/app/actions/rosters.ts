@@ -1,6 +1,7 @@
 "use server";
 import { actFor } from "./_run";
 import * as rosters from "@/server/services/rosters";
+import * as checks from "@/server/services/roster-checks";
 import { readRosterSheet, ROSTER_SHEET_MAX_BYTES } from "@/lib/roster-sheet";
 import { BusinessError } from "@/server/services/_base";
 const act = actFor("rosters.ts");
@@ -8,6 +9,7 @@ const act = actFor("rosters.ts");
 type V = Record<string, unknown>;
 const PLANS = "/operations/roster-plans";
 const PATHS = [PLANS, "/operations/roster-rotations"];
+const RULES = "/operations/roster-rules";
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? Number(v) : typeof v === "number" ? v : NaN);
 
@@ -63,8 +65,9 @@ export async function removeRosterDayAction(rosterId: string, v: V) {
 
 export async function publishRosterAction(rosterId: string) {
   return act("operations.manage", async (ctx) => {
-    await rosters.publishRoster(ctx, rosterId);
-    return { message: "Published. It is now the plan in force for this site and these dates." };
+    const r = await rosters.publishRoster(ctx, rosterId);
+    const w = r.warningCount ? ` It went out with ${r.warningCount} ${r.warningCount === 1 ? "warning" : "warnings"}; they are listed under Checks.` : "";
+    return { message: `Published. It is now the plan in force for this site and these dates.${w}` };
   }, [PLANS, `${PLANS}/${rosterId}`]);
 }
 
@@ -97,4 +100,13 @@ export async function importRosterAction(rosterId: string, base64: string) {
     }
     return { message: `${r.saved} entries imported.` };
   }, [`${PLANS}/${rosterId}`]);
+}
+
+/** A blank limit means the default. */
+const optNum = (v: unknown) => (typeof v === "string" ? (v.trim() === "" ? null : Number(v)) : typeof v === "number" ? v : null);
+export async function setClientRosterRuleAction(v: V) {
+  return act("operations.manage", async (ctx) => {
+    await checks.setClientRosterRule(ctx, { clientId: text(v.clientId), weeklyHoursCap: optNum(v.weeklyHoursCap), minRestHours: optNum(v.minRestHours) });
+    return { message: "Saved. Rosters are checked against these limits from now on." };
+  }, [RULES, PLANS]);
 }

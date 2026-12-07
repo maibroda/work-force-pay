@@ -3,6 +3,7 @@ import { d, eachDay, fmtShort, iso } from "@/lib/dates";
 import { cellKey, checkRosterRange, parseRosterImportRows, ROTATION_MAX_WEEKS, rotationShiftOn, type RawRosterRow, type RosterImportError } from "@/lib/rosters";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { computeRosterWarnings } from "./roster-checks";
 
 /**
  * Rosters (D3, slice 2): a plan of who works which shift at one site over a range of dates. A roster is a PLAN ONLY: nothing here pays anyone
@@ -237,9 +238,11 @@ export async function publishRoster(ctx: Ctx, rosterId: string) {
       select: { name: true, startDate: true, endDate: true },
     });
     if (clash) throw new BusinessError(`${clash.name} (${fmtShort(clash.startDate)} to ${fmtShort(clash.endDate)}) is already published for this site and overlaps these dates. Take it back to draft or change the dates first.`);
+    // warnings never stop a publish; the count is recorded so it can be seen later that the roster went out with them
+    const warningCount = (await computeRosterWarnings(ctx, rosterId, tx)).length;
     const row = await tx.roster.update({ where: { id: rosterId }, data: { status: "PUBLISHED", publishedAt: new Date(), publishedBy: ctx.name } });
-    await logAudit(ctx, { action: "ROSTER_PUBLISHED", entity: "Roster", entityId: rosterId, newValue: { fields: ["status"] } }, tx);
-    return row;
+    await logAudit(ctx, { action: "ROSTER_PUBLISHED", entity: "Roster", entityId: rosterId, newValue: { warningCount, fields: ["status"] } }, tx);
+    return { ...row, warningCount };
   });
 }
 
