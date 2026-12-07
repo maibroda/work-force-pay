@@ -35,6 +35,7 @@ export default async function RostersPage({
             beatId,
             startDate: { lte: end },
             OR: [{ endDate: null }, { endDate: { gte: start } }],
+            replacedByDeploymentId: null,
           },
           include: { employee: true },
         }),

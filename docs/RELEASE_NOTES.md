@@ -49,6 +49,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch g9-same-day-replacement, one migration: 20270122090000_deployment_end_reason)
+
+- **A same-day replacement of a deployment is now kept, not deleted (audit gap G9).** Before: if someone was redeployed with the same start date as an existing deployment, the earlier record was deleted ("it never took effect"). Now the earlier record stays as an ended, one-day record (it ends on the replacement date, which is allowed) with the reason "Replaced the same day" and a link to the deployment that replaced it. The usual path (a different start date ends the old record the day before) is unchanged.
+  - **Nobody is counted twice:** every place that finds "who is deployed where on a date" ignores a replaced record: the payroll location-mismatch finding, the attendance lists, current location, headcount and productivity reports, and the roster page. The replaced record still shows in the deployment history (employee page and the deployments list with "all" selected), labelled with its reason.
+  - **Database:** one new list of end reasons (replaced the same day, absent, resigned, client request) and two optional columns on each deployment. Existing rows keep them empty and behave as before. Only "replaced the same day" is set by the system now; the other three are ready for the exit work, which is not part of this change.
+  - **Not done here:** ending deployments when someone exits (so exited staff leave the lists), and a different person taking over a post. Both need your word first.
+  - Tests: six integration tests (original kept with reason and link; every date reader sees only the new deployment; strength counted once; history still lists it; the usual path unchanged; another company sees none of it). The migration was run up, down and up again on a seeded copy with no change to the 116 existing deployments and no difference from the schema.
+
 ## Merged in #304 (no migration): attendance approval screens
 
 - **Screens for the attendance approval engine (gaps G1 and G2). WITH THE COMPANY SWITCH OFF, WHICH IS THE DEFAULT, NOTHING CHANGES FOR ANYONE EXCEPT THAT APPROVERS SEE A NEW PAGE EXPLAINING THE SWITCH IS OFF.** No database change and no pay change; this only adds screens over the engine merged in #302 and #303.

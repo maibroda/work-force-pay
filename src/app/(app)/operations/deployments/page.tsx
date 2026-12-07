@@ -5,6 +5,7 @@ import { listDeployments } from "@/server/services/operations";
 import { enumOptions, options } from "@/server/options";
 import { fmtDate } from "@/lib/dates";
 import { fullName } from "@/lib/utils";
+import { endReasonLabel } from "@/lib/deployment-end-reason";
 import { FilterBar, FilterField, FormPanel, PageHeader, Section } from "@/components/page";
 import { SmartForm } from "@/components/smart-form";
 import { StatusBadge } from "@/components/ui/badge";
@@ -128,6 +129,7 @@ export default async function DeploymentsPage({
                 <TD>{fmtDate(x.endDate)}</TD>
                 <TD>
                   <StatusBadge status={x.status} />
+                  {endReasonLabel(x.endReason) && <div className="text-xs text-slate-500">{endReasonLabel(x.endReason)}</div>}
                 </TD>
               </TR>
             ))}
