@@ -81,6 +81,15 @@ describe("the register of the seven policies", () => {
     expect(JSON.stringify(after.policies.map((p) => p.summary))).not.toMatch(/legally approved/i);
   });
 
+  it("shows 12 paid sick days for a company that has not saved a leave policy yet, with the note that the default applies", async () => {
+    const w = await world();
+    await db.leavePolicy.deleteMany({ where: { organizationId: w.t.org.id } });
+    const p1 = (await listPolicyRegister(w.auditor)).policies.find((p) => p.ref === "P1")!;
+    const line = p1.configuration.find((c) => c.label === "Paid sick days a year")!;
+    expect(line.value).toContain("12");
+    expect(line.value).toMatch(/default applies/);
+  });
+
   it("belongs to one company: another company has its own, and a bureau's client uses the bureau's", async () => {
     const a = await world();
     const b = await world();

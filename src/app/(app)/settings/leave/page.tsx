@@ -61,7 +61,7 @@ export default async function LeavePolicyPage() {
               min: 0,
               max: 60,
               defaultValue: p.sickDaysPerYear,
-              help: "0 = paid sick leave is not set up and no spell of sickness can be recorded. Above 0, a person paid by the hour can have a spell of sickness recorded, with a medical certificate, approved by HR (never by the person who recorded it), up to this many working days in each leave year (the same leave year and the same service period as annual leave). Days beyond it are recorded but not paid.",
+              help: "0 = paid sick leave is not set up and no spell of sickness can be recorded. Above 0, a person paid by the hour can have a spell of sickness recorded, with a medical certificate, approved by HR (never by the person who recorded it), up to this many working days in each leave year (the same leave year and the same service period as annual leave). Days beyond it are recorded but not paid. A new company starts at 12; a figure already saved is not changed.",
               span: 3,
             },
             {

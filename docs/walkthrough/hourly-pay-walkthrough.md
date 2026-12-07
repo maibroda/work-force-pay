@@ -5,7 +5,7 @@ Written 2026-12-02, after the last pull request of the hourly pay follow-ups (#2
 ## Please read this first
 
 - **Everything here is invented.** The company, the five guards, the two clients and every figure were made up and run in a demonstration database that was thrown away afterwards. Every screenshot carries the demo banner. No real person, salary or account is shown.
-- **These are company policies, not legal conclusions.** The values (5 paid sick days, leave pay of 2.5%, averaging on gross earnings, a 12-month wait, the 33.33% cap on deductions) are your approved business decisions. **Nobody has checked them against Nigerian employment, pension or tax law.** Do not describe any of them as statutory. The seven items the adviser must review are in [`docs/legal-review/hourly-payroll-policies-review.md`](../legal-review/hourly-payroll-policies-review.md): **all seven are still outstanding.**
+- **These are company policies, not legal conclusions.** The values (12 paid sick days a year, leave pay of 2.5%, averaging on gross earnings, a 12-month wait, the 33.33% cap on deductions) are your approved business decisions. **Nobody has checked them against Nigerian employment, pension or tax law.** Do not describe any of them as statutory. The seven items the adviser must review are in [`docs/legal-review/hourly-payroll-policies-review.md`](../legal-review/hourly-payroll-policies-review.md): **all seven are still outstanding.**
 - **Recovering an overpayment from pay is switched OFF by default** and must stay off in any production company until review item **P6** (deductions from wages) is recorded. In this walkthrough it was switched on, in the demonstration company only, to show how it works.
 - Every figure below was read from the screens or the database of the demonstration run, not worked out afterwards.
 
@@ -40,7 +40,7 @@ The columns that matter for hourly pay are to the right of the table, which scro
 
 - **A new company or a new rule version starts on the approved values** (leave pay 2.5% of the Basic part, averaging on gross earnings). **A rule version made before the decision keeps what it had**, so no past or open payroll changed when these were built.
 - A **contract rate** may set its own leave percentage for that contract; if it is blank the company's percentage is used.
-- The **number of paid sick days a year (5)** and the **12-month wait** are in the **leave policy** (HR, Leave, Leave policy), not in the payroll rule.
+- The **number of paid sick days a year (12 for a new company; a policy already saved keeps its figure)** and the **12-month wait** are in the **leave policy** (HR, Leave, Leave policy), not in the payroll rule.
 - Every change to a rule is audited with who, when and the old and new value.
 
 **The Hourly pay page** (Payroll, Pay setup, Hourly pay) holds the hourly rates (proposed by one person, approved by another), who is paid by the hour, and the switch for recovering overpaid holiday pay. It is shown here **before** the switch was ever turned on:

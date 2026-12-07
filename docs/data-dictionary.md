@@ -3736,7 +3736,7 @@ One policy per organization. Defaults: 10 working days a year, due after 12 mont
 | eligibilityMonths | Int |  |  |
 | workingDaysPerWeek | Int |  |  |
 | unpaidLeaveEnabled | Boolean |  | Whether an employee may ask for UNPAID leave (off until the company switches it on). Unpaid leave days are not paid days and do not use up annual leave. |
-| sickDaysPerYear | Int |  | Paid sick days a year for staff paid by the hour (the founder's H14: 5), in the same leave year as annual leave. 5 is the default for a NEW policy (a company with none yet); every existing policy keeps the value it has. 0 = paid sick leave is not set up and no sick spell can be recorded. |
+| sickDaysPerYear | Int |  | Paid sick days a year for staff paid by the hour (the founder's H14), in the same leave year as annual leave. 12 is the default for a NEW policy (a company with none yet; the founder's instruction of 2026-12-08, it was 5); every existing policy keeps the value it has. 0 = paid sick leave is not set up and no sick spell can be recorded. |
 | updatedAt | DateTime |  |  |
 
 ### LeaveRequest

@@ -2,7 +2,7 @@
  * Paid sick leave for a person paid by the hour, step 2a (the founder's H14, docs/plans/hourly-payroll-h14-build-plan.md): RECORDING a spell of sickness, its approval by HR, and the days of entitlement. The pay for the
  * days is the next step; nothing here changes any pay.
  *
- * His answers of 2026-11-20 and 2026-11-21: paid sick leave, a set number of days a year (the leave policy's `sickDaysPerYear`, 5), in the same leave year as annual leave and after the same service period; a medical
+ * His answers of 2026-11-20 and 2026-11-21: paid sick leave, a set number of days a year (the leave policy's `sickDaysPerYear`; 5 at first, 12 from 2026-12-08), in the same leave year as annual leave and after the same service period; a medical
  * certificate is needed; HR approves, and never the person who recorded the spell. A spell holds ONLY the dates, the working days and the certificate's id: never a diagnosis or any health detail. The certificate is a
  * document in the employee's medical category (the document store already restricts those to people with sensitive access). The audit log holds ids and numbers only; the words of a rejection stay on the spell.
  *

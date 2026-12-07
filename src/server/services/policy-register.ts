@@ -12,6 +12,7 @@ import type { Ctx } from "@/lib/auth/context";
 import { d, iso } from "@/lib/dates";
 import { POLICY_DEFINITIONS, POLICY_REFS, validateReview, type PolicyRef, type ReviewInput } from "@/lib/policy-register";
 import { POLICY_VALUE_FIELDS, validateApprovedValues, type ApprovedValues } from "@/lib/policy-values";
+import { DEFAULT_SICK_DAYS_PER_YEAR } from "@/lib/sick-leave";
 import type { Prisma } from "@prisma/client";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
@@ -103,7 +104,7 @@ async function configurationOf(orgId: string) {
     db.hourlyPaySetting.findUnique({ where: { organizationId: orgId } }),
   ]);
   const leaveLine = (label: string, value: string) => ({ label, value: leave ? value : `${value} (no leave policy saved yet: the default applies)` });
-  const sickDays = leave?.sickDaysPerYear ?? 5;
+  const sickDays = leave?.sickDaysPerYear ?? DEFAULT_SICK_DAYS_PER_YEAR;
   const wait = leave?.eligibilityMonths ?? 12;
   const rv = rule?.version ?? "no payroll rule in force";
   const days = rule ? [rule.hourlyAverageWeekday && "weekday", rule.hourlyAverageWeekend && "weekend", rule.hourlyAverageHoliday && "public holiday"].filter(Boolean).join(", ") || "none" : "-";

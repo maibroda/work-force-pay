@@ -49,7 +49,16 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch d3-roster-coverage, one migration: 20270126090000_beat_shift_requirements)
+## Not yet merged (branch sick-days-12, one migration: 20270127090000_sick_days_default_12)
+
+- **Paid sick days a year: 12 instead of 5** (the founder's instruction of 2026-12-08: 12 working days a year, paid for as long as the total does not go beyond 12). The rule itself was already built: for people paid by the hour, the first 12 working days of the leave year (in date order) are paid, any day beyond is recorded but not paid, and a warning names it. What changed is the figure a NEW leave policy starts with (and the figure the policy register shows for a company that has not saved a policy yet).
+- **Worked example:** a person is off sick for 15 usual working days in the year and nothing was used earlier. 12 days are paid; the last 3 are recorded, not paid, with a warning. If they were off 8 days in March and 6 days in October, the 8 are paid and the first 4 of the October days; the last 2 are not.
+- **Existing leave policies are NOT changed.** A company whose leave policy is already saved keeps the figure it has (5 or whatever it set). To move it to 12, change it in Settings, Leave policy. No pay already calculated or paid changes.
+- **Migration `20270127090000_sick_days_default_12`:** one column default (`LeavePolicy.sickDaysPerYear` 5 to 12) for NEW rows; no stored value changes. With `down.sql` (back to 5). Checked up, down, up again on a copy of the test database; the schema matches the model (no drift).
+- **Legal review:** the approved value on the policy register for P1 is still 5. A company that has saved a policy at 12 will show P1 as different from the approved value, and the policy gate flags it (and blocks a production payroll that pays hourly pay) until an adviser review of 12 days is recorded. That review has NOT been done or recorded.
+- **Not built:** a cap of 12 paid sick days for people paid by the month (the paid sick leave rule is for hourly staff only).
+
+## Merged in #310 (one migration: 20270126090000_beat_shift_requirements)
 
 - **Roster coverage warnings: enough people on each shift each day (D3, slice 3b). WARNINGS ONLY: NOTHING IS BLOCKED, AND NOTHING ON ANY PAYROLL, ATTENDANCE DAY OR DEPLOYMENT CHANGES.** A new "Site requirements" page (Operations menu, Attendance group), and a new "Not enough people on a shift" group in the Checks panel of every roster page. The pairing rule (3c) is not built yet.
   - **What a site needs:** a headcount for each shift on each weekday, for example two on D12 and two on N12, every day. A blank box means nobody is needed on that shift that day. A site with nothing set is not checked at all. (This is my default for the "what is a site's need" question: you said to use my defaults.)
