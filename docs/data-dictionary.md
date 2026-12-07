@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-300 tables and 230 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+301 tables and 230 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -137,6 +137,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | employeeDocuments | → EmployeeDocument[] |  |  |
 | employeeTrainings | → EmployeeTraining[] |  |  |
 | pensionFundAdministrators | → PensionFundAdministrator[] |  |  |
+| shiftDefinitions | → ShiftDefinition[] |  |  |
 | disciplinaryRecords | → DisciplinaryRecord[] |  |  |
 | onboardingTasks | → OnboardingTask[] |  |  |
 | exitRecords | → ExitRecord[] |  |  |
@@ -6157,6 +6158,26 @@ A pension fund administrator on a company's own list (Settings → Pension fund 
 | organization | → Organization |  |  |
 | name | String | yes |  |
 | penComNumber | String |  |  |
+| active | Boolean |  |  |
+| createdBy | String |  |  |
+| createdAt | DateTime |  |  |
+| updatedAt | DateTime |  |  |
+
+### ShiftDefinition
+
+A shift the company works (D3, slice 1): a code, a start and an end on the clock, an unpaid break and a night flag. Times are whole minutes from midnight (Lagos clock time as the company means it). A shift that ends at or before its start crosses midnight; the same time again is 24 hours. Describes a shift only: it never pays anyone. Retired, never deleted.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| code | String | yes |  |
+| name | String | yes |  |
+| startMinute | Int | yes |  |
+| endMinute | Int | yes |  |
+| unpaidBreakMinutes | Int |  |  |
+| isNight | Boolean |  |  |
 | active | Boolean |  |  |
 | createdBy | String |  |  |
 | createdAt | DateTime |  |  |

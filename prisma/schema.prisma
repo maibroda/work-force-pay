@@ -747,6 +747,7 @@ model Organization {
   employeeDocuments         EmployeeDocument[]
   employeeTrainings         EmployeeTraining[]
   pensionFundAdministrators PensionFundAdministrator[]
+  shiftDefinitions ShiftDefinition[]
   disciplinaryRecords       DisciplinaryRecord[]
   onboardingTasks           OnboardingTask[]
   exitRecords               ExitRecord[]
@@ -8283,6 +8284,26 @@ model PensionFundAdministrator {
   updatedAt      DateTime     @updatedAt
 
   @@unique([organizationId, name])
+}
+
+/// A shift the company works (D3, slice 1): a code, a start and an end on the clock, an unpaid break and a night flag. Times are whole minutes from midnight (Lagos clock time as the company means it). A shift that ends at or before its start crosses midnight; the same time again is 24 hours. Describes a shift only: it never pays anyone. Retired, never deleted.
+model ShiftDefinition {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id])
+  code               String
+  name               String
+  startMinute        Int
+  endMinute          Int
+  unpaidBreakMinutes Int          @default(0)
+  isNight            Boolean      @default(false)
+  active             Boolean      @default(true)
+  createdBy          String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@unique([organizationId, code])
+  @@index([organizationId, active])
 }
 
 enum PaidDaysBasis {
