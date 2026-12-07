@@ -456,6 +456,8 @@ export const OPERATIONS_AREA: Area = {
     { group: "Attendance", href: "/operations/attendance", label: "Attendance", perm: "attendance.record" },
     { group: "Attendance", href: "/operations/attendance-approval", label: "Attendance approval", perm: "attendance.approve" },
     { group: "Attendance", href: "/operations/shifts", label: "Shift definitions", perm: "operations.view" },
+    { group: "Attendance", href: "/operations/roster-plans", label: "Roster plans", perm: "operations.view" },
+    { group: "Attendance", href: "/operations/roster-rotations", label: "Rotations", perm: "operations.view" },
     { group: "Attendance", href: "/operations/rosters", label: "Rosters", perm: "operations.view" },
     { group: "Attendance", href: "/operations/absence", label: "Absence", perm: "operations.view" },
     { group: "Attendance", href: "/operations/time-entries", label: "Hourly shifts", perm: "operations.view" },
