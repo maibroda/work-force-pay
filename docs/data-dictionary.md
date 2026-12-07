@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-306 tables and 232 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+307 tables and 232 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -142,6 +142,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | rosters | → Roster[] |  |  |
 | rosterEntries | → RosterEntry[] |  |  |
 | clientRosterRules | → ClientRosterRule[] |  |  |
+| beatShiftRequirements | → BeatShiftRequirement[] |  |  |
 | disciplinaryRecords | → DisciplinaryRecord[] |  |  |
 | onboardingTasks | → OnboardingTask[] |  |  |
 | exitRecords | → ExitRecord[] |  |  |
@@ -2483,6 +2484,7 @@ CLIENT → CONTRACT → EMPLOYEE CATEGORY → SALARY STRUCTURE → AGREED RATE (
 | currentEmployees | → Employee[] |  |  |
 | deployments | → Deployment[] |  |  |
 | rosters | → Roster[] |  |  |
+| shiftRequirements | → BeatShiftRequirement[] |  |  |
 | workRegister | → WorkRegister[] |  |  |
 | timeEntries | → TimeEntry[] |  |  |
 | overtime | → Overtime[] |  |  |
@@ -6191,6 +6193,7 @@ A shift the company works (D3, slice 1): a code, a start and an end on the clock
 | updatedAt | DateTime |  |  |
 | rotationSlots | → RosterRotationSlot[] |  |  |
 | rosterEntries | → RosterEntry[] |  |  |
+| beatRequirements | → BeatShiftRequirement[] |  |  |
 
 ### RosterRotation
 
@@ -7623,6 +7626,25 @@ D3 slice 3a: a client's own limits for the roster warnings. A blank (null) value
 | client | → Client |  |  |
 | weeklyHoursCap | Int |  |  |
 | minRestHours | Int |  |  |
+| updatedBy | String |  |  |
+| createdAt | DateTime |  |  |
+| updatedAt | DateTime |  |  |
+
+### BeatShiftRequirement
+
+What a site needs (D3, slice 3b): how many people on a shift on a weekday (0 = Monday ... 6 = Sunday). Only counts above zero are stored. Feeds coverage warnings on rosters; it never pays or blocks anything.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| beatId | String | yes |  |
+| beat | → Beat |  |  |
+| shiftDefinitionId | String | yes |  |
+| shiftDefinition | → ShiftDefinition |  |  |
+| weekday | Int | yes |  |
+| requiredCount | Int | yes |  |
 | updatedBy | String |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |

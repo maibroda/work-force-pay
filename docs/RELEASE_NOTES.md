@@ -49,7 +49,21 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch d3-roster-rules, one migration: 20270125090000_client_roster_rules)
+## Not yet merged (branch d3-roster-coverage, one migration: 20270126090000_beat_shift_requirements)
+
+- **Roster coverage warnings: enough people on each shift each day (D3, slice 3b). WARNINGS ONLY: NOTHING IS BLOCKED, AND NOTHING ON ANY PAYROLL, ATTENDANCE DAY OR DEPLOYMENT CHANGES.** A new "Site requirements" page (Operations menu, Attendance group), and a new "Not enough people on a shift" group in the Checks panel of every roster page. The pairing rule (3c) is not built yet.
+  - **What a site needs:** a headcount for each shift on each weekday, for example two on D12 and two on N12, every day. A blank box means nobody is needed on that shift that day. A site with nothing set is not checked at all. (This is my default for the "what is a site's need" question: you said to use my defaults.)
+  - **The warning:** for each day of the roster and each shift that has a requirement, the people planned are counted and, if there are fewer than needed, a warning says how many short ("needs 2 people and has 1: short by 1").
+  - **How people are counted:** DISTINCT people on that shift that day over EVERY roster of the site (draft, published and locked), so two rosters for the same site, or the same person entered twice, count once. Someone on a day off or on a different shift does not count. A shift counts on the day it STARTS, so a night shift starting on Monday evening counts for Monday.
+  - **Left out on purpose:** retired shifts are ignored (the page says so and saving removes those lines), and days outside the site's own start and end dates are not checked.
+  - **Hours with nobody required:** the Site requirements page also lists, for information only, the stretches of the week that no shift required covers (for example "Fri 19:00 to Mon 07:00" when only a day shift is required from Monday to Friday). It is not a warning.
+  - **Who:** whoever manages operations sets a site's requirements (saving replaces everything for the site, and is audited with the site and the number of lines); anyone who sees operations can read them and see the warnings.
+  - **Publishing** still works with warnings. The number recorded when a roster is published now includes the coverage warnings as well as the hours, rest and leave ones.
+  - **How it works:** worked out when a roster page is opened, from the rosters as they are. Nothing about the warnings is stored.
+  - **Not part of this change:** the pairing rule (3c), approving swaps, cover and 24-hour doubles as exceptions, and any acknowledgement of a warning.
+  - **Database:** one new table, `BeatShiftRequirement` (site, shift, weekday 0 to 6, people needed 1 to 500, one line per site, shift and weekday), with database checks. Run up, down and up again on a copy of the test database with no difference from the schema, and the checks refusing a weekday of 7, a count of 0 or 501 and a repeated line.
+
+## Merged in #309 (one migration: 20270125090000_client_roster_rules)
 
 - **Roster warnings: weekly hours, minimum rest and approved leave (D3, slice 3a of 3). WARNINGS ONLY: NOTHING IS BLOCKED, AND NOTHING ON ANY PAYROLL, ATTENDANCE DAY OR DEPLOYMENT CHANGES.** A new "Checks" panel on every roster page, and a new "Roster rules" page (Operations menu, Attendance group) for each client's limits. Coverage (3b) and the pairing rule (3c) are not built yet.
   - **Weekly hours:** the paid hours (length minus the unpaid break) of a person's shifts in one Monday-to-Sunday week, over ALL their rosters (draft, published and locked, every site and client), against the limit. **Default 60 hours.** If their clients in that week have different limits, the lowest applies. Exactly the limit is allowed.
