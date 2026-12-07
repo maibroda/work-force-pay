@@ -68,14 +68,16 @@ async function deployInTx(
       employeeId: v.employeeId,
       startDate: { lte: v.startDate },
       OR: [{ endDate: null }, { endDate: { gte: v.startDate } }],
+      replacedByDeploymentId: null, // a record already replaced earlier is history, not an assignment to close again
     },
   });
   const touchedBeats = new Set<string>([beat.id]);
+  const replacedSameDay: string[] = [];
   for (const o of overlapping) {
     touchedBeats.add(o.beatId);
     if (o.startDate.getTime() === v.startDate.getTime()) {
-      // Same-day replacement of an assignment: the earlier record never took effect.
-      await tx.deployment.delete({ where: { id: o.id } });
+      // Same-day replacement (audit gap G9): the earlier record is KEPT, ended on the replacement date (a one-day record), with the reason and a link to the new one (set below, once it exists).
+      replacedSameDay.push(o.id);
     } else {
       await tx.deployment.update({
         where: { id: o.id },
@@ -99,6 +101,12 @@ async function deployInTx(
       movementId: v.movementId,
     },
   });
+  for (const id of replacedSameDay) {
+    await tx.deployment.update({
+      where: { id },
+      data: { endDate: v.startDate, status: "ENDED", endReason: "REPLACED_SAME_DAY", replacedByDeploymentId: dep.id },
+    });
+  }
   await syncCurrentLocation(tx, ctx.orgId, emp.id);
   for (const b of touchedBeats) await recomputeBeatStatus(tx, ctx.orgId, b);
   const actual = await tx.deployment.count({
@@ -117,8 +125,9 @@ async function deployInTx(
  */
 export async function syncCurrentLocation(tx: Tx, orgId: string, employeeId: string) {
   const today = d(iso(new Date()));
+  // A record replaced on its own start day is history only: it never counts as the current location and its status stays ENDED.
   const deps = await tx.deployment.findMany({
-    where: { organizationId: orgId, employeeId },
+    where: { organizationId: orgId, employeeId, replacedByDeploymentId: null },
     orderBy: { startDate: "asc" },
   });
   for (const dep of deps) {
@@ -342,6 +351,7 @@ export async function deploymentOn(tx: Tx, orgId: string, employeeId: string, da
       employeeId,
       startDate: { lte: date },
       OR: [{ endDate: null }, { endDate: { gte: date } }],
+      replacedByDeploymentId: null,
     },
     orderBy: { startDate: "desc" },
   });
@@ -806,6 +816,7 @@ export async function supervisorToday(ctx: Ctx, dateIso: string) {
         beatId: { in: beatIds },
         startDate: { lte: date },
         OR: [{ endDate: null }, { endDate: { gte: date } }],
+        replacedByDeploymentId: null,
       },
       include: { employee: true },
     }),

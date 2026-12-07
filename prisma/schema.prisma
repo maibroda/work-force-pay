@@ -3732,10 +3732,21 @@ model Deployment {
   endDate        DateTime?        @db.Date
   status         DeploymentStatus @default(ACTIVE)
   movementId     String?
+  /// Why the deployment ended on its end date (null for rows that ended in the usual way, and for every row from before 2027-01-22).
+  endReason      DeploymentEndReason?
+  /// Set when a same-day replacement ended this record: the id of the deployment that replaced it. Readers that work by date ignore a row that has this set, so nobody is counted twice on that day.
+  replacedByDeploymentId String?
   createdAt      DateTime         @default(now())
 
   @@index([organizationId, employeeId])
   @@index([organizationId, beatId])
+}
+
+enum DeploymentEndReason {
+  REPLACED_SAME_DAY
+  ABSENT
+  RESIGNED
+  CLIENT_REQUEST
 }
 
 model StaffMovement {

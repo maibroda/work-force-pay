@@ -84,7 +84,7 @@ export async function productivityReport(ctx: Ctx, monthInput?: string | null, t
     db.overtime.findMany({ where: { organizationId: ctx.orgId, status: { in: ["APPROVED", "PROCESSED"] }, date: { gte: windowFrom, lte: windowTo } }, select: { date: true, hours: true } }),
     db.overtime.count({ where: { organizationId: ctx.orgId, status: "PENDING", date: { gte: d(monthBounds(month).from), lte: windowTo } } }),
     db.deployment.findMany({
-      where: { organizationId: ctx.orgId, startDate: { lte: windowTo }, OR: [{ endDate: null }, { endDate: { gte: dayBeforeWindow } }] },
+      where: { organizationId: ctx.orgId, replacedByDeploymentId: null, startDate: { lte: windowTo }, OR: [{ endDate: null }, { endDate: { gte: dayBeforeWindow } }] },
       select: { employeeId: true, startDate: true, endDate: true },
     }),
     db.beat.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, approvedStrength: true } }),

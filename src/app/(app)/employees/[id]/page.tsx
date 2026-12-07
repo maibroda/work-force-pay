@@ -14,6 +14,7 @@ import { options, enumOptions } from "@/server/options";
 import { d, fmtDate, fmtShort, iso, monthEnd, monthStart, MONTHS } from "@/lib/dates";
 import { naira, num } from "@/lib/money";
 import { fullName } from "@/lib/utils";
+import { endReasonLabel } from "@/lib/deployment-end-reason";
 import { FilterBar, FilterField, FormPanel, KV, PageHeader, Section, Empty } from "@/components/page";
 import { EmployeeDocuments } from "@/components/employee-documents";
 import { TaskDocumentCell } from "@/components/task-document-cell";
@@ -428,6 +429,7 @@ export default async function EmployeePage({
                     <TD>{fmtDate(x.endDate)}</TD>
                     <TD>
                       <StatusBadge status={x.status} />
+                      {endReasonLabel(x.endReason) && <div className="text-xs text-slate-500">{endReasonLabel(x.endReason)}</div>}
                     </TD>
                   </TR>
                 ))}
