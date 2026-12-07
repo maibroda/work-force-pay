@@ -748,6 +748,9 @@ model Organization {
   employeeTrainings         EmployeeTraining[]
   pensionFundAdministrators PensionFundAdministrator[]
   shiftDefinitions ShiftDefinition[]
+  rosterRotations RosterRotation[]
+  rosters Roster[]
+  rosterEntries RosterEntry[]
   disciplinaryRecords       DisciplinaryRecord[]
   onboardingTasks           OnboardingTask[]
   exitRecords               ExitRecord[]
@@ -2212,6 +2215,7 @@ model Employee {
 
   user                    User?
   deployments             Deployment[]
+  rosterEntries           RosterEntry[]
   movements               StaffMovement[]
   workRegister            WorkRegister[]
   timeEntries             TimeEntry[]
@@ -3565,6 +3569,7 @@ model Beat {
 
   currentEmployees        Employee[]               @relation("CurrentBeat")
   deployments             Deployment[]
+  rosters                 Roster[]
   workRegister            WorkRegister[]
   timeEntries             TimeEntry[]
   overtime                Overtime[]
@@ -8302,8 +8307,96 @@ model ShiftDefinition {
   createdAt          DateTime     @default(now())
   updatedAt          DateTime     @updatedAt
 
+  rotationSlots      RosterRotationSlot[]
+  rosterEntries      RosterEntry[]
+
   @@unique([organizationId, code])
   @@index([organizationId, active])
+}
+
+/// How a roster stands. A draft can be edited; a published plan is the one in force for its site and dates (and can go back to draft); a locked plan is frozen for good. A roster is a plan only: it never pays anyone.
+enum RosterStatus {
+  DRAFT
+  PUBLISHED
+  LOCKED
+}
+
+/// Where a roster entry came from. Generating from a rotation replaces only GENERATED entries, never what a person typed (MANUAL) or imported (IMPORT).
+enum RosterEntrySource {
+  GENERATED
+  MANUAL
+  IMPORT
+}
+
+/// A repeating pattern of 1 to 8 weeks (D3, slice 2): for each weekday of each week, a shift or a day off. People are put on it from a chosen week of the cycle.
+model RosterRotation {
+  id             String               @id @default(cuid())
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  name           String
+  cycleWeeks     Int
+  createdBy      String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  slots          RosterRotationSlot[]
+
+  @@unique([organizationId, name])
+}
+
+/// One cell of a rotation: week (0 to cycleWeeks - 1), weekday (0 = Monday to 6 = Sunday) and the shift worked, or none for a day off. A day with no row is a day off.
+model RosterRotationSlot {
+  id                String         @id @default(cuid())
+  rotationId        String
+  rotation          RosterRotation @relation(fields: [rotationId], references: [id], onDelete: Cascade)
+  week              Int
+  weekday           Int
+  shiftDefinitionId String?
+  shiftDefinition   ShiftDefinition? @relation(fields: [shiftDefinitionId], references: [id])
+
+  @@unique([rotationId, week, weekday])
+}
+
+/// A plan of who works which shift at one site over a range of dates. A plan only: it never pays anyone and never changes attendance, a deployment or a payroll.
+model Roster {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  beatId         String
+  beat           Beat          @relation(fields: [beatId], references: [id])
+  name           String
+  startDate      DateTime      @db.Date
+  endDate        DateTime      @db.Date
+  status         RosterStatus  @default(DRAFT)
+  publishedAt    DateTime?
+  publishedBy    String?
+  lockedAt       DateTime?
+  lockedBy       String?
+  createdBy      String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  entries        RosterEntry[]
+
+  @@index([organizationId, beatId, startDate])
+  @@index([organizationId, status])
+}
+
+/// One person on one date of a roster: a shift, or (no shift) a day off that was set on purpose. A person has at most one entry a day in a roster.
+model RosterEntry {
+  id                String            @id @default(cuid())
+  organizationId    String
+  organization      Organization      @relation(fields: [organizationId], references: [id])
+  rosterId          String
+  roster            Roster            @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+  employeeId        String
+  employee          Employee          @relation(fields: [employeeId], references: [id])
+  date              DateTime          @db.Date
+  shiftDefinitionId String?
+  shiftDefinition   ShiftDefinition?  @relation(fields: [shiftDefinitionId], references: [id])
+  source            RosterEntrySource @default(MANUAL)
+  createdAt         DateTime          @default(now())
+
+  @@unique([rosterId, employeeId, date])
+  @@index([organizationId, employeeId, date])
 }
 
 enum PaidDaysBasis {

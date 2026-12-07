@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-301 tables and 230 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+305 tables and 232 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -138,6 +138,9 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | employeeTrainings | → EmployeeTraining[] |  |  |
 | pensionFundAdministrators | → PensionFundAdministrator[] |  |  |
 | shiftDefinitions | → ShiftDefinition[] |  |  |
+| rosterRotations | → RosterRotation[] |  |  |
+| rosters | → Roster[] |  |  |
+| rosterEntries | → RosterEntry[] |  |  |
 | disciplinaryRecords | → DisciplinaryRecord[] |  |  |
 | onboardingTasks | → OnboardingTask[] |  |  |
 | exitRecords | → ExitRecord[] |  |  |
@@ -1349,6 +1352,7 @@ One bulk import of employees from a file: who, when, which file, and what happen
 | updatedAt | DateTime |  |  |
 | user | → User |  |  |
 | deployments | → Deployment[] |  |  |
+| rosterEntries | → RosterEntry[] |  |  |
 | movements | → StaffMovement[] |  |  |
 | workRegister | → WorkRegister[] |  |  |
 | timeEntries | → TimeEntry[] |  |  |
@@ -2476,6 +2480,7 @@ CLIENT → CONTRACT → EMPLOYEE CATEGORY → SALARY STRUCTURE → AGREED RATE (
 | updatedAt | DateTime |  |  |
 | currentEmployees | → Employee[] |  |  |
 | deployments | → Deployment[] |  |  |
+| rosters | → Roster[] |  |  |
 | workRegister | → WorkRegister[] |  |  |
 | timeEntries | → TimeEntry[] |  |  |
 | overtime | → Overtime[] |  |  |
@@ -6182,6 +6187,81 @@ A shift the company works (D3, slice 1): a code, a start and an end on the clock
 | createdBy | String |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
+| rotationSlots | → RosterRotationSlot[] |  |  |
+| rosterEntries | → RosterEntry[] |  |  |
+
+### RosterRotation
+
+A repeating pattern of 1 to 8 weeks (D3, slice 2): for each weekday of each week, a shift or a day off. People are put on it from a chosen week of the cycle.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| name | String | yes |  |
+| cycleWeeks | Int | yes |  |
+| createdBy | String |  |  |
+| createdAt | DateTime |  |  |
+| updatedAt | DateTime |  |  |
+| slots | → RosterRotationSlot[] |  |  |
+
+### RosterRotationSlot
+
+One cell of a rotation: week (0 to cycleWeeks - 1), weekday (0 = Monday to 6 = Sunday) and the shift worked, or none for a day off. A day with no row is a day off.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| rotationId | String | yes |  |
+| rotation | → RosterRotation |  |  |
+| week | Int | yes |  |
+| weekday | Int | yes |  |
+| shiftDefinitionId | String |  |  |
+| shiftDefinition | → ShiftDefinition |  |  |
+
+### Roster
+
+A plan of who works which shift at one site over a range of dates. A plan only: it never pays anyone and never changes attendance, a deployment or a payroll.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| beatId | String | yes |  |
+| beat | → Beat |  |  |
+| name | String | yes |  |
+| startDate | DateTime | yes |  |
+| endDate | DateTime | yes |  |
+| status | RosterStatus |  |  |
+| publishedAt | DateTime |  |  |
+| publishedBy | String |  |  |
+| lockedAt | DateTime |  |  |
+| lockedBy | String |  |  |
+| createdBy | String |  |  |
+| createdAt | DateTime |  |  |
+| updatedAt | DateTime |  |  |
+| entries | → RosterEntry[] |  |  |
+
+### RosterEntry
+
+One person on one date of a roster: a shift, or (no shift) a day off that was set on purpose. A person has at most one entry a day in a roster.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| rosterId | String | yes |  |
+| roster | → Roster |  |  |
+| employeeId | String | yes |  |
+| employee | → Employee |  |  |
+| date | DateTime | yes |  |
+| shiftDefinitionId | String |  |  |
+| shiftDefinition | → ShiftDefinition |  |  |
+| source | RosterEntrySource |  |  |
+| createdAt | DateTime |  |  |
 
 ### ContractPayBasis
 
@@ -8305,6 +8385,18 @@ Whether an outbound message is a service message (about an active contract) or m
 ### EntitlementMode
 
 `OFF`, `REPORT`, `ENFORCE`
+
+### RosterStatus
+
+How a roster stands. A draft can be edited; a published plan is the one in force for its site and dates (and can go back to draft); a locked plan is frozen for good. A roster is a plan only: it never pays anyone.
+
+`DRAFT`, `PUBLISHED`, `LOCKED`
+
+### RosterEntrySource
+
+Where a roster entry came from. Generating from a rotation replaces only GENERATED entries, never what a person typed (MANUAL) or imported (IMPORT).
+
+`GENERATED`, `MANUAL`, `IMPORT`
 
 ### PaidDaysBasis
 
