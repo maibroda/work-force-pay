@@ -2,6 +2,7 @@
 import { actFor } from "./_run";
 import * as rosters from "@/server/services/rosters";
 import * as checks from "@/server/services/roster-checks";
+import * as requirements from "@/server/services/roster-requirements";
 import { readRosterSheet, ROSTER_SHEET_MAX_BYTES } from "@/lib/roster-sheet";
 import { BusinessError } from "@/server/services/_base";
 const act = actFor("rosters.ts");
@@ -10,6 +11,7 @@ type V = Record<string, unknown>;
 const PLANS = "/operations/roster-plans";
 const PATHS = [PLANS, "/operations/roster-rotations"];
 const RULES = "/operations/roster-rules";
+const REQUIREMENTS = "/operations/roster-requirements";
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? Number(v) : typeof v === "number" ? v : NaN);
 
@@ -109,4 +111,12 @@ export async function setClientRosterRuleAction(v: V) {
     await checks.setClientRosterRule(ctx, { clientId: text(v.clientId), weeklyHoursCap: optNum(v.weeklyHoursCap), minRestHours: optNum(v.minRestHours) });
     return { message: "Saved. Rosters are checked against these limits from now on." };
   }, [RULES, PLANS]);
+}
+
+/** `cells` holds only the shifts and days that need someone; every other day of every shift needs nobody. */
+export async function setBeatRequirementsAction(beatId: string, cells: Array<{ shiftDefinitionId: string; weekday: number; requiredCount: number }>) {
+  return act("operations.manage", async (ctx) => {
+    const r = await requirements.setBeatRequirements(ctx, beatId, Array.isArray(cells) ? cells : []);
+    return { message: r.lines ? `Saved. Rosters of this site are checked against these ${r.lines} ${r.lines === 1 ? "line" : "lines"} from now on.` : "Saved. This site now has no requirements, so rosters are not checked for coverage." };
+  }, [REQUIREMENTS, PLANS]);
 }

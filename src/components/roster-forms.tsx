@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
-import { generateRosterAction, importRosterAction, setRotationPatternAction } from "@/app/actions/rosters";
+import { generateRosterAction, importRosterAction, setBeatRequirementsAction, setRotationPatternAction } from "@/app/actions/rosters";
 import { toast } from "./toaster";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -145,6 +145,51 @@ export function RosterImportForm({ rosterId }: { rosterId: string }) {
     <div className="flex flex-wrap items-center gap-2">
       <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" aria-label="Excel roster file" />
       <Button size="sm" onClick={go} disabled={pending || !file}>Import</Button>
+    </div>
+  );
+}
+
+/** What a site needs: how many people on each shift on each weekday. A blank box needs nobody. */
+export function BeatRequirementsEditor({ beatId, shifts, cells }: { beatId: string; shifts: Array<{ id: string; code: string; name: string }>; cells: Array<{ shiftDefinitionId: string; weekday: number; requiredCount: number }> }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [grid, setGrid] = useState<Record<string, string>>(() => Object.fromEntries(cells.map((c) => [`${c.shiftDefinitionId}:${c.weekday}`, String(c.requiredCount)])));
+  const save = () =>
+    start(async () => {
+      const out = Object.entries(grid)
+        .filter(([, v]) => v.trim() !== "" && Number(v) !== 0)
+        .map(([k, v]) => ({ shiftDefinitionId: k.split(":")[0], weekday: Number(k.split(":")[1]), requiredCount: Number(v) }));
+      const res = await setBeatRequirementsAction(beatId, out);
+      toast(res.ok, res.ok ? (res.message ?? "Saved.") : (res.error ?? "Failed."));
+      if (res.ok) router.refresh();
+    });
+  return (
+    <div className="space-y-2">
+      <div className="overflow-x-auto">
+        <table className="text-xs">
+          <thead>
+            <tr>
+              <th className="px-2 py-1 text-left font-medium">Shift</th>
+              {DAYS.map((x) => (
+                <th key={x} className="px-1 py-1 text-left font-medium">{x}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {shifts.map((s) => (
+              <tr key={s.id}>
+                <td className="px-2 py-1" title={s.name}>{s.code}</td>
+                {DAYS.map((_, wd) => (
+                  <td key={wd} className="px-1 py-1">
+                    <Input className="h-8 w-16 text-xs" type="number" min={0} value={grid[`${s.id}:${wd}`] ?? ""} onChange={(e) => setGrid({ ...grid, [`${s.id}:${wd}`]: e.target.value })} aria-label={`${s.code} ${DAYS[wd]}: people needed`} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Button size="sm" onClick={save} disabled={pending}>Save requirements</Button>
     </div>
   );
 }

@@ -752,6 +752,7 @@ model Organization {
   rosters Roster[]
   rosterEntries RosterEntry[]
   clientRosterRules ClientRosterRule[]
+  beatShiftRequirements BeatShiftRequirement[]
   disciplinaryRecords       DisciplinaryRecord[]
   onboardingTasks           OnboardingTask[]
   exitRecords               ExitRecord[]
@@ -3572,6 +3573,7 @@ model Beat {
   currentEmployees        Employee[]               @relation("CurrentBeat")
   deployments             Deployment[]
   rosters                 Roster[]
+  shiftRequirements       BeatShiftRequirement[]
   workRegister            WorkRegister[]
   timeEntries             TimeEntry[]
   overtime                Overtime[]
@@ -8311,6 +8313,7 @@ model ShiftDefinition {
 
   rotationSlots      RosterRotationSlot[]
   rosterEntries      RosterEntry[]
+  beatRequirements   BeatShiftRequirement[]
 
   @@unique([organizationId, code])
   @@index([organizationId, active])
@@ -10234,4 +10237,24 @@ model ClientRosterRule {
   updatedAt      DateTime     @updatedAt
 
   @@index([organizationId])
+}
+
+/// What a site needs (D3, slice 3b): how many people on a shift on a weekday (0 = Monday ... 6 = Sunday). Only counts above zero are stored. Feeds coverage warnings on rosters; it never pays or blocks anything.
+model BeatShiftRequirement {
+  id                String          @id @default(cuid())
+  organizationId    String
+  organization      Organization    @relation(fields: [organizationId], references: [id])
+  beatId            String
+  beat              Beat            @relation(fields: [beatId], references: [id])
+  shiftDefinitionId String
+  shiftDefinition   ShiftDefinition @relation(fields: [shiftDefinitionId], references: [id])
+  weekday           Int
+  requiredCount     Int
+  updatedBy         String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([beatId, shiftDefinitionId, weekday])
+  @@index([organizationId])
+  @@index([shiftDefinitionId])
 }
