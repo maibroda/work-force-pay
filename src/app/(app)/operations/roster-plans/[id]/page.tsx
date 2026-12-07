@@ -3,6 +3,7 @@ import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { getRoster, listRosterPeople, listRotations } from "@/server/services/rosters";
 import { listShiftDefinitions } from "@/server/services/shift-definitions";
+import { checkRoster } from "@/server/services/roster-checks";
 import { eachDay, fmtShort, iso } from "@/lib/dates";
 import { weekdayIndex, mondayOf } from "@/lib/rosters";
 import { fullName } from "@/lib/utils";
@@ -14,6 +15,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { lockRosterAction, publishRosterAction, removeRosterDayAction, setRosterEntryAction, unpublishRosterAction } from "@/app/actions/rosters";
 
 const DAY = ["M", "T", "W", "T", "F", "S", "S"];
+const KIND: Record<string, string> = { WEEKLY_HOURS: "Too many hours", MIN_REST: "Too little rest", LEAVE: "On approved leave" };
 const SOURCE: Record<string, string> = { GENERATED: "from a rotation", MANUAL: "set by hand", IMPORT: "imported" };
 
 export default async function RosterPlanPage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,7 +23,8 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
   const ctx = await requirePage("operations.view");
   const manage = can(ctx.role, "operations.manage");
   const roster = await getRoster(ctx, id);
-  const [people, shifts, rotations] = await Promise.all([listRosterPeople(ctx, id), listShiftDefinitions(ctx), listRotations(ctx)]);
+  const [people, shifts, rotations, checked] = await Promise.all([listRosterPeople(ctx, id), listShiftDefinitions(ctx), listRotations(ctx), checkRoster(ctx, id)]);
+  const warnings = checked.warnings;
   const days = eachDay(roster.startDate, roster.endDate);
   const draft = roster.status === "DRAFT";
   const cell = new Map(roster.entries.map((e) => [`${e.employeeId}|${iso(e.date)}`, e]));
@@ -39,7 +42,7 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
         actions={
           manage ? (
             <>
-              {draft && <ActionButton action={publishRosterAction.bind(null, id)} confirm="Publish this roster? It becomes the plan in force for this site and these dates.">Publish</ActionButton>}
+              {draft && <ActionButton action={publishRosterAction.bind(null, id)} confirm={`Publish this roster? It becomes the plan in force for this site and these dates.${warnings.length ? ` It has ${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"} (see Checks); publishing is still allowed.` : ""}`}>Publish</ActionButton>}
               {roster.status === "PUBLISHED" && (
                 <>
                   <ActionButton action={unpublishRosterAction.bind(null, id)} variant="outline" confirm="Take this roster back to draft so it can be changed?">Back to draft</ActionButton>
@@ -89,6 +92,20 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
         ) : (
           <Empty>This roster is empty. Fill it from a rotation, import a sheet or add days by hand.</Empty>
         )}
+      </Section>
+      <Section title={`Checks (${warnings.length} ${warnings.length === 1 ? "warning" : "warnings"})`}>
+        {warnings.length ? (
+          <ul className="space-y-1 text-sm">
+            {warnings.map((x, i) => (
+              <li key={i} className="rounded border border-amber-200 bg-amber-50 px-3 py-1.5">
+                <b>{KIND[x.kind]}:</b> {x.employeeNumber} {x.employeeName}, {x.kind === "WEEKLY_HOURS" ? "week of " : ""}{fmtShort(x.date)}. {x.message}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nothing to warn about: no one is over their weekly hours or short of rest, and no shift falls on approved leave.</p>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">Warnings only: they never stop you saving, publishing or locking. Each person is judged over every roster they are on. The limits are set per client under <Link className="underline" href="/operations/roster-rules">Roster rules</Link>.</p>
       </Section>
       {manage && draft && (
         <>

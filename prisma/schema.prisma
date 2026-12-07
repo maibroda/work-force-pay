@@ -751,6 +751,7 @@ model Organization {
   rosterRotations RosterRotation[]
   rosters Roster[]
   rosterEntries RosterEntry[]
+  clientRosterRules ClientRosterRule[]
   disciplinaryRecords       DisciplinaryRecord[]
   onboardingTasks           OnboardingTask[]
   exitRecords               ExitRecord[]
@@ -3470,6 +3471,7 @@ model Client {
   notes             ClientNote[]
   taxCertificates   TaxCertificate[]
   salaryStructures  SalaryStructure[]
+  rosterRule        ClientRosterRule?
 
   @@unique([organizationId, code])
 }
@@ -10216,4 +10218,20 @@ model PolicyActivation {
   gateAtDecision   Json?
 
   @@index([organizationId, kind, status])
+}
+
+/// D3 slice 3a: a client's own limits for the roster warnings. A blank (null) value means the default (60 hours a week, 8 hours of rest). Warnings only: nothing is blocked or paid.
+model ClientRosterRule {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  clientId       String       @unique
+  client         Client       @relation(fields: [clientId], references: [id])
+  weeklyHoursCap Int?
+  minRestHours   Int?
+  updatedBy      String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([organizationId])
 }
