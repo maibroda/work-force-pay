@@ -11,6 +11,8 @@ import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 /** Naira with kobo; a negative amount in brackets and red, as the profitability pages show a loss. */
 const money = (k: Kobo) => (k < 0 ? `(${naira(Math.abs(koboToNumber(k)))})` : naira(koboToNumber(k)));
 const tone = (k: Kobo) => (k < 0 ? "text-red-700" : "");
+/** A ratio held in hundredths of a percent, as "72.56%"; "—" when nothing was invoiced (that is not the same as 0%). */
+const pct = (h: number | null) => (h === null ? "—" : `${(h / 100).toFixed(2)}%`);
 const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
 
 export default async function RevenueSplitPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -81,6 +83,10 @@ export default async function RevenueSplitPage({ searchParams }: { searchParams:
                 Invoiced counts posted invoices only (not drafts, drafts awaiting approval or cancelled invoices), before VAT, plus the same notes. Unbilled is delivered less invoiced, so notes do not change it. Tax a client withholds is a tax credit
                 against what they owe, not cash and not a cut in revenue, so it is shown beside collected and never added to it.
               </p>
+              <p>
+                Collection ratio = cash, tax withheld and client deductions settled in the month, divided by invoices posted that month including VAT. It is not matched invoice by invoice, so a month that collects earlier invoices can pass
+                100%, and a month with no invoice shows a dash. Totals are worked from the summed amounts, not averaged. The cash-only ratio leaves out tax withheld and deductions.
+              </p>
               <p>An agreed deduction for an uncovered post is not recorded anywhere in the application yet, so it is not subtracted here except through a credit note.</p>
             </div>
             {r.monthsWithoutPayroll.length > 0 && (
@@ -112,8 +118,8 @@ export default async function RevenueSplitPage({ searchParams }: { searchParams:
                     </TR>
                   </THead>
                   <TBody>
-                    {r.clients.flatMap((c) =>
-                      (
+                    {r.clients.flatMap((c) => [
+                      ...(
                         [
                           ["Recognised", (m: string) => c.byMonth[m].recognised, c.total.recognised],
                           ["Invoiced (before VAT)", (m: string) => c.byMonth[m].invoiced, c.total.invoiced],
@@ -134,7 +140,27 @@ export default async function RevenueSplitPage({ searchParams }: { searchParams:
                           <TD className={`text-right font-semibold tabular-nums ${total === null ? "" : tone(total)}`}>{total === null ? "" : total === 0 ? "—" : money(total)}</TD>
                         </TR>
                       )),
-                    )}
+                      <TR key={`${c.clientId}-ratio`}>
+                        <TD />
+                        <TD className="text-muted-foreground">Collection ratio (settled / invoiced with VAT)</TD>
+                        {r!.months.map((m) => (
+                          <TD key={m} className="text-right tabular-nums">
+                            {pct(c.byMonth[m].collectionRatioHundredths)}
+                          </TD>
+                        ))}
+                        <TD className="text-right font-semibold tabular-nums">{pct(c.total.collectionRatioHundredths)}</TD>
+                      </TR>,
+                      <TR key={`${c.clientId}-cashratio`}>
+                        <TD />
+                        <TD className="text-muted-foreground">Cash-only ratio</TD>
+                        {r!.months.map((m) => (
+                          <TD key={m} className="text-right tabular-nums">
+                            {pct(c.byMonth[m].cashRatioHundredths)}
+                          </TD>
+                        ))}
+                        <TD className="text-right tabular-nums">{pct(c.total.cashRatioHundredths)}</TD>
+                      </TR>,
+                    ])}
                   </TBody>
                   <TFoot>
                     {(
@@ -156,6 +182,16 @@ export default async function RevenueSplitPage({ searchParams }: { searchParams:
                         <TD className={`text-right tabular-nums ${tone(total)}`}>{total === 0 ? "—" : money(total)}</TD>
                       </TR>
                     ))}
+                    <TR className="font-semibold">
+                      <TD />
+                      <TD>Collection ratio</TD>
+                      {r.months.map((m) => (
+                        <TD key={m} className="text-right tabular-nums">
+                          {pct(r!.monthTotals[m].collectionRatioHundredths)}
+                        </TD>
+                      ))}
+                      <TD className="text-right tabular-nums">{pct(r.total.collectionRatioHundredths)}</TD>
+                    </TR>
                   </TFoot>
                 </Table>
               </Section>

@@ -1,4 +1,4 @@
-import { type Kobo, addKobo, asKobo, subKobo, sumKobo } from "@/lib/money-exact";
+import { type Kobo, addKobo, asKobo, roundRatio, subKobo, sumKobo } from "@/lib/money-exact";
 
 /**
  * Recognised, invoiced and collected revenue (G7 of the core workflow audit, decision D6). Pure: no database, no framework. Whole kobo throughout (lib/money-exact.ts).
@@ -10,7 +10,10 @@ import { type Kobo, addKobo, asKobo, subKobo, sumKobo } from "@/lib/money-exact"
  *   unbilled      = service value - invoices net of VAT. Credit and debit notes are in both recognised and invoiced, so they cancel here.
  *   collected     = cash received and applied to invoices in the month. Tax the client withheld is a tax credit on the receivable, not cash and not a cut in revenue, so it is shown
  *                   beside the cash (with any deduction the client applied) as "settled otherwise", never added to collected.
- * Totals ADD the parts and work the figures again from the sums.
+ *   collection ratio (G10, option A) = settled in the month (cash + tax withheld + client deductions) / invoices posted in the month with VAT, as hundredths of a percent (7256 is 72.56%),
+ *                   rounded half up once. It is not matched invoice by invoice, so a month that collects earlier invoices can pass 100%. Credit and debit notes are not in it. Nothing
+ *                   invoiced that month gives null (not zero). The cash ratio is the same with cash alone.
+ * Totals ADD the parts and work the figures again from the sums (a ratio is never an average of monthly ratios).
  */
 export interface RevenueParts {
   /** What locked or paid payrolls billed for the month, net of VAT. */
@@ -38,24 +41,37 @@ export interface RevenueLine extends RevenueParts {
   collected: Kobo;
   settledOtherwise: Kobo;
   settledTotal: Kobo;
+  /** Hundredths of a percent; null when nothing was invoiced. */
+  collectionRatioHundredths: number | null;
+  cashRatioHundredths: number | null;
 }
 
 const ZERO = asKobo(0);
 
 export const zeroParts = (): RevenueParts => ({ serviceValue: ZERO, invoicedNet: ZERO, invoicedVat: ZERO, creditNotesNet: ZERO, debitNotesNet: ZERO, cash: ZERO, whtApplied: ZERO, deductions: ZERO });
 
+/** A part as hundredths of a percent of a whole, rounded half up once. Null when the whole is not above zero. */
+function ratioHundredths(part: Kobo, whole: Kobo): number | null {
+  if (whole <= 0) return null;
+  return roundRatio(BigInt(part) * 10_000n, BigInt(whole));
+}
+
 export function revenueLine(p: RevenueParts): RevenueLine {
   const notes = subKobo(p.debitNotesNet, p.creditNotesNet);
   const settledOtherwise = sumKobo([p.whtApplied, p.deductions]);
+  const invoicedWithVat = addKobo(p.invoicedNet, p.invoicedVat);
+  const settledTotal = addKobo(p.cash, settledOtherwise);
   return {
     ...p,
     recognised: addKobo(p.serviceValue, notes),
     invoiced: addKobo(p.invoicedNet, notes),
-    invoicedWithVat: addKobo(p.invoicedNet, p.invoicedVat),
+    invoicedWithVat,
     unbilled: subKobo(p.serviceValue, p.invoicedNet),
     collected: p.cash,
     settledOtherwise,
-    settledTotal: addKobo(p.cash, settledOtherwise),
+    settledTotal,
+    collectionRatioHundredths: ratioHundredths(settledTotal, invoicedWithVat),
+    cashRatioHundredths: ratioHundredths(p.cash, invoicedWithVat),
   };
 }
 
