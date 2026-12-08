@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { DEFAULT_EARNINGS } from "@/lib/payroll/structure";
 import type { ApprovedValues } from "@/lib/policy-values";
 import type { PolicyRef } from "@/lib/policy-register";
+import { DEFAULT_SICK_DAYS_PER_YEAR } from "@/lib/sick-leave";
 import { setHourlyPayEnabled } from "@/server/services/hourly-pay";
 import { decideActivation, requestActivation, setProductionFlag } from "@/server/services/policy-activation";
 import { enforcePolicyGate, payrollPolicyFindings } from "@/server/services/policy-gate";
@@ -98,7 +99,7 @@ describe("the register shows the approved values against what is configured", ()
     await db.leavePolicy.update({ where: { organizationId: w.t.org.id }, data: { sickDaysPerYear: 8, eligibilityMonths: 6 } });
     const p1 = await w.row("P1");
     expect(p1.valuesCheck.state).toBe("DIFFERENT");
-    expect(p1.valuesCheck.differences).toEqual([{ key: "sickDaysPerYear", label: "Paid sick days a year", where: "the leave policy", approved: "5", actual: "8" }]);
+    expect(p1.valuesCheck.differences).toEqual([{ key: "sickDaysPerYear", label: "Paid sick days a year", where: "the leave policy", approved: String(DEFAULT_SICK_DAYS_PER_YEAR), actual: "8" }]);
     expect((await w.row("P4")).valuesCheck.state).toBe("DIFFERENT");
     expect(p1.status).toBe("APPROVED_AS_BUILT"); // the review itself is as it was
     expect(await db.policyReview.findMany({ where: { organizationId: w.t.org.id }, select: { id: true, outcome: true, approvedValues: true }, orderBy: { id: "asc" } })).toEqual(reviewsBefore);
@@ -224,7 +225,7 @@ describe("the gate compares the values (piece G3)", () => {
     for (const step of ["submit", "approve", "lock"] as const) await expect(enforcePolicyGate(w.admin, step, use)).rejects.toThrow(/legal review/);
     // a payroll that pays no hourly pay is still never stopped
     await expect(enforcePolicyGate(w.admin, "approve", { hourlyInUse: false, recoveryInUse: false })).resolves.toBeUndefined();
-    await db.leavePolicy.update({ where: { organizationId: w.t.org.id }, data: { sickDaysPerYear: 5 } });
+    await db.leavePolicy.update({ where: { organizationId: w.t.org.id }, data: { sickDaysPerYear: DEFAULT_SICK_DAYS_PER_YEAR } });
     expect(await payrollPolicyFindings(w.t.org.id, use)).toEqual([]);
   });
 });

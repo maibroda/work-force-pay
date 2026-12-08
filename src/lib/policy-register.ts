@@ -21,7 +21,7 @@ export const POLICY_DEFINITIONS: readonly PolicyDefinition[] = [
     name: "Paid sick days",
     category: "Leave",
     governs: ["Paid sick days a year (the leave policy)", "The medical certificate and independent HR approval"],
-    summary: "Company policy: five paid sick days a year for people paid by the hour, on a medical certificate and HR approval by someone other than the person who recorded it and the employee; the first five working days of the leave year, in date order, on usual days only.",
+    summary: "Company policy: twelve paid sick days a year for people paid by the hour (the founder's figure, 2026-12-08), on a medical certificate and HR approval by someone other than the person who recorded it and the employee; the first twelve working days of the leave year, in date order, on usual days only.",
   },
   {
     ref: "P2",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { num } from "@/lib/money";
+import { DEFAULT_SICK_DAYS_PER_YEAR } from "@/lib/sick-leave";
 import { getLeavePolicy } from "@/server/services/leave";
 import { createPayrollRule, payrollRuleFor } from "@/server/services/statutory";
 import { ctxFor, isolatedOrg, uid } from "../helpers";
@@ -17,9 +18,13 @@ const adminOf = async (orgId: string) => {
 };
 
 describe("the paid sick days a year", () => {
-  it("start at 5 for a company that has no leave policy yet, and an existing policy keeps the value it has", async () => {
+  it("start at 12 (the founder's instruction of 2026-12-08; it was 5) for a company that has no leave policy yet, and an existing policy keeps the value it has", async () => {
     const fresh = await isolatedOrg();
-    expect((await getLeavePolicy(fresh.org.id)).sickDaysPerYear).toBe(5);
+    expect((await getLeavePolicy(fresh.org.id)).sickDaysPerYear).toBe(12);
+    expect(DEFAULT_SICK_DAYS_PER_YEAR).toBe(12); // the figure in code and the database default are one and the same
+    const kept = await isolatedOrg();
+    await db.leavePolicy.create({ data: { organizationId: kept.org.id, sickDaysPerYear: 5 } }); // a company that saved 5 keeps 5
+    expect((await getLeavePolicy(kept.org.id)).sickDaysPerYear).toBe(5);
     const existing = await isolatedOrg();
     await db.leavePolicy.create({ data: { organizationId: existing.org.id, sickDaysPerYear: 0 } });
     expect((await getLeavePolicy(existing.org.id)).sickDaysPerYear).toBe(0);

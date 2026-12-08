@@ -8,13 +8,14 @@ import { d, iso } from "@/lib/dates";
 import type { PolicyRef } from "@/lib/policy-register";
 import { checkValues, POLICY_VALUE_FIELDS, type ActualSources, type ApprovedValues, type Scalar, type ValuesCheck } from "@/lib/policy-values";
 import { POLICY_REFS } from "@/lib/policy-register";
+import { DEFAULT_SICK_DAYS_PER_YEAR } from "@/lib/sick-leave";
 import { db, type Tx } from "./_base";
 
 type Client = Tx | typeof db;
 
 type LeaveKey = "sickDaysPerYear" | "eligibilityMonths";
 /** What the leave policy holds for a company that has not saved one yet (the database defaults). */
-const LEAVE_DEFAULTS: Record<LeaveKey, number> = { sickDaysPerYear: 5, eligibilityMonths: 12 };
+const LEAVE_DEFAULTS: Record<LeaveKey, number> = { sickDaysPerYear: DEFAULT_SICK_DAYS_PER_YEAR, eligibilityMonths: 12 };
 
 const today = () => d(iso(new Date()));
 const notEndedBefore = (t: Date) => ({ OR: [{ effectiveTo: null }, { effectiveTo: { gte: t } }] });
