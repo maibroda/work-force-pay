@@ -1,10 +1,16 @@
 "use server";
 import { actFor } from "./_run";
 import * as inputs from "@/server/services/client-inputs";
+import { excelBase64ToCsv } from "@/server/services/import-sheet";
 const act = actFor("client-inputs.ts");
 
 type V = Record<string, unknown>;
 const PATHS = ["/portal/inputs", "/payroll/client-inputs", "/payroll/calendar", "/portal"];
+
+/** Reads a filled-in Excel (.xlsx) file into the CSV text the importer checks. Saves nothing. */
+export async function readClientInputsSheetAction(base64: string) {
+  return act("portal.inputs", async () => ({ message: "Read.", data: { csv: await excelBase64ToCsv(base64) } }));
+}
 
 /** Checks a file without writing anything; the result is in `data`. */
 export async function previewClientInputsAction(v: V) {

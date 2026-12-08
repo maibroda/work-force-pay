@@ -93,7 +93,10 @@ export async function importRosterAction(rosterId: string, base64: string) {
     const buf = Buffer.from(typeof base64 === "string" ? base64 : "", "base64");
     if (!buf.length) throw new BusinessError("The file is empty. Choose an Excel (.xlsx) file.");
     if (buf.length > ROSTER_SHEET_MAX_BYTES) throw new BusinessError("The file is larger than 2 MB. Split it into smaller files.");
-    const rows = await readRosterSheet(buf);
+    // a file that cannot be read says why, in words, instead of a general failure message
+    const rows = await readRosterSheet(buf).catch((e) => {
+      throw new BusinessError(e instanceof Error ? e.message : "The file could not be read.");
+    });
     if (!rows.length) throw new BusinessError("The file has no rows below the headings.");
     const r = await rosters.importRosterEntries(ctx, rosterId, rows);
     if (r.errors.length) {

@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { commitSalesImportAction, previewSalesImportAction } from "@/app/actions/sales-import";
+import { commitSalesImportAction, previewSalesImportAction, readSalesSheetAction } from "@/app/actions/sales-import";
+import { readImportFile } from "@/components/import-file";
 import { rowLabel, type ImportKind } from "@/lib/sales/import";
 import type { ImportPreview } from "@/server/services/sales/import";
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +31,9 @@ export function SalesImportForm() {
     setResult(null);
     if (!file) return;
     start(async () => {
-      const text = await file.text();
+      const read = await readImportFile(file, readSalesSheetAction, (b) => new TextDecoder().decode(b));
+      if (!read.ok) return toast(false, read.error);
+      const text = read.text;
       setCsv(text);
       const res = await previewSalesImportAction({ kind, csv: text });
       if (!res.ok) return toast(false, res.error ?? "Could not check the file.");
@@ -81,14 +84,19 @@ export function SalesImportForm() {
               </option>
             ))}
           </select>
-          <a className="text-xs underline" href={`/api/sales/import-template/${kind.toLowerCase()}`}>
-            Download the {kind.toLowerCase()} template
-          </a>
+          <span className="flex gap-3">
+            <a className="text-xs underline" href={`/api/sales/import-template/${kind.toLowerCase()}?format=xlsx`}>
+              Download the Excel template for {kind.toLowerCase()}
+            </a>
+            <a className="text-xs underline" href={`/api/sales/import-template/${kind.toLowerCase()}`}>
+              CSV template
+            </a>
+          </span>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="file">CSV file</Label>
-          <Input id="file" type="file" accept=".csv,text/csv" disabled={pending} onChange={(e) => pick(e.target.files?.[0])} />
-          <p className="text-xs text-muted-foreground">In Excel, use Save As, CSV (UTF-8). Nothing is saved until you press Import. The file is not kept.</p>
+          <Label htmlFor="file">Excel or CSV file</Label>
+          <Input id="file" type="file" accept=".xlsx,.csv,text/csv" disabled={pending} onChange={(e) => pick(e.target.files?.[0])} />
+          <p className="text-xs text-muted-foreground">Fill in the Excel template and upload it as it is (.xlsx), or upload a CSV. Nothing is saved until you press Import. The file is not kept.</p>
         </div>
       </div>
 

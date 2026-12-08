@@ -14,11 +14,16 @@ export default async function ImportEmployeesPage() {
       <PageHeader
         title="Import employees"
         crumbs={[{ href: "/employees", label: "Employees" }]}
-        description="Load a client's staff from a CSV file. Every row is checked first: required details, categories and departments, dates, account numbers, and duplicates within the file and against existing staff."
+        description="Load a client's staff from an Excel or CSV file. Every row is checked first: required details, categories and departments, dates, account numbers, and duplicates within the file and against existing staff."
         actions={
-          <a className="text-sm text-primary underline" href="/api/employees/import-template">
-            Download the template
-          </a>
+          <span className="flex gap-3">
+            <a className="text-sm text-primary underline" href="/api/employees/import-template?format=xlsx">
+              Download the Excel template
+            </a>
+            <a className="text-sm text-primary underline" href="/api/employees/import-template">
+              CSV template
+            </a>
+          </span>
         }
       />
 

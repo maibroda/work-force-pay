@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { commitEmployeeImportAction, previewEmployeeImportAction } from "@/app/actions/employee-import";
+import { commitEmployeeImportAction, previewEmployeeImportAction, readEmployeeSheetAction } from "@/app/actions/employee-import";
+import { readImportFile } from "@/components/import-file";
 import { decodeCsvBytes, type ImportCheck } from "@/lib/employee-import";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -23,8 +24,10 @@ export function ImportForm() {
     if (!file) return;
     setFileName(file.name);
     start(async () => {
-      // the bytes, not file.text(): Excel may have saved the file as UTF-16 or Windows ANSI, and with semicolons or tabs; the importer reads them all
-      const text = decodeCsvBytes(new Uint8Array(await file.arrayBuffer()));
+      // the bytes, not file.text(): Excel may have saved the file as UTF-16 or Windows ANSI, and with semicolons or tabs; the importer reads them all. An Excel (.xlsx) file is read on the server.
+      const read = await readImportFile(file, readEmployeeSheetAction, decodeCsvBytes);
+      if (!read.ok) return toast(false, read.error);
+      const text = read.text;
       setCsv(text);
       const res = await previewEmployeeImportAction({ csv: text });
       if (!res.ok) return toast(false, res.error ?? "Could not check the file.");
@@ -51,9 +54,9 @@ export function ImportForm() {
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <Label htmlFor="file">CSV file</Label>
-        <Input id="file" type="file" accept=".csv,text/csv" disabled={pending} onChange={(e) => pick(e.target.files?.[0])} />
-        <p className="text-xs text-muted-foreground">In Excel, use Save As → CSV (UTF-8). A CSV with commas or semicolons, or Unicode Text, is read too, and a title row above the column names is fine. Nothing is saved until you press Import.</p>
+        <Label htmlFor="file">Excel or CSV file</Label>
+        <Input id="file" type="file" accept=".xlsx,.csv,text/csv" disabled={pending} onChange={(e) => pick(e.target.files?.[0])} />
+        <p className="text-xs text-muted-foreground">Fill in the Excel template and upload it as it is (.xlsx), or upload a CSV (commas or semicolons, or Unicode Text). A title row above the column names is fine. Nothing is saved until you press Import.</p>
       </div>
 
       {check?.fatal && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-800">{check.fatal}</p>}

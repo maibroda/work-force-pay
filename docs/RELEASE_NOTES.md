@@ -49,7 +49,20 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch sick-days-12, one migration: 20270127090000_sick_days_default_12)
+## Not yet merged (branch excel-imports, no migration)
+
+- **Excel files for every import: a downloadable Excel format for each, and an Excel (.xlsx) file accepted wherever a CSV was.** Nothing about how rows are checked or saved changes: an Excel file is turned into the same text a CSV file gives, then goes through the same checks, and nothing is saved until you press Import.
+  - **Imports covered:** employees, the client's monthly inputs (portal), sales (leads, accounts, contacts) and the roster import. The roster import already took Excel; it now has a format to download too.
+  - **Templates:** each import page has a "Download the Excel template" link next to the CSV one. The Excel template has the same headings and example rows as the CSV template, with every column set to text so a phone number or an account number keeps its leading zero, and a second sheet "How to fill in" listing each column and what to keep. Only the first sheet is read, so the instructions are never imported.
+  - **State of Residence is picked, not typed:** in the employee Excel template that column has a drop-down of the 36 states and FCT (the names are also on a "States" sheet). The employee form already offered the same list. Short state codes are not accepted in the import: "NA" could mean "not applicable" or Nasarawa, and a wrong guess would send PAYE to the wrong state.
+  - **Roster format:** on a roster page, "Download the Excel format" gives a sheet with only the three headings (Employee number, Date, Shift, with a drop-down of shift codes on the Shift column), plus the company's active shift codes with OFF and the people deployed at that site. It has no rows, so nothing can be imported by accident.
+  - **Uploading:** the file box on the employee, monthly-inputs and sales imports now takes .xlsx as well as .csv. The first sheet is read. A date cell becomes YYYY-MM-DD, a number is written plainly, a formula gives its value, empty rows are skipped. A file over 2 MB, over 5,000 rows, over 100 columns or not an Excel file is refused with a plain message.
+  - **Fixed on the way:** a roster Excel file that could not be read used to show a general "something went wrong" message; it now says why.
+  - **Line numbers** in an import's list of problems count the rows that have something in them, as they do for a CSV file; they can differ from the row number Excel shows when the sheet has blank rows.
+  - **Not part of this change:** the three screens that take pasted CSV text (the work register bulk import, bank statement lines and payment reconciliation) have no file box and are unchanged.
+  - **Database:** none. No new dependency (the Excel library was already in use).
+
+## Merged in #311 (one migration: 20270127090000_sick_days_default_12)
 
 - **Paid sick days a year: 12 instead of 5** (the founder's instruction of 2026-12-08: 12 working days a year, paid for as long as the total does not go beyond 12). The rule itself was already built: for people paid by the hour, the first 12 working days of the leave year (in date order) are paid, any day beyond is recorded but not paid, and a warning names it. What changed is the figure a NEW leave policy starts with (and the figure the policy register shows for a company that has not saved a policy yet).
 - **Worked example:** a person is off sick for 15 usual working days in the year and nothing was used earlier. 12 days are paid; the last 3 are recorded, not paid, with a warning. If they were off 8 days in March and 6 days in October, the 8 are paid and the first 4 of the October days; the last 2 are not.

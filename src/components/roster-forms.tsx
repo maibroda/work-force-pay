@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { generateRosterAction, importRosterAction, setBeatRequirementsAction, setRotationPatternAction } from "@/app/actions/rosters";
 import { toast } from "./toaster";
+import { fileToBase64 } from "./import-file";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type ShiftOpt = { id: string; code: string };
@@ -131,10 +132,7 @@ export function RosterImportForm({ rosterId }: { rosterId: string }) {
         toast(false, "The file is larger than 2 MB. Split it into smaller files.");
         return;
       }
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      const res = await importRosterAction(rosterId, btoa(bin));
+      const res = await importRosterAction(rosterId, await fileToBase64(file));
       toast(res.ok, res.ok ? (res.message ?? "Done.") : (res.error ?? "Failed."));
       if (res.ok) {
         setFile(null);
@@ -143,6 +141,9 @@ export function RosterImportForm({ rosterId }: { rosterId: string }) {
     });
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <a className="text-sm text-primary underline" href={`/api/operations/roster-import-template?rosterId=${rosterId}`}>
+        Download the Excel format
+      </a>
       <input type="file" accept=".xlsx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" aria-label="Excel roster file" />
       <Button size="sm" onClick={go} disabled={pending || !file}>Import</Button>
     </div>
