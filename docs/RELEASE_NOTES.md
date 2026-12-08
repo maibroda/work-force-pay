@@ -49,7 +49,19 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch d3-roster-exceptions, one migration: 20270129090000_roster_exceptions)
+## Not yet merged (branch d4-clock-times, one migration: 20270130090000_attendance_punches)
+
+- **Punch times: when a person arrived at and left a site, shown against the rostered shift (D4, slice 1). FOR INFORMATION ONLY: NOTHING HERE CHANGES HOURS, ATTENDANCE DAYS, A DEPLOYMENT OR ANY PAY, AND NO LOCATION IS RECORDED.** A new "Punch times" page (Operations menu, Attendance group) and a company switch that is OFF until an administrator turns it on.
+  - **Who enters the times:** a supervisor, or a shared device at the site (my default: workers do not punch on their own phones). Whoever may record attendance records a punch, for a person deployed at that site, never for themselves.
+  - **Worked example:** Ada is rostered on the day shift D12 (07:00 to 19:00) on Monday 2 November. The supervisor records that she arrived at 07:12 and left at 18:30. The page shows her 12 minutes late and 30 minutes early. Her hours and pay are exactly as before.
+  - **How a time is kept:** as the instant it happened (UTC) with the Lagos date it belongs to. A leaving time takes the date of the arrival it closes, so a night shift that ends the next morning stays on its start date. The server's clock and the device's clock are both kept, and a difference of more than 5 minutes is flagged. A time in the future is refused.
+  - **Late and early:** worked out when read, against the shift on the published or locked roster of the site (a 24-hour double from its first start to its last end). No grace and no rounding yet: those are per client, you have not given values, so they are 0. Not used for pay.
+  - **Corrections:** a correction is a NEW row that replaces the old one, with a reason; the original stays. It is made by someone who may approve attendance (Operations, Company Administrator), never the person who recorded the punch being replaced and never the person it is about. ASSUMPTION TO CONFIRM: this is a single step (the corrector is the second pair of eyes), not a request that a third person approves. The database refuses any update or delete of a punch.
+  - **Audit:** records, corrections and the switch are audited with ids and the names of fields, never times, reasons or names.
+  - **Not part of this change:** location and geofencing (needs a lawyer and the data-protection impact assessment first), selfies and fingerprints (not planned), workers punching on their own phones, per-client grace and rounding, and any use of punches for hours or pay (the default of 12 hours for a present day is untouched).
+  - **Database:** one new company switch (default off), two enums and one new table, `AttendancePunch`, with database checks (a whole minute, a reason of 1 to 500 characters on a correction and none on an original, a skew flag only with a device time, a punch replaced only once) and a trigger that refuses update and delete. Up, down and up again run on a copy of the test database with no difference from the schema; the checks and the trigger were tried with bad rows. **Down loses every recorded punch and correction.**
+
+## Merged in #314 (branch d3-roster-exceptions, one migration: 20270129090000_roster_exceptions)
 
 - **Roster exceptions: swaps, covers and 24-hour doubles, asked for by one person and decided by another (D3 follow-on, piece 1). A ROSTER IS A PLAN: NOTHING HERE CHANGES ATTENDANCE, A DEPLOYMENT OR ANY PAY.** A new "Roster exceptions" page (Operations menu, Attendance group), a "Swaps, covers and doubles" section and request form on every roster page, and a company switch that is OFF until an administrator turns it on.
   - **Kinds:** a *swap* (two people, any two days, each takes the other's shift; on the same day they exchange shifts), a *cover* (the person who cannot work becomes a day off, someone else takes the shift) and a *24-hour double* (one person works a second shift on a day they already have one; no more than two shifts, 24 hours at most, no overlap).
