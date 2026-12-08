@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-310 tables and 237 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+310 tables and 238 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -2411,7 +2411,7 @@ What an exiting employee is owed (or owes) beyond their final month's pay. Compu
 | endDate | DateTime |  |  |
 | contractValue | Decimal |  |  |
 | billingMethod | BillingMethod |  |  |
-| invoiceBasis | ContractInvoiceBasis |  | What an invoice on this contract needs before it can be issued (D7). PAYROLL_LOCKED is today's rule: a locked payroll. ATTENDANCE_LOCKED (a locked attendance period, for fixed-rate contracts) exists for a later step and cannot be chosen yet. Nothing reads it yet. |
+| invoiceBasis | ContractInvoiceBasis |  | What an invoice on this contract needs before it can be issued (D7). PAYROLL_LOCKED is today's rule and the only value that can be chosen until slice 3. |
 | status | ContractStatus |  |  |
 | operativeSharePct | Decimal |  |  |
 | businessLine | BusinessLine |  |  |
@@ -7918,6 +7918,12 @@ Which monthly figure a pay-in-service formula (gratuity, leave encashment) is ba
 ### ContractStatus
 
 `DRAFT`, `ACTIVE`, `EXPIRED`, `TERMINATED`
+
+### ContractInvoiceBasis
+
+What an invoice needs before it can be issued. PAYROLL_LOCKED: a locked payroll. ATTENDANCE_LOCKED: a locked attendance period (fixed-rate contracts; not usable until slice 3).
+
+`PAYROLL_LOCKED`, `ATTENDANCE_LOCKED`
 
 ### BillingMethod
 
