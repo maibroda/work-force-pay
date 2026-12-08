@@ -353,6 +353,12 @@ enum ContractStatus {
   TERMINATED
 }
 
+/// What an invoice needs before it can be issued. PAYROLL_LOCKED: a locked payroll. ATTENDANCE_LOCKED: a locked attendance period (fixed-rate contracts; not usable until slice 3).
+enum ContractInvoiceBasis {
+  PAYROLL_LOCKED
+  ATTENDANCE_LOCKED
+}
+
 enum BillingMethod {
   PER_HEAD_MONTHLY
   LUMP_SUM_MONTHLY
@@ -3505,6 +3511,8 @@ model Contract {
   endDate            DateTime?        @db.Date
   contractValue      Decimal?         @db.Decimal(16, 2)
   billingMethod      BillingMethod    @default(PER_HEAD_MONTHLY)
+  /// What an invoice on this contract needs before it can be issued (D7). PAYROLL_LOCKED is today's rule and the only value that can be chosen until slice 3.
+  invoiceBasis       ContractInvoiceBasis @default(PAYROLL_LOCKED)
   status             ContractStatus   @default(ACTIVE)
   operativeSharePct  Decimal          @default(70) @db.Decimal(5, 2) // 70:30 sharing ratio
   businessLine       BusinessLine     @default(GUARDING) // drives which employer add-on costs apply
