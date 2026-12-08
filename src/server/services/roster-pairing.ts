@@ -133,11 +133,11 @@ export async function computePairingWarnings(ctx: Ctx, rosterId: string, tx: Tx 
   if (!ruleRows.length) return [];
   const entries = await tx.rosterEntry.findMany({
     where: { organizationId: ctx.orgId, roster: { beatId: roster.beatId }, date: { gte: roster.startDate, lte: roster.endDate }, shiftDefinitionId: { not: null } },
-    select: { employeeId: true, date: true, shiftDefinitionId: true },
+    select: { employeeId: true, date: true, shiftDefinitionId: true, extraShiftDefinitionId: true },
   });
   if (!entries.length) return [];
   const [shifts, emps] = await Promise.all([
-    tx.shiftDefinition.findMany({ where: { organizationId: ctx.orgId, id: { in: [...new Set(entries.map((e) => e.shiftDefinitionId as string))] } }, select: { id: true, code: true, active: true } }),
+    tx.shiftDefinition.findMany({ where: { organizationId: ctx.orgId, id: { in: [...new Set(entries.flatMap((e) => [e.shiftDefinitionId as string, ...(e.extraShiftDefinitionId ? [e.extraShiftDefinitionId] : [])]))] } }, select: { id: true, code: true, active: true } }),
     tx.employee.findMany({ where: { organizationId: ctx.orgId, id: { in: [...new Set(entries.map((e) => e.employeeId))] } }, select: { id: true, employeeNumber: true, firstName: true, middleName: true, lastName: true, gender: true, categoryId: true } }),
   ]);
   const rules: PairingRule[] = ruleRows.map((r) => ({ id: r.id, label: r.label, shiftDefinitionId: r.shiftDefinitionId, attribute: r.attribute, value: r.attributeValue, minOthers: r.minOthers, otherAttribute: r.otherAttribute, otherValue: r.otherValue }));
@@ -151,7 +151,7 @@ export async function computePairingWarnings(ctx: Ctx, rosterId: string, tx: Tx 
     rules,
     shifts,
     people: attrs,
-    entries: entries.map((e) => ({ employeeId: e.employeeId, date: iso(e.date), shiftDefinitionId: e.shiftDefinitionId })),
+    entries: entries.flatMap((e) => [{ employeeId: e.employeeId, date: iso(e.date), shiftDefinitionId: e.shiftDefinitionId }, ...(e.extraShiftDefinitionId ? [{ employeeId: e.employeeId, date: iso(e.date), shiftDefinitionId: e.extraShiftDefinitionId }] : [])]),
   }).map((w) => ({
     ...w,
     people: w.employeeIds

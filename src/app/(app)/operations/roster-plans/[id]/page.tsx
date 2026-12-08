@@ -4,6 +4,8 @@ import { can } from "@/lib/auth/permissions";
 import { getRoster, listRosterPeople, listRotations } from "@/server/services/rosters";
 import { listShiftDefinitions } from "@/server/services/shift-definitions";
 import { checkRoster } from "@/server/services/roster-checks";
+import { getRosterExceptionsSetting, listExceptions } from "@/server/services/roster-exceptions";
+import { EXCEPTION_KIND_LABEL, EXCEPTION_KINDS } from "@/lib/roster-exceptions";
 import { eachDay, fmtShort, iso } from "@/lib/dates";
 import { weekdayIndex, mondayOf } from "@/lib/rosters";
 import { fullName } from "@/lib/utils";
@@ -12,6 +14,7 @@ import { SmartForm } from "@/components/smart-form";
 import { ActionButton } from "@/components/action-button";
 import { RosterGenerateForm, RosterImportForm } from "@/components/roster-forms";
 import { StatusBadge } from "@/components/ui/badge";
+import { cancelRosterExceptionAction, requestRosterExceptionAction } from "@/app/actions/roster-exceptions";
 import { lockRosterAction, publishRosterAction, removeRosterDayAction, setRosterEntryAction, unpublishRosterAction } from "@/app/actions/rosters";
 
 const DAY = ["M", "T", "W", "T", "F", "S", "S"];
@@ -23,7 +26,7 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
   const ctx = await requirePage("operations.view");
   const manage = can(ctx.role, "operations.manage");
   const roster = await getRoster(ctx, id);
-  const [people, shifts, rotations, checked] = await Promise.all([listRosterPeople(ctx, id), listShiftDefinitions(ctx), listRotations(ctx), checkRoster(ctx, id)]);
+  const [people, shifts, rotations, checked, exSetting, exceptions] = await Promise.all([listRosterPeople(ctx, id), listShiftDefinitions(ctx), listRotations(ctx), checkRoster(ctx, id), getRosterExceptionsSetting(ctx), listExceptions(ctx, { rosterId: id, limit: 50 })]);
   const warnings = checked.warnings;
   const coverage = checked.coverage;
   const pairing = checked.pairing;
@@ -80,7 +83,7 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
                     <td className="sticky left-0 whitespace-nowrap bg-background px-2 py-1">{p.label}</td>
                     {days.map((x) => {
                       const e = cell.get(`${p.id}|${iso(x)}`);
-                      const shift = e?.shiftDefinition?.code;
+                      const shift = e?.shiftDefinition ? (e.extraShiftDefinition ? `${e.shiftDefinition.code} + ${e.extraShiftDefinition.code}` : e.shiftDefinition.code) : undefined;
                       return (
                         <td key={iso(x)} className="px-0.5 py-1 text-center" title={e ? `${shift ?? "Day off"}, ${SOURCE[e.source]}` : undefined}>
                           {e ? <span className={`inline-block min-w-8 rounded px-1 ${shift ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>{shift ?? "off"}</span> : ""}
@@ -177,6 +180,42 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
             </FormPanel>
           )}
         </>
+      )}
+      <Section title={`Swaps, covers and doubles (${exceptions.filter((x) => x.status === "REQUESTED").length} waiting)`}>
+        {!exSetting.enabled && <p className="text-sm text-muted-foreground">Roster exceptions are switched off for your company. An administrator can switch them on under <Link className="underline" href="/operations/roster-exceptions">Roster exceptions</Link>.</p>}
+        {exSetting.enabled && exceptions.length === 0 && <p className="text-sm text-muted-foreground">No swap, cover or double has been asked for on this roster.</p>}
+        {exceptions.length > 0 && (
+          <ul className="space-y-1 text-sm">
+            {exceptions.map((x) => (
+              <li key={x.id} className="rounded border px-3 py-1.5">
+                <StatusBadge status={x.status} /> <b>{x.kindLabel}</b>: {x.person} {x.date}{x.otherPerson ? `, ${x.otherPerson}${x.otherDate ? ` ${x.otherDate}` : ""}` : ""}. {x.reason}
+                {x.status === "REQUESTED" && manage && (
+                  <span className="ml-2"><ActionButton action={cancelRosterExceptionAction.bind(null, x.id)} variant="outline" confirm="Cancel this request?">Cancel</ActionButton></span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">Decisions are made on <Link className="underline" href="/operations/roster-exceptions">Roster exceptions</Link> by someone other than the person who asked. A roster plan only: nothing here changes pay.</p>
+      </Section>
+      {manage && exSetting.enabled && roster.status !== "LOCKED" && (
+        <FormPanel title="Ask for a swap, cover or 24-hour double">
+          <p className="mb-2 text-sm text-muted-foreground">Swap: person and date, with the other person and their date. Cover: the person who cannot work and the person who covers (date is the day). Double: the person and the second shift. Nothing changes until someone else approves.</p>
+          <SmartForm
+            columns={3}
+            submitLabel="Send request"
+            action={requestRosterExceptionAction.bind(null, id)}
+            fields={[
+              { name: "kind", label: "Kind", type: "select", required: true, options: EXCEPTION_KINDS.map((k) => ({ value: k, label: EXCEPTION_KIND_LABEL[k] })) },
+              { name: "employeeId", label: "Person", type: "select", required: true, options: people.map((p) => ({ value: p.id, label: `${p.employeeNumber} ${fullName(p)}` })) },
+              { name: "date", label: "Date", type: "date", required: true },
+              { name: "otherEmployeeId", label: "Other person (swap or cover)", type: "select", options: [{ value: "", label: "None" }, ...people.map((p) => ({ value: p.id, label: `${p.employeeNumber} ${fullName(p)}` }))] },
+              { name: "otherDate", label: "Other date (swap)", type: "date" },
+              { name: "extraShiftDefinitionId", label: "Second shift (double)", type: "select", options: [{ value: "", label: "None" }, ...activeShifts.map((s) => ({ value: s.id, label: `${s.code}: ${s.name}` }))] },
+              { name: "reason", label: "Reason", type: "text", required: true },
+            ]}
+          />
+        </FormPanel>
       )}
       {manage && !draft && <p className="text-sm text-muted-foreground">{roster.status === "LOCKED" ? "This roster is locked and cannot be changed." : "This roster is published. Take it back to draft to change it."}</p>}
     </>

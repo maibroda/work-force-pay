@@ -106,7 +106,7 @@ export async function getRoster(ctx: Ctx, id: string) {
     where: { id, organizationId: ctx.orgId },
     include: {
       beat: { select: { id: true, name: true, code: true } },
-      entries: { include: { employee: { select: { employeeNumber: true, firstName: true, lastName: true } }, shiftDefinition: { select: { code: true, name: true } } }, orderBy: [{ date: "asc" }] },
+      entries: { include: { employee: { select: { employeeNumber: true, firstName: true, lastName: true } }, shiftDefinition: { select: { code: true, name: true } }, extraShiftDefinition: { select: { code: true } } }, orderBy: [{ date: "asc" }] },
     },
   });
   if (!r) throw new BusinessError("Roster not found.");
@@ -130,14 +130,14 @@ export async function createRoster(ctx: Ctx, raw: { beatId: string; name: string
 }
 
 /** People who are deployed to the roster's site on a date (a deployment replaced on its own start day does not count). */
-async function deploymentsAtSite(tx: Tx, ctx: Ctx, beatId: string, employeeIds: string[], from: Date, to: Date) {
+export async function deploymentsAtSite(tx: Tx, ctx: Ctx, beatId: string, employeeIds: string[], from: Date, to: Date) {
   return tx.deployment.findMany({
     where: { organizationId: ctx.orgId, beatId, employeeId: { in: employeeIds }, replacedByDeploymentId: null, startDate: { lte: to }, OR: [{ endDate: null }, { endDate: { gte: from } }] },
     select: { employeeId: true, startDate: true, endDate: true },
   });
 }
 type SiteDeployment = Awaited<ReturnType<typeof deploymentsAtSite>>[number];
-const deployedOn = (deps: SiteDeployment[], employeeId: string, date: Date) => deps.some((x) => x.employeeId === employeeId && x.startDate <= date && (!x.endDate || x.endDate >= date));
+export const deployedOn = (deps: SiteDeployment[], employeeId: string, date: Date) => deps.some((x) => x.employeeId === employeeId && x.startDate <= date && (!x.endDate || x.endDate >= date));
 
 /** Fills a draft from a rotation, for the people given and their starting weeks. Replaces what was generated before for those people; never what was typed or imported. */
 export async function generateFromRotation(ctx: Ctx, rosterId: string, raw: { rotationId: string; anchorDate: string; assignments: Array<{ employeeId: string; weekOffset: number }> }) {
@@ -208,7 +208,7 @@ export async function setRosterEntry(ctx: Ctx, rosterId: string, raw: { employee
     const row = await tx.rosterEntry.upsert({
       where: { rosterId_employeeId_date: { rosterId, employeeId: raw.employeeId, date } },
       create: { organizationId: ctx.orgId, rosterId, employeeId: raw.employeeId, date, shiftDefinitionId: raw.shiftDefinitionId, source: "MANUAL" },
-      update: { shiftDefinitionId: raw.shiftDefinitionId, source: "MANUAL" },
+      update: { shiftDefinitionId: raw.shiftDefinitionId, extraShiftDefinitionId: null, source: "MANUAL" },
     });
     await logAudit(ctx, { action: "ROSTER_ENTRY_SET", entity: "Roster", entityId: rosterId, newValue: { entryId: row.id, fields: ["shiftDefinitionId"] } }, tx);
     return row;
@@ -330,7 +330,7 @@ export async function importRosterEntries(ctx: Ctx, rosterId: string, rows: RawR
       await tx.rosterEntry.upsert({
         where: { rosterId_employeeId_date: { rosterId, employeeId: g.employeeId, date: g.date } },
         create: { organizationId: ctx.orgId, rosterId, employeeId: g.employeeId, date: g.date, shiftDefinitionId: g.shiftDefinitionId, source: "IMPORT" },
-        update: { shiftDefinitionId: g.shiftDefinitionId, source: "IMPORT" },
+        update: { shiftDefinitionId: g.shiftDefinitionId, extraShiftDefinitionId: null, source: "IMPORT" },
       });
     await logAudit(ctx, { action: "ROSTER_IMPORTED", entity: "Roster", entityId: rosterId, newValue: { rows: good.length, fields: ["entries"] } }, tx);
     return { saved: good.length, errors };

@@ -66,7 +66,7 @@ export async function computeCoverageWarnings(ctx: Ctx, rosterId: string, tx: Tx
     tx.shiftDefinition.findMany({ where: { organizationId: ctx.orgId, id: { in: [...new Set(reqs.map((r) => r.shiftDefinitionId))] } } }),
     tx.rosterEntry.findMany({
       where: { organizationId: ctx.orgId, roster: { beatId: roster.beatId }, date: { gte: roster.startDate, lte: roster.endDate }, shiftDefinitionId: { not: null } },
-      select: { employeeId: true, date: true, shiftDefinitionId: true },
+      select: { employeeId: true, date: true, shiftDefinitionId: true, extraShiftDefinitionId: true },
     }),
   ]);
   return checkCoverage({
@@ -76,6 +76,6 @@ export async function computeCoverageWarnings(ctx: Ctx, rosterId: string, tx: Tx
     siteEnd: roster.beat.endDate ? iso(roster.beat.endDate) : null,
     requirements: reqs.map((r) => ({ shiftDefinitionId: r.shiftDefinitionId, weekday: r.weekday, requiredCount: r.requiredCount })),
     shifts: shifts.map((s) => ({ id: s.id, code: s.code, startMinute: s.startMinute, endMinute: s.endMinute, active: s.active })),
-    entries: entries.map((e) => ({ employeeId: e.employeeId, date: iso(e.date), shiftDefinitionId: e.shiftDefinitionId })),
+    entries: entries.flatMap((e) => [{ employeeId: e.employeeId, date: iso(e.date), shiftDefinitionId: e.shiftDefinitionId }, ...(e.extraShiftDefinitionId ? [{ employeeId: e.employeeId, date: iso(e.date), shiftDefinitionId: e.extraShiftDefinitionId }] : [])]),
   });
 }
