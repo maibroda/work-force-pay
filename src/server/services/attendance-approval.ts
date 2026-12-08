@@ -4,6 +4,7 @@ import { d, iso } from "@/lib/dates";
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
 import { assertPeriodEditable, FROZEN } from "./operations";
+import { attendanceGuard } from "./attendance-lock";
 import { approvalSettings, LEAVE_APPROVER, revisionsOf, snapshot, writeRevisions } from "./attendance-history";
 import { fullName } from "@/lib/utils";
 
@@ -27,11 +28,17 @@ export async function setAttendanceApprovalRequired(ctx: Ctx, required: boolean,
       await tx.organization.update({ where: { id: ctx.orgId }, data: { attendanceApprovalRequired: true, attendanceApprovalFrom: d(startIso) } });
       // months whose payroll is already approved are never touched
       const frozen = await tx.payrollPeriod.findMany({ where: { organizationId: ctx.orgId, status: FROZEN }, select: { startDate: true, endDate: true } });
+      // a client's month that is locked (D7 slice 2) is never touched either
+      const locked = await tx.attendancePeriodLock.findMany({ where: { organizationId: ctx.orgId, releasedAt: null }, select: { clientId: true, month: true } });
+      const spared: Prisma.WorkRegisterWhereInput[] = [
+        ...frozen.map((p) => ({ date: { gte: p.startDate, lte: p.endDate } })),
+        ...locked.map((l) => ({ clientId: l.clientId, date: { gte: l.month, lte: new Date(Date.UTC(l.month.getUTCFullYear(), l.month.getUTCMonth() + 1, 0)) } })),
+      ];
       const open: Prisma.WorkRegisterWhereInput = {
         organizationId: ctx.orgId,
         approvalStatus: "NOT_REQUIRED",
         date: { gte: d(startIso) },
-        ...(frozen.length ? { NOT: { OR: frozen.map((p) => ({ date: { gte: p.startDate, lte: p.endDate } })) } } : {}),
+        ...(spared.length ? { NOT: { OR: spared } } : {}),
       };
       const leaveDays: Prisma.WorkRegisterWhereInput = { attendanceStatus: "LEAVE", source: "SYSTEM" };
       autoApproved = (await tx.workRegister.updateMany({ where: { ...open, ...leaveDays }, data: { approvalStatus: "APPROVED", approvedAt: new Date(), approvedBy: LEAVE_APPROVER } })).count;
@@ -65,6 +72,8 @@ export async function approveAttendance(ctx: Ctx, ids: string[]) {
       if (rows.length !== want.length) throw new BusinessError("Some of these days were not found.");
       const notWaiting = rows.filter((r) => r.approvalStatus !== "WAITING").length;
       if (notWaiting) throw new BusinessError(`${notWaiting} of these ${plural(notWaiting, "days is", "days are")} not waiting for approval, so nothing was approved.`);
+      const guard = await attendanceGuard(tx, ctx.orgId);
+      for (const r of rows) guard([r.clientId], r.date); // a locked client-month cannot change (D7 slice 2)
       const own = rows.filter((r) => (r.recordedByUserId ? r.recordedByUserId === ctx.userId : r.recordedBy === ctx.name)).length;
       if (own) throw new BusinessError(`You recorded or last corrected ${own} of these ${plural(own, "day", "days")}, so someone else has to approve ${plural(own, "it", "them")}. Nothing was approved.`);
       for (const dt of new Map(rows.map((r) => [iso(r.date), r.date])).values()) await assertPeriodEditable(tx, ctx.orgId, dt);
@@ -93,6 +102,8 @@ export async function unapproveAttendance(ctx: Ctx, ids: string[], reason: strin
     async (tx) => {
       const rows = await tx.workRegister.findMany({ where: { id: { in: want }, organizationId: ctx.orgId } });
       if (rows.length !== want.length) throw new BusinessError("Some of these days were not found.");
+      const guard = await attendanceGuard(tx, ctx.orgId);
+      for (const r of rows) guard([r.clientId], r.date); // a locked client-month cannot change (D7 slice 2)
       const notApproved = rows.filter((r) => r.approvalStatus !== "APPROVED").length;
       if (notApproved) throw new BusinessError(`${notApproved} of these ${plural(notApproved, "days is", "days are")} not approved, so nothing was changed.`);
       for (const dt of new Map(rows.map((r) => [iso(r.date), r.date])).values()) await assertPeriodEditable(tx, ctx.orgId, dt);

@@ -764,6 +764,7 @@ model Organization {
   rosters Roster[]
   rosterEntries RosterEntry[]
   rosterExceptions RosterException[]
+  attendancePeriodLocks AttendancePeriodLock[]
   attendancePunches AttendancePunch[]
   clientRosterRules ClientRosterRule[]
   beatShiftRequirements BeatShiftRequirement[]
@@ -943,6 +944,8 @@ model Organization {
   rosterExceptionsEnabled    Boolean                   @default(false)
   /// Punch times (arrived / left, D4 slice 1) can be recorded only while this is on. Off until the founder switches it on. Display only: it never changes hours or pay.
   punchTimesEnabled          Boolean                   @default(false)
+  /// A client's attendance for a finished month can be locked (D7 slice 2) only while this is on. Off until an administrator switches it on. Locks already made stay in force when it is switched off.
+  attendanceLockEnabled      Boolean                   @default(false)
   /// The first day the requirement applies to: days before it are "not required". Set when the switch is turned on.
   attendanceApprovalFrom    DateTime?                  @db.Date
   attendanceRevisions       AttendanceRevision[]
@@ -3476,6 +3479,7 @@ model Client {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
+  attendancePeriodLocks AttendancePeriodLock[]
   contracts         Contract[]
   beats             Beat[]
   employees         Employee[]
@@ -10411,4 +10415,29 @@ model AttendancePunch {
   @@index([organizationId, localDate])
   @@index([organizationId, employeeId, localDate])
   @@index([organizationId, beatId, localDate])
+}
+
+/// A client's attendance for one finished month, locked by an approver who did not record or correct it (D7 slice 2). While the lock is live that client's days for that month cannot be added, corrected, approved, withdrawn or
+/// taken by approved leave. A lock is never deleted or rewritten: it is released once, with who and why (a database trigger enforces this), and a month can be locked again, which makes a new row. Only one live lock per client and
+/// month (a partial unique index in the migration). Nothing here changes pay; slice 3 reads the lock to decide when a contract on an attendance basis may be invoiced.
+model AttendancePeriodLock {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  clientId         String
+  client           Client       @relation(fields: [clientId], references: [id])
+  /// The first day of the locked month.
+  month            DateTime     @db.Date
+  lockedAt         DateTime     @default(now())
+  lockedBy         String
+  lockedByUserId   String
+  /// How many recorded days the lock covered when it was made.
+  dayCount         Int
+  releasedAt       DateTime?
+  releasedBy       String?
+  releasedByUserId String?
+  releaseReason    String?
+
+  @@index([organizationId, month])
+  @@index([organizationId, clientId, month])
 }
