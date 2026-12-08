@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-307 tables and 232 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+308 tables and 233 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -143,6 +143,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | rosterEntries | → RosterEntry[] |  |  |
 | clientRosterRules | → ClientRosterRule[] |  |  |
 | beatShiftRequirements | → BeatShiftRequirement[] |  |  |
+| beatPairingRules | → BeatPairingRule[] |  |  |
 | disciplinaryRecords | → DisciplinaryRecord[] |  |  |
 | onboardingTasks | → OnboardingTask[] |  |  |
 | exitRecords | → ExitRecord[] |  |  |
@@ -2485,6 +2486,7 @@ CLIENT → CONTRACT → EMPLOYEE CATEGORY → SALARY STRUCTURE → AGREED RATE (
 | deployments | → Deployment[] |  |  |
 | rosters | → Roster[] |  |  |
 | shiftRequirements | → BeatShiftRequirement[] |  |  |
+| pairingRules | → BeatPairingRule[] |  |  |
 | workRegister | → WorkRegister[] |  |  |
 | timeEntries | → TimeEntry[] |  |  |
 | overtime | → Overtime[] |  |  |
@@ -6194,6 +6196,7 @@ A shift the company works (D3, slice 1): a code, a start and an end on the clock
 | rotationSlots | → RosterRotationSlot[] |  |  |
 | rosterEntries | → RosterEntry[] |  |  |
 | beatRequirements | → BeatShiftRequirement[] |  |  |
+| pairingRules | → BeatPairingRule[] |  |  |
 
 ### RosterRotation
 
@@ -7649,6 +7652,29 @@ What a site needs (D3, slice 3b): how many people on a shift on a weekday (0 = M
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 
+### BeatPairingRule
+
+Who must be together on a shift (D3, slice 3c): IF a person with a characteristic (attribute + attributeValue: MALE or FEMALE for GENDER, an employee category id for CATEGORY) is planned on the shift at the site, THEN the same shift that day must have at least minOthers other people, optionally of a second kind (otherAttribute + otherValue). shiftDefinitionId null = any shift. Feeds pairing warnings on rosters; it never pays or blocks anything.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| beatId | String | yes |  |
+| beat | → Beat |  |  |
+| shiftDefinitionId | String |  |  |
+| shiftDefinition | → ShiftDefinition |  |  |
+| label | String | yes |  |
+| attribute | PairingAttribute | yes |  |
+| attributeValue | String | yes |  |
+| minOthers | Int | yes |  |
+| otherAttribute | PairingAttribute |  |  |
+| otherValue | String |  |  |
+| updatedBy | String |  |  |
+| createdAt | DateTime |  |  |
+| updatedAt | DateTime |  |  |
+
 ## Fixed sets of values
 
 ### Role
@@ -7662,6 +7688,12 @@ What a site needs (D3, slice 3b): how many people on a shift on a weekday (0 = M
 ### Gender
 
 `MALE`, `FEMALE`
+
+### PairingAttribute
+
+What a pairing rule (D3, slice 3c) can be about. A further characteristic is one more value here and one more entry in src/lib/roster-pairing.ts.
+
+`GENDER`, `CATEGORY`
 
 ### DocumentType
 

@@ -26,7 +26,8 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
   const [people, shifts, rotations, checked] = await Promise.all([listRosterPeople(ctx, id), listShiftDefinitions(ctx), listRotations(ctx), checkRoster(ctx, id)]);
   const warnings = checked.warnings;
   const coverage = checked.coverage;
-  const total = warnings.length + coverage.length;
+  const pairing = checked.pairing;
+  const total = warnings.length + coverage.length + pairing.length;
   const days = eachDay(roster.startDate, roster.endDate);
   const draft = roster.status === "DRAFT";
   const cell = new Map(roster.entries.map((e) => [`${e.employeeId}|${iso(e.date)}`, e]));
@@ -117,8 +118,20 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
             </ul>
           </>
         )}
-        {total === 0 && <p className="text-sm text-muted-foreground">Nothing to warn about: no one is over their weekly hours or short of rest, no shift falls on approved leave, and every shift the site needs is covered.</p>}
-        <p className="mt-2 text-xs text-muted-foreground">Warnings only: they never stop you saving, publishing or locking. Each person is judged over every roster they are on. The limits are set per client under <Link className="underline" href="/operations/roster-rules">Roster rules</Link>, and what the site needs under <Link className="underline" href="/operations/roster-requirements">Site requirements</Link>.</p>
+        {pairing.length > 0 && (
+          <>
+            <p className="mt-3 mb-1 text-sm font-medium">Not enough company on a shift ({pairing.length})</p>
+            <ul className="space-y-1 text-sm">
+              {pairing.map((x, i) => (
+                <li key={i} className="rounded border border-amber-200 bg-amber-50 px-3 py-1.5">
+                  <b>Pairing:</b> {fmtShort(x.date)}. {x.message} {x.people.map((p) => `${p.employeeNumber} ${p.employeeName}`.trim()).join(", ")}.
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {total === 0 && <p className="text-sm text-muted-foreground">Nothing to warn about: no one is over their weekly hours or short of rest, no shift falls on approved leave, every shift the site needs is covered, and every pairing rule is met.</p>}
+        <p className="mt-2 text-xs text-muted-foreground">Warnings only: they never stop you saving, publishing or locking. Each person is judged over every roster they are on. The limits are set per client under <Link className="underline" href="/operations/roster-rules">Roster rules</Link>; what the site needs, and who must be together, are set under <Link className="underline" href="/operations/roster-requirements">Site requirements</Link>.</p>
       </Section>
       {manage && draft && (
         <>

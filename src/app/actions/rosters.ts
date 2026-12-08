@@ -3,6 +3,7 @@ import { actFor } from "./_run";
 import * as rosters from "@/server/services/rosters";
 import * as checks from "@/server/services/roster-checks";
 import * as requirements from "@/server/services/roster-requirements";
+import * as pairing from "@/server/services/roster-pairing";
 import { readRosterSheet, ROSTER_SHEET_MAX_BYTES } from "@/lib/roster-sheet";
 import { BusinessError } from "@/server/services/_base";
 const act = actFor("rosters.ts");
@@ -114,6 +115,21 @@ export async function setClientRosterRuleAction(v: V) {
     await checks.setClientRosterRule(ctx, { clientId: text(v.clientId), weeklyHoursCap: optNum(v.weeklyHoursCap), minRestHours: optNum(v.minRestHours) });
     return { message: "Saved. Rosters are checked against these limits from now on." };
   }, [RULES, PLANS]);
+}
+
+/** Adds a pairing rule to a site. `who` and `others` are choices such as GENDER:FEMALE or CATEGORY:<id>; `others` ANYONE (or blank) means any other person and shift ANY (or blank) means any shift. */
+export async function addPairingRuleAction(beatId: string, v: V) {
+  return act("operations.manage", async (ctx) => {
+    await pairing.addPairingRule(ctx, beatId, { label: text(v.label), shiftDefinitionId: text(v.shiftDefinitionId) === "ANY" ? null : text(v.shiftDefinitionId) || null, who: text(v.who), minOthers: num(v.minOthers), others: text(v.others) === "ANYONE" ? null : text(v.others) || null });
+    return { message: "Saved. Rosters of this site are checked against this rule from now on." };
+  }, [REQUIREMENTS, PLANS]);
+}
+
+export async function removePairingRuleAction(ruleId: string) {
+  return act("operations.manage", async (ctx) => {
+    await pairing.removePairingRule(ctx, ruleId);
+    return { message: "Removed. Rosters of this site are no longer checked against it." };
+  }, [REQUIREMENTS, PLANS]);
 }
 
 /** `cells` holds only the shifts and days that need someone; every other day of every shift needs nobody. */
