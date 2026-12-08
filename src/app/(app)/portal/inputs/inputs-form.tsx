@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { previewClientInputsAction, submitClientInputsAction } from "@/app/actions/client-inputs";
+import { previewClientInputsAction, readClientInputsSheetAction, submitClientInputsAction } from "@/app/actions/client-inputs";
+import { readImportFile } from "@/components/import-file";
 import { INPUT_TYPE_LABELS, type InputCheck, type InputType } from "@/lib/client-inputs";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -35,9 +36,13 @@ export function InputsForm({ months }: { months: Month[] }) {
     setCheck(null);
     if (!file) return;
     setFileName(file.name);
-    file.text().then((text) => {
-      setCsv(text);
-      run(text, periodId);
+    start(async () => {
+      const read = await readImportFile(file, readClientInputsSheetAction, (b) => new TextDecoder().decode(b));
+      if (!read.ok) return toast(false, read.error);
+      setCsv(read.text);
+      const res = await previewClientInputsAction({ periodId, csv: read.text });
+      if (!res.ok) return toast(false, res.error ?? "Could not check the file.");
+      setCheck(res.data as Checked);
     });
   };
 
@@ -76,8 +81,8 @@ export function InputsForm({ months }: { months: Month[] }) {
           </Select>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="file">CSV file</Label>
-          <Input id="file" type="file" accept=".csv,text/csv" disabled={pending} onChange={(e) => pick(e.target.files?.[0])} />
+          <Label htmlFor="file">Excel or CSV file</Label>
+          <Input id="file" type="file" accept=".xlsx,.csv,text/csv" disabled={pending} onChange={(e) => pick(e.target.files?.[0])} />
         </div>
       </div>
       <p className="text-xs text-muted-foreground">In Excel, use Save As → CSV (UTF-8). Nothing is sent until you press Send; the bureau reviews it before it reaches the payroll.</p>

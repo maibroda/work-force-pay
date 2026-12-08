@@ -147,7 +147,7 @@ export default async function RosterPlanPage({ params }: { params: Promise<{ id:
             />
           </FormPanel>
           <FormPanel title="Import from Excel">
-            <p className="mb-2 text-sm text-muted-foreground">An .xlsx file with the headings <b>Employee number</b>, <b>Date</b> (such as 2027-03-01) and <b>Shift</b> (a shift code, or OFF). If any row is wrong, nothing is saved and the wrong rows are listed. Each row replaces what was on that person and date.</p>
+            <p className="mb-2 text-sm text-muted-foreground">Download the Excel format below (it lists the people at this site and the shift codes), fill it in and upload it. An .xlsx file with the headings <b>Employee number</b>, <b>Date</b> (such as 2027-03-01) and <b>Shift</b> (a shift code, or OFF). If any row is wrong, nothing is saved and the wrong rows are listed. Each row replaces what was on that person and date.</p>
             <RosterImportForm rosterId={id} />
           </FormPanel>
           {roster.entries.length > 0 && (

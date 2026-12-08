@@ -3,11 +3,17 @@ import { actFor } from "./_run";
 import { errorsCsv, type ImportKind } from "@/lib/sales/import";
 import { recordConsent } from "@/server/services/sales/consent";
 import { commitImport, previewImport } from "@/server/services/sales/import";
+import { excelBase64ToCsv } from "@/server/services/import-sheet";
 const act = actFor("sales-import.ts");
 
 type V = Record<string, unknown>;
 
 const kindOf = (v: V) => String(v.kind) as ImportKind;
+
+/** Reads a filled-in Excel (.xlsx) file into the CSV text the importer checks. Saves nothing. */
+export async function readSalesSheetAction(base64: string) {
+  return act("sales.manage", async () => ({ message: "Read.", data: { csv: await excelBase64ToCsv(base64) } }));
+}
 
 /** Checks the file and returns every row's problems. Saves nothing. */
 export async function previewSalesImportAction(v: V) {

@@ -21,9 +21,14 @@ export default async function PortalInputsPage() {
         description="Overtime, allowances, bonuses and deductions for your staff, sent as a file. Every row is checked before it goes; the bureau reviews what you send before it reaches the payroll."
         actions={
           send && (
-            <a className="text-sm text-primary underline" href="/api/portal/inputs/template">
-              Download the template
-            </a>
+            <span className="flex gap-3">
+              <a className="text-sm text-primary underline" href="/api/portal/inputs/template?format=xlsx">
+                Download the Excel template
+              </a>
+              <a className="text-sm text-primary underline" href="/api/portal/inputs/template">
+                CSV template
+              </a>
+            </span>
           )
         }
       />

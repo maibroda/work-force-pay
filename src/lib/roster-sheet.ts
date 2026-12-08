@@ -1,20 +1,8 @@
-import ExcelJS from "exceljs";
 import type { RawRosterRow } from "@/lib/rosters";
+import { cellValue, readWorkbook } from "@/lib/sheet-import";
 
 /** The largest file an import will read: a roster sheet is a few thousand short rows. */
 export const ROSTER_SHEET_MAX_BYTES = 2 * 1024 * 1024;
-
-const cellValue = (v: ExcelJS.CellValue): unknown => {
-  if (v === null || v === undefined) return "";
-  if (v instanceof Date) return v;
-  if (typeof v === "object") {
-    if ("result" in v && v.result !== undefined) return cellValue(v.result as ExcelJS.CellValue); // a formula: its value
-    if ("text" in v && typeof v.text === "string") return v.text; // a link: its words
-    if ("richText" in v && Array.isArray(v.richText)) return v.richText.map((t) => t.text).join("");
-    return "";
-  }
-  return v;
-};
 
 /**
  * Reads the first sheet of an Excel file (.xlsx) into rows for a roster import. The first row is the heading row and must name three columns
@@ -23,12 +11,7 @@ const cellValue = (v: ExcelJS.CellValue): unknown => {
  */
 export async function readRosterSheet(buffer: Buffer): Promise<RawRosterRow[]> {
   if (buffer.length > ROSTER_SHEET_MAX_BYTES) throw new Error("The file is too large. A roster sheet should be under 2 MB.");
-  const wb = new ExcelJS.Workbook();
-  try {
-    await wb.xlsx.load(buffer as unknown as ExcelJS.Buffer);
-  } catch {
-    throw new Error("That file could not be read as an Excel spreadsheet. Save it as an Excel Workbook (.xlsx) and try again.");
-  }
+  const wb = await readWorkbook(buffer);
   const ws = wb.worksheets[0];
   if (!ws) throw new Error("The Excel file has no sheet.");
   const heading = ws.getRow(1);
