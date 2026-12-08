@@ -82,3 +82,32 @@ describe("cumulativeUnbilled", () => {
     expect(cumulativeUnbilled([m1, m2, m3])).toEqual([n(100), 0, 0]);
   });
 });
+
+describe("collection ratio (G10, option A: settled in the month / invoiced with VAT in the month)", () => {
+  it("is settled (cash + tax withheld + deductions) over invoiced with VAT, in hundredths of a percent", () => {
+    // invoiced 1,000,000 + 75,000 VAT = 1,075,000; settled 700,000 + 50,000 + 30,000 = 780,000 -> 72.56% (72.5581...)
+    const l = revenueLine(parts({ invoicedNet: n(1_000_000), invoicedVat: n(75_000), cash: n(700_000), whtApplied: n(50_000), deductions: n(30_000) }));
+    expect(l.collectionRatioHundredths).toBe(7256);
+    // cash alone: 700,000 / 1,075,000 = 65.116...% -> 65.12%
+    expect(l.cashRatioHundredths).toBe(6512);
+  });
+
+  it("rounds half up once, and can pass 100% when earlier invoices are collected", () => {
+    const l = revenueLine(parts({ invoicedNet: n(100), cash: n(150) }));
+    expect(l.collectionRatioHundredths).toBe(15000);
+    const half = revenueLine(parts({ invoicedNet: asKobo(20_000), cash: asKobo(1) })); // 1/20000 = 0.005% -> 0.5 hundredths -> rounds up to 1
+    expect(half.collectionRatioHundredths).toBe(1);
+  });
+
+  it("is nothing, not zero, when nothing was invoiced that month", () => {
+    const l = revenueLine(parts({ cash: n(100) }));
+    expect(l.collectionRatioHundredths).toBeNull();
+    expect(l.cashRatioHundredths).toBeNull();
+  });
+
+  it("totals work the ratio from the summed parts, never by averaging monthly ratios", () => {
+    const a = revenueLine(parts({ invoicedNet: n(100), cash: n(100) })); // 100%
+    const b = revenueLine(parts({ invoicedNet: n(300), cash: n(0) })); // 0%
+    expect(addRevenueLines([a, b]).collectionRatioHundredths).toBe(2500); // 100 / 400, not (100% + 0%) / 2
+  });
+});

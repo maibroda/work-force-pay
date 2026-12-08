@@ -221,6 +221,18 @@ describe("collected: cash applied, with tax withheld and deductions shown beside
     expect(c!.total.settledTotal).toBe(k(106_000));
   });
 
+  it("the collection ratio is settled (cash, tax withheld, deductions) over invoiced with VAT, from the summed parts (G10, option A)", async () => {
+    const { c } = await rowOf();
+    const invoicedWithVat = c!.total.invoicedWithVat;
+    expect(invoicedWithVat).toBeGreaterThan(0);
+    expect(c!.total.collectionRatioHundredths).toBe(Math.round((k(106_000) * 10_000) / invoicedWithVat));
+    expect(c!.total.cashRatioHundredths).toBe(Math.round((k(100_000) * 10_000) / invoicedWithVat));
+    // September was invoiced but nothing settled in September itself; October has no invoice (it was cancelled), so its ratio is "nothing", not zero
+    expect(c!.byMonth["2026-09"].collectionRatioHundredths).toBe(0);
+    expect(c!.byMonth["2026-10"].collectionRatioHundredths).toBeNull();
+    expect(c!.byMonth["2026-11"].collectionRatioHundredths).toBeNull();
+  });
+
   it("an allocation that is reversed is no longer counted as cash, and the money goes back to being held", async () => {
     const alloc = await db.receiptAllocation.findFirstOrThrow({ where: { organizationId: w.t.org.id, reversedAt: null } });
     await reverseAllocation(w.fin, alloc.id, "Test: applied to the wrong invoice");
