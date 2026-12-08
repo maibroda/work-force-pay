@@ -52,6 +52,7 @@ export default async function ContractsPage() {
               <TH>Period</TH>
               <TH className="text-right">Value</TH>
               <TH>Billing</TH>
+              <TH>Invoice needs</TH>
               <TH>Business line</TH>
               <TH>Sharing</TH>
               <TH>Structure</TH>
@@ -74,6 +75,7 @@ export default async function ContractsPage() {
                 </TD>
                 <TD className="text-right">{c.contractValue ? naira(c.contractValue) : "—"}</TD>
                 <TD className="text-xs">{c.billingMethod.replace(/_/g, " ")}</TD>
+                <TD className="text-xs">{c.invoiceBasis === "PAYROLL_LOCKED" ? "A locked payroll" : "A locked attendance period"}</TD>
                 <TD>
                   <InlineSelect
                     value={c.businessLine}

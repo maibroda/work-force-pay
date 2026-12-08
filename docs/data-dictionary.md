@@ -2411,6 +2411,7 @@ What an exiting employee is owed (or owes) beyond their final month's pay. Compu
 | endDate | DateTime |  |  |
 | contractValue | Decimal |  |  |
 | billingMethod | BillingMethod |  |  |
+| invoiceBasis | ContractInvoiceBasis |  | What an invoice on this contract needs before it can be issued (D7). PAYROLL_LOCKED is today's rule: a locked payroll. ATTENDANCE_LOCKED (a locked attendance period, for fixed-rate contracts) exists for a later step and cannot be chosen yet. Nothing reads it yet. |
 | status | ContractStatus |  |  |
 | operativeSharePct | Decimal |  |  |
 | businessLine | BusinessLine |  |  |
