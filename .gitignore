@@ -15,3 +15,6 @@ coverage
 
 # database backups (hold personal and payroll data)
 backups/
+
+# generated onboarding workbooks (built on demand by npm run onboarding:template)
+docs/bulk-onboarding/*.xlsx

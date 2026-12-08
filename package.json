@@ -21,6 +21,7 @@
     "smoke": "tsx scripts/smoke.ts",
     "bench:analytics": "tsx scripts/bench-analytics.ts",
     "docs:dictionary": "tsx scripts/data-dictionary.ts",
+    "onboarding:template": "tsx scripts/bulk-onboarding-template.ts",
     "ledger:check": "tsx scripts/ledger-check.ts",
     "ledger:backfill-periods": "tsx scripts/ledger-backfill-periods.ts",
     "db:backup": "tsx scripts/db-backup.ts",
