@@ -116,7 +116,7 @@ describe("the generated workbook", () => {
   beforeAll(async () => {
     wb = await buildWorkbook({ generatedAt: new Date("2026-12-08T10:00:00Z") });
     reloaded = new ExcelJS.Workbook();
-    await reloaded.xlsx.load(await buildTemplate({ generatedAt: new Date("2026-12-08T10:00:00Z") }));
+    await reloaded.xlsx.load((await buildTemplate({ generatedAt: new Date("2026-12-08T10:00:00Z") })) as unknown as ExcelJS.Buffer);
   }, 120_000);
 
   it("has the sheets in order after a save and a reload, with META hidden", () => {
@@ -178,7 +178,7 @@ describe("the generated workbook", () => {
 
   it("protects every sheet WITHOUT a password and leaves the input columns unlocked and the formula cells locked", () => {
     for (const ws of reloaded.worksheets) {
-      const p = ws.sheetProtection as unknown as Record<string, unknown>;
+      const p = (ws as unknown as { sheetProtection?: Record<string, unknown> }).sheetProtection as Record<string, unknown>;
       expect(p?.sheet, ws.name).toBe(true);
       for (const hash of ["hashValue", "saltValue", "algorithmName", "password"]) expect(p[hash], `${ws.name} ${hash}`).toBeUndefined();
     }

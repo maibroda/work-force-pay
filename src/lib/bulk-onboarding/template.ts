@@ -194,7 +194,8 @@ function validationOf(field: FieldDef, letter: string, rows: number, listName?: 
 }
 
 const solid = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb }, bgColor: { argb } });
-const cfFill = (argb: string): Partial<ExcelJS.Fill> => ({ type: "pattern", pattern: "solid", bgColor: { argb } });
+// a conditional format needs only the background colour; exceljs types it as a full fill
+const cfFill = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", bgColor: { argb } } as ExcelJS.Fill);
 
 // ───────────────────────────── the workbook ─────────────────────────────
 
@@ -274,7 +275,7 @@ export async function buildWorkbook(opts: TemplateOptions = {}): Promise<ExcelJS
       head.note = { texts: [{ text: `${field.need.toUpperCase()}. ${field.rule}\nGoes to: ${field.target}` }] };
       const listName = field.list ? LISTS[field.list].name : field.codesFrom === "clients" ? "L_CLIENT_CODES" : field.codesFrom === "sites" ? "L_SITE_CODES" : undefined;
       const dv = field.type === "list" || field.codesFrom ? validationOf({ ...field, type: "list" }, colLetter(n), cap.rows, listName) : validationOf(field, colLetter(n), cap.rows);
-      if (dv) ws.dataValidations.model[`${colLetter(n)}2:${colLetter(n)}${cap.rows + 1}`] = dv;
+      if (dv) (ws as unknown as { dataValidations: { model: Record<string, ExcelJS.DataValidation> } }).dataValidations.model[`${colLetter(n)}2:${colLetter(n)}${cap.rows + 1}`] = dv;
     });
     // calculated columns
     const calcHeads: Record<string, string> = { filled: "Filled (guards on the GUARDS sheet)", balance: "Balance (negative = over quota)", calc_gross: "Gross (calculated)", pct_total: "Percentages total", split_ok: "Split OK?", row_check: "Row check" };
