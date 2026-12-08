@@ -55,6 +55,12 @@ enum Gender {
   FEMALE
 }
 
+/// What a pairing rule (D3, slice 3c) can be about. A further characteristic is one more value here and one more entry in src/lib/roster-pairing.ts.
+enum PairingAttribute {
+  GENDER
+  CATEGORY
+}
+
 enum DocumentType {
   NATIONAL_ID
   PASSPORT
@@ -753,6 +759,7 @@ model Organization {
   rosterEntries RosterEntry[]
   clientRosterRules ClientRosterRule[]
   beatShiftRequirements BeatShiftRequirement[]
+  beatPairingRules BeatPairingRule[]
   disciplinaryRecords       DisciplinaryRecord[]
   onboardingTasks           OnboardingTask[]
   exitRecords               ExitRecord[]
@@ -3574,6 +3581,7 @@ model Beat {
   deployments             Deployment[]
   rosters                 Roster[]
   shiftRequirements       BeatShiftRequirement[]
+  pairingRules            BeatPairingRule[]
   workRegister            WorkRegister[]
   timeEntries             TimeEntry[]
   overtime                Overtime[]
@@ -8314,6 +8322,7 @@ model ShiftDefinition {
   rotationSlots      RosterRotationSlot[]
   rosterEntries      RosterEntry[]
   beatRequirements   BeatShiftRequirement[]
+  pairingRules       BeatPairingRule[]
 
   @@unique([organizationId, code])
   @@index([organizationId, active])
@@ -10256,5 +10265,29 @@ model BeatShiftRequirement {
 
   @@unique([beatId, shiftDefinitionId, weekday])
   @@index([organizationId])
+  @@index([shiftDefinitionId])
+}
+
+/// Who must be together on a shift (D3, slice 3c): IF a person with a characteristic (attribute + attributeValue: MALE or FEMALE for GENDER, an employee category id for CATEGORY) is planned on the shift at the site, THEN the same shift that day must have at least minOthers other people, optionally of a second kind (otherAttribute + otherValue). shiftDefinitionId null = any shift. Feeds pairing warnings on rosters; it never pays or blocks anything.
+model BeatPairingRule {
+  id                String           @id @default(cuid())
+  organizationId    String
+  organization      Organization     @relation(fields: [organizationId], references: [id])
+  beatId            String
+  beat              Beat             @relation(fields: [beatId], references: [id])
+  shiftDefinitionId String?
+  shiftDefinition   ShiftDefinition? @relation(fields: [shiftDefinitionId], references: [id], onDelete: Restrict)
+  label             String
+  attribute         PairingAttribute
+  attributeValue    String
+  minOthers         Int
+  otherAttribute    PairingAttribute?
+  otherValue        String?
+  updatedBy         String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([organizationId])
+  @@index([beatId])
   @@index([shiftDefinitionId])
 }

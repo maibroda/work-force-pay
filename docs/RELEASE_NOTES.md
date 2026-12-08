@@ -49,7 +49,21 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch excel-imports, no migration)
+## Not yet merged (branch d3-roster-pairing, one migration: 20270128090000_beat_pairing_rules)
+
+- **Pairing rules: who must be together on a shift (D3, slice 3c, the last of the three). WARNINGS ONLY: NOTHING IS BLOCKED, AND NOTHING ON ANY PAYROLL, ATTENDANCE DAY OR DEPLOYMENT CHANGES.** A new "Who must be together" section on the "Site requirements" page (Operations menu, Attendance group), and a new "Not enough company on a shift" group in the Checks panel of every roster page.
+  - **The rule:** IF a person with a characteristic is planned on a shift at the site, THEN the same shift on the same day must also have at least N other people, optionally people of a second kind. Examples: "No woman alone on nights" (gender = female, night shift, at least 1 other person) and "A trainee needs a supervisor" (category = trainee, any shift, at least 1 other person whose category is supervisor). A person never counts as their own company.
+  - **Worked example:** the night shift N12 at Site A has the rule "No woman alone on nights". Tuesday: one woman and two men, fine. Wednesday: one woman alone, a warning naming her. Thursday: two women together, fine, because each has another person with her. A man added to Wednesday night on another roster of the same site clears the Wednesday warning.
+  - **Characteristics:** a fixed pick-list (gender, and the company's own employee categories), so the rule is not tied to gender: a further characteristic is one more entry in the list. A person whose characteristic is not recorded never sets a rule off, and counts as company for "anyone".
+  - **Together** means the same shift code at the site on the same day (my default), counted once over EVERY roster of the site, as for the coverage warnings. A shift counts on the day it starts. Retired shifts, days off, days outside the roster and days outside the site's own dates are ignored.
+  - **What the warning shows:** the rule's label, the shift, and the employee numbers and names of the people who do not have enough company. It never prints anyone's gender.
+  - **Who:** whoever manages operations adds and removes rules (up to 20 a site; each change is audited with ids and the names of the fields, never values); anyone who sees operations can read them and see the warnings.
+  - **Publishing** still works with warnings. The number recorded when a roster is published now includes the pairing warnings.
+  - **Legal:** whether planning by gender is allowed under Nigerian employment and equality law has NOT been reviewed. This is a protective safety rule and only warns, but nobody should call it a legal requirement until a lawyer has confirmed it.
+  - **Not part of this change:** approving swaps, cover and 24-hour doubles as exceptions, acknowledging a warning, and any characteristic that is not held on the employee record today (such as armed or unarmed).
+  - **Database:** one new enum (`PairingAttribute`) and one new table, `BeatPairingRule` (site, shift or any shift, characteristic and value, people needed 1 to 50, optional second characteristic and value), with database checks. Up, down and up again run on a copy of the test database with no difference from the schema; the checks refuse an empty label, a count of 0 or 51, an unknown gender, an empty value and half a second condition. A shift used by a rule cannot be deleted.
+
+## Merged in #312 (no migration)
 
 - **Excel files for every import: a downloadable Excel format for each, and an Excel (.xlsx) file accepted wherever a CSV was.** Nothing about how rows are checked or saved changes: an Excel file is turned into the same text a CSV file gives, then goes through the same checks, and nothing is saved until you press Import.
   - **Imports covered:** employees, the client's monthly inputs (portal), sales (leads, accounts, contacts) and the roster import. The roster import already took Excel; it now has a format to download too.

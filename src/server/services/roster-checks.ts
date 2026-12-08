@@ -6,6 +6,7 @@ import { fullName } from "@/lib/utils";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { computeCoverageWarnings } from "./roster-requirements";
+import { computePairingWarnings } from "./roster-pairing";
 
 /**
  * Warnings on rosters (D3, slice 3a) and the client's own settings for them. Worked out when asked, from the rosters as they are: nothing is stored, nothing is blocked
@@ -75,6 +76,6 @@ export async function computeRosterWarnings(ctx: Ctx, rosterId: string, tx: Tx =
 
 export async function checkRoster(ctx: Ctx, rosterId: string) {
   assertCan(ctx, "operations.view");
-  const [warnings, coverage] = await Promise.all([computeRosterWarnings(ctx, rosterId), computeCoverageWarnings(ctx, rosterId)]);
-  return { warnings, coverage };
+  const [warnings, coverage, pairing] = await Promise.all([computeRosterWarnings(ctx, rosterId), computeCoverageWarnings(ctx, rosterId), computePairingWarnings(ctx, rosterId)]);
+  return { warnings, coverage, pairing };
 }
