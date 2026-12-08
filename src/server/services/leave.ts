@@ -8,6 +8,7 @@ import { hourlyLeaveDates, hourlyLeaveNotice } from "@/lib/payroll/hourly-leave"
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { assertPeriodEditable, deploymentOn } from "./operations";
+import { attendanceGuard } from "./attendance-lock";
 import { approvalSettings, LEAVE_APPROVER, snapshot, startStatus, writeRevisions } from "./attendance-history";
 import { payrollRuleFor } from "./statutory";
 
@@ -320,6 +321,7 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
     let marked = 0;
     const skipped: string[] = [];
     const attendance = await approvalSettings(tx, ctx.orgId);
+    const guard = await attendanceGuard(tx, ctx.orgId); // leave days are attendance days: a locked client-month refuses them (D7 slice 2)
     if (decision === "APPROVED") {
       const policy = await getLeavePolicy(ctx.orgId, tx);
       const beats = new Map<string, { id: string; clientId: string; contractId: string } | null>();
@@ -345,6 +347,7 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
           skipped.push(`${iso(date)} (already recorded as worked)`);
           continue;
         }
+        guard([beat.clientId, existing?.clientId], date);
         // Approved leave has been approved already, so its days never wait for attendance approval (when the company requires it, they count as approved at once).
         const autoApprove = startStatus(attendance, iso(date)) === "WAITING";
         const data = {
@@ -459,7 +462,11 @@ export async function cancelLeave(ctx: Ctx, id: string) {
           remarks: marker(req.id),
         },
       });
-      for (const r of rows) await assertPeriodEditable(tx, ctx.orgId, r.date);
+      const guard = await attendanceGuard(tx, ctx.orgId);
+      for (const r of rows) {
+        await assertPeriodEditable(tx, ctx.orgId, r.date);
+        guard([r.clientId], r.date); // taking leave days away changes what the client is billed
+      }
       if (rows.length) await tx.workRegister.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
     }
     const updated = await tx.leaveRequest.update({ where: { id }, data: { status: "CANCELLED" } });
