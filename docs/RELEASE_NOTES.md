@@ -49,7 +49,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch d7-attendance-lock, stacked on d7-billing-basis, one migration: 20270201090000_attendance_period_lock)
+## Not yet merged (branch d7-attendance-lock, PR #319, one migration: 20270201090000_attendance_period_lock)
 
 - **Attendance lock: an approver can lock a client's attendance for a finished month (D7, slice 2 of 3). IT CHANGES NO PAY, NO HOURS, NO INVOICE AND NO PERMISSION RULE.** A new page, Operations, Attendance, "Attendance lock", lists each client with attendance in a month, how many days are recorded and how many still wait for approval, and a Lock or Unlock button.
   - **The rules (my defaults, as you said "use your defaults"; tell me if any is wrong):** only someone who may approve attendance can lock; it must **not be a person who recorded or corrected any of that client's days in that month** (the same separation as approving a day); the month must have **finished** (Nigerian date); nothing may still be **waiting for approval**; a month with nothing recorded cannot be locked. A lock is per client and month.
@@ -61,7 +61,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
   - **Tests:** `tests/integration/attendance-lock.test.ts` (17): the switch and its audit; who can lock; recorder or corrector cannot lock; unfinished and empty months; waiting days; the lock itself and its audit entry; one live lock in the database; new days, corrections, moves to another client, approval changes, location correction and leave all refused; other months and clients unaffected; overview; unlock with a reason and history; lock again; no delete or rewrite; switching off keeps locks; another company cannot see or lock ours; turning approval on does not touch a locked month. The navigation and entitlement tests were updated for the new page.
   - **Next:** slice 3 (invoicing from locked attendance, with a check against what payroll will bill, once per post-day) waits for your "go". **Note for slice 3:** unlocking a month after an invoice was made from it must be refused or flagged; slice 3 adds that check (there is no invoice from attendance yet, so none is needed now).
 
-## Not yet merged (branch d7-billing-basis, one migration: 20270131090000_contract_invoice_basis)
+## Merged in #318 (branch d7-billing-basis, one migration: 20270131090000_contract_invoice_basis)
 
 - **Contract invoice basis: the contract now records what an invoice on it needs before it can be issued (D7, slice 1 of 3). GROUNDWORK ONLY: IT CHANGES NO INVOICE, NO PAYROLL, NO FIGURE AND NO PERMISSION.** The Contracts screen has a new column, "Invoice needs", and every contract, existing and new, shows "A locked payroll", which is exactly today's rule (an invoice can only be generated from a locked or paid payroll, as before).
   - **Why it is there:** your decision of 2026-12-04 is that fixed-rate contracts should be invoiced from a locked attendance period, and cost-plus or pass-through contracts from a locked, approved payroll. The contract has to say which, so this adds the place to say it. The second value, "a locked attendance period", exists in the database but **cannot be chosen anywhere yet**: choosing it before the attendance lock (slice 2) and the billing from locked attendance (slice 3) exist would promise something the application would not do. Creating a contract ignores any attempt to set it.
