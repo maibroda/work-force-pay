@@ -758,6 +758,7 @@ model Organization {
   rosters Roster[]
   rosterEntries RosterEntry[]
   rosterExceptions RosterException[]
+  attendancePunches AttendancePunch[]
   clientRosterRules ClientRosterRule[]
   beatShiftRequirements BeatShiftRequirement[]
   beatPairingRules BeatPairingRule[]
@@ -934,6 +935,8 @@ model Organization {
   attendanceApprovalRequired Boolean                   @default(false)
   /// Swaps, cover and 24-hour doubles on rosters need someone else to approve them (D3 follow-on). Off until the founder switches it on.
   rosterExceptionsEnabled    Boolean                   @default(false)
+  /// Punch times (arrived / left, D4 slice 1) can be recorded only while this is on. Off until the founder switches it on. Display only: it never changes hours or pay.
+  punchTimesEnabled          Boolean                   @default(false)
   /// The first day the requirement applies to: days before it are "not required". Set when the switch is turned on.
   attendanceApprovalFrom    DateTime?                  @db.Date
   attendanceRevisions       AttendanceRevision[]
@@ -2230,6 +2233,7 @@ model Employee {
   rosterEntries           RosterEntry[]
   rosterExceptions        RosterException[] @relation("RosterExceptionPerson")
   rosterExceptionsOther   RosterException[] @relation("RosterExceptionOtherPerson")
+  attendancePunches       AttendancePunch[]
   movements               StaffMovement[]
   workRegister            WorkRegister[]
   timeEntries             TimeEntry[]
@@ -3587,6 +3591,7 @@ model Beat {
   rosters                 Roster[]
   shiftRequirements       BeatShiftRequirement[]
   pairingRules            BeatPairingRule[]
+  attendancePunches       AttendancePunch[]
   workRegister            WorkRegister[]
   timeEntries             TimeEntry[]
   overtime                Overtime[]
@@ -10351,4 +10356,51 @@ model BeatPairingRule {
   @@index([organizationId])
   @@index([beatId])
   @@index([shiftDefinitionId])
+}
+
+enum PunchKind {
+  IN
+  OUT
+}
+
+enum PunchSource {
+  SUPERVISOR
+  SHARED_DEVICE
+}
+
+/// Append-only (a database trigger refuses any update or delete): when a person arrived at (IN) or left (OUT) a site (D4, slice 1). The instant is stored in UTC and the Lagos date it belongs to is stored with it
+/// (a night shift belongs to its start date). The server's clock and the device's clock are both kept, and a difference of more than 5 minutes is flagged. A correction is a NEW row that supersedes the old one,
+/// with a reason, made by someone other than whoever recorded the row it replaces. DISPLAY ONLY: no hours or pay are read from here. Location is not recorded.
+model AttendancePunch {
+  id               String          @id @default(cuid())
+  organizationId   String
+  organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employeeId       String
+  employee         Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  beatId           String
+  beat             Beat            @relation(fields: [beatId], references: [id], onDelete: Restrict)
+  kind             PunchKind
+  /// The instant the person arrived or left (UTC), on a whole minute.
+  punchedAt        DateTime
+  /// The Lagos calendar date the punch belongs to.
+  localDate        DateTime        @db.Date
+  /// The server's clock when it was recorded.
+  serverAt         DateTime        @default(now())
+  /// The recording device's clock when it was recorded, if it said.
+  deviceAt         DateTime?
+  clockSkewed      Boolean         @default(false)
+  source           PunchSource
+  recordedBy       String
+  recordedByUserId String
+  /// The punch this one replaces (a correction); one punch can be replaced only once.
+  supersedesId     String?         @unique
+  supersedes       AttendancePunch? @relation("PunchCorrection", fields: [supersedesId], references: [id], onDelete: Restrict)
+  replacedBy       AttendancePunch? @relation("PunchCorrection")
+  /// Why a correction was made (words, kept here and never in the audit log). Empty on an original punch.
+  reason           String?
+  createdAt        DateTime        @default(now())
+
+  @@index([organizationId, localDate])
+  @@index([organizationId, employeeId, localDate])
+  @@index([organizationId, beatId, localDate])
 }

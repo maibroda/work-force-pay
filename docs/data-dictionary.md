@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-309 tables and 235 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+310 tables and 237 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -142,6 +142,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | rosters | → Roster[] |  |  |
 | rosterEntries | → RosterEntry[] |  |  |
 | rosterExceptions | → RosterException[] |  |  |
+| attendancePunches | → AttendancePunch[] |  |  |
 | clientRosterRules | → ClientRosterRule[] |  |  |
 | beatShiftRequirements | → BeatShiftRequirement[] |  |  |
 | beatPairingRules | → BeatPairingRule[] |  |  |
@@ -308,6 +309,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | invoiceApprovalRequired | Boolean |  | Whether invoices are generated as drafts that a second person approves before they post. Off: invoices post when generated. |
 | attendanceApprovalRequired | Boolean |  | Whether attendance days must be approved by Operations (never by whoever recorded them) before a payroll can be approved. Off: every day counts as it always did. |
 | rosterExceptionsEnabled | Boolean |  | Swaps, cover and 24-hour doubles on rosters need someone else to approve them (D3 follow-on). Off until the founder switches it on. |
+| punchTimesEnabled | Boolean |  | Punch times (arrived / left, D4 slice 1) can be recorded only while this is on. Off until the founder switches it on. Display only: it never changes hours or pay. |
 | attendanceApprovalFrom | DateTime |  | The first day the requirement applies to: days before it are "not required". Set when the switch is turned on. |
 | attendanceRevisions | → AttendanceRevision[] |  |  |
 | closeChecklistRequired | Boolean |  | Whether every sign-off on a period's close checklist must be done before the period can be closed. |
@@ -1360,6 +1362,7 @@ One bulk import of employees from a file: who, when, which file, and what happen
 | rosterEntries | → RosterEntry[] |  |  |
 | rosterExceptions | → RosterException[] |  |  |
 | rosterExceptionsOther | → RosterException[] |  |  |
+| attendancePunches | → AttendancePunch[] |  |  |
 | movements | → StaffMovement[] |  |  |
 | workRegister | → WorkRegister[] |  |  |
 | timeEntries | → TimeEntry[] |  |  |
@@ -2491,6 +2494,7 @@ CLIENT → CONTRACT → EMPLOYEE CATEGORY → SALARY STRUCTURE → AGREED RATE (
 | rosters | → Roster[] |  |  |
 | shiftRequirements | → BeatShiftRequirement[] |  |  |
 | pairingRules | → BeatPairingRule[] |  |  |
+| attendancePunches | → AttendancePunch[] |  |  |
 | workRegister | → WorkRegister[] |  |  |
 | timeEntries | → TimeEntry[] |  |  |
 | overtime | → Overtime[] |  |  |
@@ -7718,6 +7722,34 @@ Who must be together on a shift (D3, slice 3c): IF a person with a characteristi
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 
+### AttendancePunch
+
+Append-only (a database trigger refuses any update or delete): when a person arrived at (IN) or left (OUT) a site (D4, slice 1). The instant is stored in UTC and the Lagos date it belongs to is stored with it (a night shift belongs to its start date). The server's clock and the device's clock are both kept, and a difference of more than 5 minutes is flagged. A correction is a NEW row that supersedes the old one, with a reason, made by someone other than whoever recorded the row it replaces. DISPLAY ONLY: no hours or pay are read from here. Location is not recorded.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| employeeId | String | yes |  |
+| employee | → Employee |  |  |
+| beatId | String | yes |  |
+| beat | → Beat |  |  |
+| kind | PunchKind | yes |  |
+| punchedAt | DateTime | yes | The instant the person arrived or left (UTC), on a whole minute. |
+| localDate | DateTime | yes | The Lagos calendar date the punch belongs to. |
+| serverAt | DateTime |  | The server's clock when it was recorded. |
+| deviceAt | DateTime |  | The recording device's clock when it was recorded, if it said. |
+| clockSkewed | Boolean |  |  |
+| source | PunchSource | yes |  |
+| recordedBy | String | yes |  |
+| recordedByUserId | String | yes |  |
+| supersedesId | String |  | The punch this one replaces (a correction); one punch can be replaced only once. (unique) |
+| supersedes | → AttendancePunch |  |  |
+| replacedBy | → AttendancePunch |  |  |
+| reason | String |  | Why a correction was made (words, kept here and never in the audit log). Empty on an original punch. |
+| createdAt | DateTime |  |  |
+
 ## Fixed sets of values
 
 ### Role
@@ -8715,4 +8747,12 @@ The two switches the activation gate guards in a production company (piece G2).
 REQUESTED waits for a second person; APPLIED = approved and switched on; DECLINED = the approver said no; REFUSED = the gate was closed (the attempt is kept).
 
 `REQUESTED`, `APPLIED`, `DECLINED`, `REFUSED`
+
+### PunchKind
+
+`IN`, `OUT`
+
+### PunchSource
+
+`SUPERVISOR`, `SHARED_DEVICE`
 
