@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-310 tables and 238 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+311 tables and 238 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -142,6 +142,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | rosters | → Roster[] |  |  |
 | rosterEntries | → RosterEntry[] |  |  |
 | rosterExceptions | → RosterException[] |  |  |
+| attendancePeriodLocks | → AttendancePeriodLock[] |  |  |
 | attendancePunches | → AttendancePunch[] |  |  |
 | clientRosterRules | → ClientRosterRule[] |  |  |
 | beatShiftRequirements | → BeatShiftRequirement[] |  |  |
@@ -310,6 +311,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | attendanceApprovalRequired | Boolean |  | Whether attendance days must be approved by Operations (never by whoever recorded them) before a payroll can be approved. Off: every day counts as it always did. |
 | rosterExceptionsEnabled | Boolean |  | Swaps, cover and 24-hour doubles on rosters need someone else to approve them (D3 follow-on). Off until the founder switches it on. |
 | punchTimesEnabled | Boolean |  | Punch times (arrived / left, D4 slice 1) can be recorded only while this is on. Off until the founder switches it on. Display only: it never changes hours or pay. |
+| attendanceLockEnabled | Boolean |  | A client's attendance for a finished month can be locked (D7 slice 2) only while this is on. Off until an administrator switches it on. Locks already made stay in force when it is switched off. |
 | attendanceApprovalFrom | DateTime |  | The first day the requirement applies to: days before it are "not required". Set when the switch is turned on. |
 | attendanceRevisions | → AttendanceRevision[] |  |  |
 | closeChecklistRequired | Boolean |  | Whether every sign-off on a period's close checklist must be done before the period can be closed. |
@@ -2376,6 +2378,7 @@ What an exiting employee is owed (or owes) beyond their final month's pay. Compu
 | endDate | DateTime |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
+| attendancePeriodLocks | → AttendancePeriodLock[] |  |  |
 | contracts | → Contract[] |  |  |
 | beats | → Beat[] |  |  |
 | employees | → Employee[] |  |  |
@@ -7750,6 +7753,27 @@ Append-only (a database trigger refuses any update or delete): when a person arr
 | replacedBy | → AttendancePunch |  |  |
 | reason | String |  | Why a correction was made (words, kept here and never in the audit log). Empty on an original punch. |
 | createdAt | DateTime |  |  |
+
+### AttendancePeriodLock
+
+A client's attendance for one finished month, locked by an approver who did not record or correct it (D7 slice 2). While the lock is live that client's days for that month cannot be added, corrected, approved, withdrawn or taken by approved leave. A lock is never deleted or rewritten: it is released once, with who and why (a database trigger enforces this), and a month can be locked again, which makes a new row. Only one live lock per client and month (a partial unique index in the migration). Nothing here changes pay; slice 3 reads the lock to decide when a contract on an attendance basis may be invoiced.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| clientId | String | yes |  |
+| client | → Client |  |  |
+| month | DateTime | yes | The first day of the locked month. |
+| lockedAt | DateTime |  |  |
+| lockedBy | String | yes |  |
+| lockedByUserId | String | yes |  |
+| dayCount | Int | yes | How many recorded days the lock covered when it was made. |
+| releasedAt | DateTime |  |  |
+| releasedBy | String |  |  |
+| releasedByUserId | String |  |  |
+| releaseReason | String |  |  |
 
 ## Fixed sets of values
 

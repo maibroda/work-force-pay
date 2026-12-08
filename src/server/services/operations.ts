@@ -10,6 +10,7 @@ import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { approvalSettings, snapshot, startStatus, writeRevisions } from "./attendance-history";
 import { recomputeBeatStatus } from "./clients";
+import { attendanceGuard } from "./attendance-lock";
 
 export const LOCATION_MISMATCH =
   "Location mismatch — employee was not assigned to this location on this date.";
@@ -425,6 +426,7 @@ export async function recordAttendance(
   await db.$transaction(
     async (tx) => {
       const settings = await approvalSettings(tx, ctx.orgId);
+      const guard = await attendanceGuard(tx, ctx.orgId); // a locked client-month refuses new days and corrections (D7 slice 2)
       for (const e of parsed) {
         const beat = beatMap.get(e.beatId);
         if (!beat) {
@@ -443,6 +445,7 @@ export async function recordAttendance(
         const existing = await tx.workRegister.findUnique({
           where: { organizationId_employeeId_date: { organizationId: ctx.orgId, employeeId: emp.id, date } },
         });
+        guard([beat.clientId, existing?.clientId], date); // both the client the day goes to and the one it is moving away from
         const data = {
           clientId: beat.clientId,
           contractId: beat.contractId,
@@ -707,6 +710,7 @@ export async function resolveMismatch(ctx: Ctx, raw: z.input<typeof resolveSchem
       );
     // Moving a day to another site changes what the client is billed and where the guard is costed, so it is a correction: the original is kept, and the day waits for approval again when approval is required. The note is the reason.
     await db.$transaction(async (tx) => {
+      (await attendanceGuard(tx, ctx.orgId))([row.clientId, dep.clientId], row.date); // moving a day to another site can move it to another client
       const settings = await approvalSettings(tx, ctx.orgId);
       const next = startStatus(settings, iso(row.date));
       const updated = await tx.workRegister.update({

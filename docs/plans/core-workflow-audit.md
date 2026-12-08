@@ -67,6 +67,8 @@ FULL = works end to end (code and test evidence). PARTIAL = exists but incomplet
 
 **Update 2026-12-08:** D6 is answered (2026-12-04) and G7 is built on the branch `d6-recognised-revenue`: Analytics, Profitability, "Recognised, invoiced and collected", by client and month, read only, no migration. An agreed deduction for an uncovered post is not stored anywhere yet, so it is not in the figures.
 
+**Update 2026-12-08 (D7 slice 2):** the attendance-period lock is built on the branch `d7-attendance-lock` (one migration, `20270201090000_attendance_period_lock`): per client and month, locked by an approver who did not record or correct the days, finished months only, nothing waiting; it blocks every write that could change what a client is billed (new days, corrections, approval changes, leave) and unlocking needs a reason. Switch OFF by default; live locks stay in force when it is off. Slice 3 (invoice from locked attendance) is next and waits for the founder's go.
+
 ## 7. End-to-end workflow, as it runs today
 
 Register employee (`createEmployee`; Employees) -> contract, rate and site (`createContract`, `addContractRate`, `createBeat`; Clients and Contracts) -> deploy (`deployEmployee`; Operations > Deployments) -> record attendance (`recordAttendance`; Operations > Attendance, supervisor page) -> payroll (`createPeriod`, `runPayroll`, `submitForApproval`, `approveRun` by someone else, `lockRun`; Payroll) -> invoice (`proformaForRun`, `generateInvoices`, submit and approve when approval is switched on; Finance > Invoices) -> receipt (`recordClientReceipt`; Finance > Receipts) -> statement and ageing (`clientStatement`, `receivablesAgeing`; Finance > Statements) -> profitability (`contractProfitability`; Analytics > Contract profitability).
