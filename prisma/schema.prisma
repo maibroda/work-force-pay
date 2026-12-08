@@ -757,6 +757,7 @@ model Organization {
   rosterRotations RosterRotation[]
   rosters Roster[]
   rosterEntries RosterEntry[]
+  rosterExceptions RosterException[]
   clientRosterRules ClientRosterRule[]
   beatShiftRequirements BeatShiftRequirement[]
   beatPairingRules BeatPairingRule[]
@@ -931,6 +932,8 @@ model Organization {
   invoiceApprovalRequired   Boolean                    @default(false)
   /// Whether attendance days must be approved by Operations (never by whoever recorded them) before a payroll can be approved. Off: every day counts as it always did.
   attendanceApprovalRequired Boolean                   @default(false)
+  /// Swaps, cover and 24-hour doubles on rosters need someone else to approve them (D3 follow-on). Off until the founder switches it on.
+  rosterExceptionsEnabled    Boolean                   @default(false)
   /// The first day the requirement applies to: days before it are "not required". Set when the switch is turned on.
   attendanceApprovalFrom    DateTime?                  @db.Date
   attendanceRevisions       AttendanceRevision[]
@@ -2225,6 +2228,8 @@ model Employee {
   user                    User?
   deployments             Deployment[]
   rosterEntries           RosterEntry[]
+  rosterExceptions        RosterException[] @relation("RosterExceptionPerson")
+  rosterExceptionsOther   RosterException[] @relation("RosterExceptionOtherPerson")
   movements               StaffMovement[]
   workRegister            WorkRegister[]
   timeEntries             TimeEntry[]
@@ -8320,7 +8325,10 @@ model ShiftDefinition {
   updatedAt          DateTime     @updatedAt
 
   rotationSlots      RosterRotationSlot[]
-  rosterEntries      RosterEntry[]
+  rosterEntries      RosterEntry[]      @relation("RosterEntryShift")
+  extraRosterEntries RosterEntry[]      @relation("RosterEntryExtraShift")
+  rosterExceptions   RosterException[]  @relation("RosterExceptionShift")
+  rosterExceptionsOther RosterException[] @relation("RosterExceptionOtherShift")
   beatRequirements   BeatShiftRequirement[]
   pairingRules       BeatPairingRule[]
 
@@ -8389,6 +8397,7 @@ model Roster {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
   entries        RosterEntry[]
+  exceptions     RosterException[]
 
   @@index([organizationId, beatId, startDate])
   @@index([organizationId, status])
@@ -8405,12 +8414,64 @@ model RosterEntry {
   employee          Employee          @relation(fields: [employeeId], references: [id])
   date              DateTime          @db.Date
   shiftDefinitionId String?
-  shiftDefinition   ShiftDefinition?  @relation(fields: [shiftDefinitionId], references: [id])
+  shiftDefinition   ShiftDefinition?  @relation("RosterEntryShift", fields: [shiftDefinitionId], references: [id])
+  /// A second shift on the same day (a 24-hour double), only through an approved roster exception. Never set without a first shift.
+  extraShiftDefinitionId String?
+  extraShiftDefinition   ShiftDefinition? @relation("RosterEntryExtraShift", fields: [extraShiftDefinitionId], references: [id], onDelete: Restrict)
   source            RosterEntrySource @default(MANUAL)
   createdAt         DateTime          @default(now())
 
   @@unique([rosterId, employeeId, date])
   @@index([organizationId, employeeId, date])
+  @@index([extraShiftDefinitionId])
+}
+
+enum RosterExceptionKind {
+  SWAP
+  COVER
+  DOUBLE
+}
+
+enum RosterExceptionStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// A swap, cover or 24-hour double on a roster (D3 follow-on). Asked for by one person and decided by someone else; only an approval changes the roster plan (never pay). The shifts are those at the time of the request; an approval is checked against the plan as it is then. warningsSeen holds the COUNTS of warnings before and after (never names), as the approver saw them.
+model RosterException {
+  id                     String                @id @default(cuid())
+  organizationId         String
+  organization           Organization          @relation(fields: [organizationId], references: [id])
+  rosterId               String
+  roster                 Roster                @relation(fields: [rosterId], references: [id], onDelete: Restrict)
+  kind                   RosterExceptionKind
+  status                 RosterExceptionStatus @default(REQUESTED)
+  employeeId             String
+  employee               Employee              @relation("RosterExceptionPerson", fields: [employeeId], references: [id])
+  date                   DateTime              @db.Date
+  otherEmployeeId        String?
+  otherEmployee          Employee?             @relation("RosterExceptionOtherPerson", fields: [otherEmployeeId], references: [id], onDelete: Restrict)
+  otherDate              DateTime?             @db.Date
+  shiftDefinitionId      String
+  shiftDefinition        ShiftDefinition       @relation("RosterExceptionShift", fields: [shiftDefinitionId], references: [id], onDelete: Restrict)
+  otherShiftDefinitionId String?
+  otherShiftDefinition   ShiftDefinition?      @relation("RosterExceptionOtherShift", fields: [otherShiftDefinitionId], references: [id], onDelete: Restrict)
+  reason                 String
+  requestedBy            String
+  requestedByUserId      String
+  requestedAt            DateTime              @default(now())
+  decidedBy              String?
+  decidedByUserId        String?
+  decidedAt              DateTime?
+  decisionNote           String?
+  warningsSeen           Json?
+
+  @@index([organizationId, status])
+  @@index([rosterId])
+  @@index([employeeId])
+  @@index([otherEmployeeId])
 }
 
 enum PaidDaysBasis {

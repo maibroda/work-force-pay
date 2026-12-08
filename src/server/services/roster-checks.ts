@@ -59,13 +59,17 @@ export async function computeRosterWarnings(ctx: Ctx, rosterId: string, tx: Tx =
   const [rows, ruleRows, leaveRows, emps] = await Promise.all([
     tx.rosterEntry.findMany({
       where: { organizationId: ctx.orgId, employeeId: { in: people }, date: { gte: from, lte: to } },
-      include: { shiftDefinition: { select: { code: true, startMinute: true, endMinute: true, unpaidBreakMinutes: true } }, roster: { select: { beat: { select: { clientId: true } } } } },
+      include: { shiftDefinition: { select: { code: true, startMinute: true, endMinute: true, unpaidBreakMinutes: true } }, extraShiftDefinition: { select: { code: true, startMinute: true, endMinute: true, unpaidBreakMinutes: true } }, roster: { select: { beat: { select: { clientId: true } } } } },
     }),
     tx.clientRosterRule.findMany({ where: { organizationId: ctx.orgId } }),
     tx.leaveRequest.findMany({ where: { organizationId: ctx.orgId, employeeId: { in: people }, status: "APPROVED", startDate: { lte: to }, endDate: { gte: from } }, select: { employeeId: true, startDate: true, endDate: true } }),
     tx.employee.findMany({ where: { id: { in: people }, organizationId: ctx.orgId }, select: { id: true, employeeNumber: true, firstName: true, middleName: true, lastName: true } }),
   ]);
-  const entries: CheckEntry[] = rows.map((r) => ({ employeeId: r.employeeId, date: iso(r.date), clientId: r.roster.beat.clientId, rosterId: r.rosterId, shift: r.shiftDefinition }));
+  // a 24-hour double (an approved exception) counts as two shifts on the same day
+  const entries: CheckEntry[] = rows.flatMap((r) => {
+    const base = { employeeId: r.employeeId, date: iso(r.date), clientId: r.roster.beat.clientId, rosterId: r.rosterId };
+    return [{ ...base, shift: r.shiftDefinition }, ...(r.extraShiftDefinition ? [{ ...base, shift: r.extraShiftDefinition }] : [])];
+  });
   const rules = new Map<string, ClientRule>(ruleRows.map((r) => [r.clientId, { weeklyHoursCap: r.weeklyHoursCap, minRestHours: r.minRestHours }]));
   const leaves = leaveRows.map((l) => ({ employeeId: l.employeeId, startDate: iso(l.startDate), endDate: iso(l.endDate) }));
   const who = new Map(emps.map((e) => [e.id, e]));
