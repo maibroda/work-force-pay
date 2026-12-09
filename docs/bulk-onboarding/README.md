@@ -1,6 +1,6 @@
 # Bulk onboarding workbook: developer notes
 
-The plan, the defaults taken and the five phases are in `docs/plans/bulk-onboarding.md`. This note covers what exists after **phase 1** (the template only: no database, no upload yet).
+The plan, the defaults taken and the five phases are in `docs/plans/bulk-onboarding.md`. This note covers what exists after **phase 2**: the template (phase 1) and the upload, storage and checking of a filled workbook. **Nothing is posted yet** (phase 3).
 
 ## What exists
 
@@ -12,6 +12,11 @@ The plan, the defaults taken and the five phases are in `docs/plans/bulk-onboard
 | `src/lib/bulk-onboarding/sample.ts` | Fictional two-client dataset used for the sample workbook and the tests. Invented names, numbers and accounts only. |
 | `scripts/bulk-onboarding-template.ts` | Command line: `npm run onboarding:template`. |
 | `tests/unit/bulk-onboarding-template.test.ts` | 28 tests, no database. |
+| `src/lib/bulk-onboarding/reader.ts` | Phase 2. Reads a filled workbook as a STREAM into rows of text, by column heading; says whether the file is usable at all (not the template, an old version, too big, a zip bomb). Puts the zip parts in reading order first, because exceljs's stream reader fails at random on files whose workbook part comes last (as exceljs itself writes them). |
+| `src/lib/bulk-onboarding/validate.ts` | Phase 2. Checks the read workbook against the schema rules, the other sheets and a snapshot of the company's records (`ReferenceData`). Pure: no database. Messages never repeat a personal value. |
+| `src/server/services/onboarding-batch.ts` | Phase 2. The switch, the encrypted store, the check, the issue list, discard, and the CSV and rows-to-fix downloads. Loads `ReferenceData` read-only, scoped to the company. |
+| `src/app/api/bulk-onboarding/*`, `src/app/actions/bulk-onboarding.ts`, `src/app/(app)/employees/bulk-onboarding/*` | Phase 2. Upload route (multipart, 10 MB), report and template downloads, the actions, and the two pages. |
+| `tests/unit/bulk-onboarding-validate.test.ts`, `tests/integration/onboarding-batch.test.ts` | Phase 2. 34 unit tests (no database) and 15 integration tests. |
 
 ## Making the files
 
@@ -35,6 +40,13 @@ Default output is `docs/bulk-onboarding/WorkforcePay-onboarding-template.xlsx` (
 ## How to add a pay component
 
 A pay component is a row of `SEED_COMPONENTS` in `schema.ts`. Adding one adds its percentage and amount columns to SALARY_STRUCTURE and changes the schema hash, so raise `TEMPLATE_VERSION`. The component list is fixed per template version on purpose: the workbook cannot be sent with a component the server does not know.
+
+## How a check works (phase 2)
+
+1. Upload: the route stores the file encrypted (`OnboardingBatchFile`, the document key, the batch id bound in) and creates an `OnboardingBatch`.
+2. Check: the service decrypts, `readOnboardingWorkbook` streams the sheets, `loadReference` reads the company's clients, contracts, sites, staff numbers, grades, PFAs, structures and bank accounts, `validateOnboarding` returns the issues, and the batch and its issues are replaced in one transaction.
+3. To add a rule: add it to `validate.ts` with a stable `code`, and a test in `tests/unit/bulk-onboarding-validate.test.ts`. If it needs a fact about the company, add it to `ReferenceData` and to `loadReference`.
+4. Posting (phase 3) will read the stored file again and run the same checker again, so the data is never held in a second place.
 
 ## Things to know
 

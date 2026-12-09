@@ -12,6 +12,7 @@
 /** Pages that sit directly inside Employees and are not an employee's profile. A test compares this list with the folders so it cannot drift. */
 export const EMPLOYEE_STATIC_SEGMENTS = [
   "bank",
+  "bulk-onboarding",
   "categories",
   "change-requests",
   "departments",

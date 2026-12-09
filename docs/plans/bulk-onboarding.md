@@ -41,6 +41,31 @@ Written 2026-12-08 from the founder's brief and the discovery report of the same
 - `scripts/bulk-onboarding-template.ts` and `npm run onboarding:template` (`-- --out file.xlsx --modules hr,billing --sample`).
 - Tests: schema integrity, hash, sheet order, hidden META, named lists, drop-downs, protection without a password, formulas use only allowed functions, module variants, the split rule, a filled sample for two clients.
 
+## 4b. Phase 2 design (staging and checking; founder said "use your defaults, go for phase 2" on 2026-12-09)
+
+What it does: a Payroll Administrator or Company Administrator uploads the filled workbook; the server stores it **encrypted**, reads it as a **stream**, checks every row against the workbook's own rules and against what the company already has, and shows a preview: counts to create and to update per sheet, every error and warning with sheet, row and column, an error report (CSV) and an annotated copy of the workbook. **It posts nothing.** Posting is phase 3 and needs a different user.
+
+Files: `reader.ts` (stream reader, pure), `validate.ts` (checker, pure, no database), `src/server/services/onboarding-batch.ts` (loads the company's reference data, stores the batch, runs the checker), an upload route (`/api/onboarding/upload`, multipart, like the documents upload), an action for "check again" and "discard", and the page `/settings/onboarding` (or under Workforce; to be placed next to the employee import).
+
+Decisions (my defaults; tell me if one is wrong):
+
+| # | Decision | Why |
+|---|---|---|
+| a | **No staging-rows table.** Two tables only: the batch (with the encrypted file in its own 1:1 table) and the issues. Posting (phase 3) re-reads the encrypted file and runs the same checker again. | Staged rows would hold names, phones, NINs and bank accounts a second time in plain database columns. The brief wanted staging so that posting is safe; re-reading the stored file and re-checking gives the same safety with no second copy of personal data. Deviation from section 3, phase 2. |
+| b | **Checked inside the upload request** (up to 25,000 rows), not by a background job. The batch has a status so a job can pick up a stuck one later. | Reading 25,000 rows as a stream and checking them in memory takes seconds. A job table and a cron add moving parts for no gain yet. Deviation from section 2, row 8; revisit if a real file takes too long. |
+| c | **The batch-id columns on the records that posting creates** (Client, Beat, Employee and so on) move to phase 3's migration. | Nothing is created in phase 2, and a column nothing writes is dead weight. Phase 3 adds them with posting, phase 4 uses them for rollback. |
+| d | **File limits:** 10 MB, 25,000 filled rows on a sheet, only the current template version (an old or altered file is refused with a message). | The app's request limit is about 12 MB. The blank template is already 1.1 MB. |
+| e | **The file is kept encrypted for 90 days** (`retainUntil`), then it must go. The job that deletes it is phase 4; until then nothing deletes it and the batch page says when it is due. | Section 2, row 8. |
+| f | **A switch per company, default OFF** (`bulkOnboardingEnabled`), like the attendance lock. While it is off the page says so and the upload route refuses. | CLAUDE.md rule 8. |
+| g | **Audit:** upload, re-check and discard are audited with ids and counts, never a name, NIN or account number. The issue messages never repeat a personal value. | CLAUDE.md audit and privacy rules. |
+| h | **A grade must already exist in the company** (its job categories); a grade that does not is an error, nothing is created silently. The same for the pay day and proration (must equal the company's). A client or site already in the company is accepted as "will be updated". | Section 2, rows 4 and 11. Creating job categories is a business decision, so it waits for your say. |
+| i | **A staff number already in the company means "update that person"**, shown as information. **To confirm before phase 3:** whether posting uses the staff number from the file as the employee number (the employee import generates numbers and ignores them). | The brief makes the staff number the key; the existing import does not. |
+| j | **Shift:** the template offers Day / Night / Rotating; the application's shift values are Day, Night and Full. "Rotating" has no equivalent. Checked as a list only; how it is posted is decided in phase 3. | Found while reading the schema; listed as a finding. |
+
+Database (additive, one migration with a `down.sql`): enum `OnboardingBatchStatus`; tables `OnboardingBatch` (organisation, file name, size, SHA-256, template version and hash, status, counts per sheet as JSON, error and warning totals, who uploaded, when, retain-until), `OnboardingBatchFile` (the encrypted bytes, nonce and tag; the key is the existing document key and the batch id is bound into the encryption), `OnboardingIssue` (sheet, row, column, severity, code, message); one switch on `Organization`. **The migration is written and tested on the test database only; it is NOT applied to the development database until you say so** (the two D7 migrations are still waiting for the same go).
+
+Tests: the reader and the checker are tested without a database (`tests/unit/bulk-onboarding-validate.test.ts`); the service, the route, tenant isolation, the switch, the permission and the audit are tested against the test database (`tests/integration/onboarding-batch.test.ts`).
+
 ## 5. What this does NOT do
 
 It reads and writes nothing in the database, so it cannot change pay. Opening balances, posting and rollback are later phases.

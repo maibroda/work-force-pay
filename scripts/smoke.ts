@@ -91,6 +91,8 @@ function resolvers(orgId: string): Record<string, () => Promise<string | undefin
     "/sales/handovers/[id]": () => first(db.crmHandover.findFirst({ where, select: { id: true } })),
     // a roster of the company (the demo company has none until someone creates one, so this page is skipped with a note until then)
     "/operations/roster-plans/[id]": () => first(db.roster.findFirst({ where, select: { id: true } })),
+    // an upload of the bulk onboarding workbook (the demo company has none until someone switches the feature on and uploads one, so this page is skipped with a note until then)
+    "/employees/bulk-onboarding/[id]": () => first(db.onboardingBatch.findFirst({ where, select: { id: true } })),
     "/payroll/calendar/[periodId]": () => first(db.payrollPeriod.findFirst({ where, select: { id: true } })),
     "/payments/bank-file/[runId]": () => first(db.payrollRun.findFirst({ where: { ...where, status: "LOCKED" }, select: { id: true } })),
     "/portal/payroll/[runId]": () => first(db.payrollRun.findFirst({ where, select: { id: true } })),
