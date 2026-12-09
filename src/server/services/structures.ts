@@ -93,61 +93,68 @@ async function assertOneActiveRole(tx: Tx, orgId: string, parentId: string | nul
   if (other) throw new BusinessError(`There is already an active role structure (${other.code}) for ${other.category?.name ?? "this category"} under this client's structure: switch it off first.`);
 }
 
-/** Creates a NEW salary structure. The default structure is never modified by this. */
-export async function createStructure(ctx: Ctx, raw: StructureInput) {
-  assertCan(ctx, "structure.manage");
-  const v = structureSchema.parse(raw);
+/**
+ * The transactional core of createStructure: makes the structure inside a transaction the caller already holds (the bulk onboarding posting makes a client's structures together with its other
+ * records). It does NOT check permission: the caller must. The checks and the audit entry are the same as for a single structure. `idsOnlyAudit` writes the entry with the structure's id, code,
+ * status and place only, for callers that keep the full record out of the audit log.
+ */
+export async function createStructureInTx(ctx: Ctx, tx: Tx, v: z.output<typeof structureSchema>, opts: { idsOnlyAudit?: boolean } = {}) {
   checkFormulas(v.components);
   const errors = validateStructure({
     isPartial: v.isPartial,
     components: v.components.map((c) => ({ ...c, percentage: c.percentage ?? null })),
   });
   if (v.activate && errors.length) throw new BusinessError(errors.join(" "));
-  const exists = await db.salaryStructure.findFirst({ where: { organizationId: ctx.orgId, code: v.code } });
+  const exists = await tx.salaryStructure.findFirst({ where: { organizationId: ctx.orgId, code: v.code } });
   if (exists) throw new BusinessError(`A salary structure with code ${v.code} already exists.`);
-  return db.$transaction(async (tx) => {
-    const place = await resolvePlacement(tx, ctx.orgId, v);
-    if (v.activate) await assertOneActiveRole(tx, ctx.orgId, place.parentId, place.categoryId);
-    const s = await tx.salaryStructure.create({
-      data: {
-        organizationId: ctx.orgId,
-        clientId: place.clientId,
-        parentId: place.parentId,
-        categoryId: place.categoryId,
-        code: v.code,
-        name: v.name,
-        description: v.description,
-        calculationMethod: v.calculationMethod,
-        isPartial: v.isPartial,
-        isDefault: false,
-        status: v.activate ? "ACTIVE" : "DRAFT",
-        effectiveFrom: d(v.effectiveFrom),
-        effectiveTo: v.effectiveTo ? d(v.effectiveTo) : null,
-        components: {
-          create: v.components.map((c, i) => ({
-            code: c.code,
-            name: c.name,
-            calcType: c.calcType,
-            percentage: c.calcType === "PERCENTAGE" ? (c.percentage ?? 0) : null,
-            fixedAmount: c.calcType === "FIXED_AMOUNT" ? (c.fixedAmount ?? 0) : null,
-            formula: c.calcType === "FORMULA" ? c.formula : null,
-            taxable: c.taxable,
-            pensionable: c.pensionable,
-            employerCost: c.employerCost,
-            active: c.active,
-            sortOrder: i + 1,
-          })),
-        },
+  const place = await resolvePlacement(tx, ctx.orgId, v);
+  if (v.activate) await assertOneActiveRole(tx, ctx.orgId, place.parentId, place.categoryId);
+  const s = await tx.salaryStructure.create({
+    data: {
+      organizationId: ctx.orgId,
+      clientId: place.clientId,
+      parentId: place.parentId,
+      categoryId: place.categoryId,
+      code: v.code,
+      name: v.name,
+      description: v.description,
+      calculationMethod: v.calculationMethod,
+      isPartial: v.isPartial,
+      isDefault: false,
+      status: v.activate ? "ACTIVE" : "DRAFT",
+      effectiveFrom: d(v.effectiveFrom),
+      effectiveTo: v.effectiveTo ? d(v.effectiveTo) : null,
+      components: {
+        create: v.components.map((c, i) => ({
+          code: c.code,
+          name: c.name,
+          calcType: c.calcType,
+          percentage: c.calcType === "PERCENTAGE" ? (c.percentage ?? 0) : null,
+          fixedAmount: c.calcType === "FIXED_AMOUNT" ? (c.fixedAmount ?? 0) : null,
+          formula: c.calcType === "FORMULA" ? c.formula : null,
+          taxable: c.taxable,
+          pensionable: c.pensionable,
+          employerCost: c.employerCost,
+          active: c.active,
+          sortOrder: i + 1,
+        })),
       },
-      include: { components: true },
-    });
-    await logAudit(
-      ctx,
-      { action: "SALARY_STRUCTURE_CREATE", entity: "SalaryStructure", entityId: s.id, newValue: s },
-      tx,
-    );
-    return s;
+    },
+    include: { components: true },
   });
+  await logAudit(
+    ctx,
+    { action: "SALARY_STRUCTURE_CREATE", entity: "SalaryStructure", entityId: s.id, newValue: opts.idsOnlyAudit ? { id: s.id, code: s.code, status: s.status, clientId: s.clientId, parentId: s.parentId, categoryId: s.categoryId } : s },
+    tx,
+  );
+  return s;
+}
+
+/** Creates a NEW salary structure. The default structure is never modified by this. */
+export async function createStructure(ctx: Ctx, raw: StructureInput) {
+  assertCan(ctx, "structure.manage");
+  const v = structureSchema.parse(raw);
+  return db.$transaction((tx) => createStructureInTx(ctx, tx, v));
 }
 
 /** Only DRAFT structures may be edited in place — active ones are cloned to protect history. */

@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import ExcelJS from "exceljs";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
 import { decryptBytes, DocumentKeyError, documentKey, encryptBytes } from "@/lib/document-crypto";
 import { csvField } from "@/lib/employee-import";
@@ -9,6 +9,7 @@ import { watDate } from "@/lib/payroll/hourly";
 import { BULK_MAX_BYTES, readOnboardingWorkbook, type ParsedWorkbook } from "@/lib/bulk-onboarding/reader";
 import { sheetDefs, SHEET_ORDER, type SheetKey } from "@/lib/bulk-onboarding/schema";
 import { buildTemplate } from "@/lib/bulk-onboarding/template";
+import { planPosting, type NotPosted, type PostPlan } from "@/lib/bulk-onboarding/post-plan";
 import { validateOnboarding, type Issue, type ReferenceData, type ValidationResult } from "@/lib/bulk-onboarding/validate";
 import { assertCan, BusinessError, db, toJson, type Tx } from "./_base";
 import { logAudit } from "./audit";
@@ -51,7 +52,7 @@ export async function setOnboardingEnabled(ctx: Ctx, enabled: boolean) {
   });
 }
 
-async function requireOn(ctx: Ctx) {
+export async function requireOn(ctx: Ctx) {
   if (!(await switchedOn(ctx))) throw new BusinessError("Bulk onboarding is switched off for your company. An administrator can switch it on under Settings.");
 }
 
@@ -101,8 +102,15 @@ export async function onboardingTemplateXlsx(ctx: Ctx): Promise<Buffer> {
 
 // ───────────────────────────── upload and check ─────────────────────────────
 
-type BatchRow = Prisma.OnboardingBatchGetPayload<object>;
-const shape = (b: BatchRow) => ({
+export type BatchRow = Prisma.OnboardingBatchGetPayload<object>;
+
+/** What posting would make and what it would not, as kept on the batch: counts and reasons only. No name, address or contact of anyone. */
+export type PlanSummary = { counts: PostPlan["counts"]; notPosted: NotPosted[] };
+export type PostSummary = { kinds: Record<string, { file: number; created: number; exists: number }>; notPosted: NotPosted[]; balanced: boolean; finishedAt: string };
+
+export const planSummary = (p: PostPlan): PlanSummary => ({ counts: p.counts, notPosted: p.notPosted });
+
+export const shape = (b: BatchRow) => ({
   id: b.id,
   fileName: b.fileName,
   fileSize: b.fileSize,
@@ -116,10 +124,17 @@ const shape = (b: BatchRow) => ({
   overQuotaGuards: b.overQuotaGuards,
   checkCount: b.checkCount,
   uploadedBy: b.uploadedBy,
+  uploadedByUserId: b.uploadedByUserId,
   uploadedAt: b.uploadedAt,
   checkedAt: b.checkedAt,
   retainUntil: b.retainUntil,
   discardedAt: b.discardedAt,
+  plan: (b.plan ?? null) as PlanSummary | null,
+  postedBy: b.postedBy,
+  postedAt: b.postedAt,
+  postAttempts: b.postAttempts,
+  postSummary: (b.postSummary ?? null) as PostSummary | null,
+  postError: b.postError,
 });
 export type OnboardingBatchView = ReturnType<typeof shape>;
 
@@ -151,13 +166,13 @@ export async function uploadOnboardingFile(ctx: Ctx, input: { fileName: string; 
   return checkOnboardingBatch(ctx, id);
 }
 
-async function loadOwned(ctx: Ctx, id: string, tx: Tx = db) {
+export async function loadOwned(ctx: Ctx, id: string, tx: Tx = db) {
   const b = await tx.onboardingBatch.findFirst({ where: { id: String(id ?? ""), organizationId: ctx.orgId } });
   if (!b) throw new BusinessError("That onboarding upload was not found.");
   return b;
 }
 
-async function openFile(ctx: Ctx, batch: BatchRow): Promise<Buffer> {
+export async function openFile(ctx: Ctx, batch: BatchRow): Promise<Buffer> {
   const f = await db.onboardingBatchFile.findUnique({ where: { batchId: batch.id } });
   if (!f) throw new BusinessError("The stored file is no longer available (it was discarded or has passed its retention date). Upload the workbook again.");
   try {
@@ -173,16 +188,19 @@ export async function checkOnboardingBatch(ctx: Ctx, id: string) {
   await requireOn(ctx);
   const batch = await loadOwned(ctx, id);
   if (batch.status === "DISCARDED") throw new BusinessError("That upload was discarded, so it cannot be checked.");
+  if (batch.status === "POSTING" || batch.status === "SETUP_POSTED") throw new BusinessError("That upload is being posted or has been posted, so it cannot be checked again.");
   const bytes = await openFile(ctx, batch);
   let parsed: ParsedWorkbook;
   let result: ValidationResult;
+  const reference = await loadReference(ctx.orgId);
   try {
     parsed = await readOnboardingWorkbook(bytes);
-    result = validateOnboarding(parsed, await loadReference(ctx.orgId));
+    result = validateOnboarding(parsed, reference);
   } catch {
     parsed = { meta: null, sheets: {} as ParsedWorkbook["sheets"], fatal: ["The check could not be completed. Try again; if it keeps failing, upload the workbook again."] };
-    result = validateOnboarding(parsed, await loadReference(ctx.orgId));
+    result = validateOnboarding(parsed, reference);
   }
+  const plan = parsed.fatal.length > 0 ? null : planPosting(parsed, reference);
   const unreadable = parsed.fatal.length > 0;
   const status = unreadable ? "UNREADABLE" : result.totalErrors > 0 ? "HAS_ERRORS" : "READY";
   const issues = [...result.issues].sort((a, b) => (sheetRank.get(a.sheet) ?? 99) - (sheetRank.get(b.sheet) ?? 99) || a.row - b.row);
@@ -201,6 +219,7 @@ export async function checkOnboardingBatch(ctx: Ctx, id: string) {
         schemaHash: parsed.meta?.schemaHash || null,
         modules: parsed.meta?.modules.join(",") ?? "",
         summary: toJson({ sheets: result.sheets, overQuota: result.overQuota }),
+        plan: plan ? toJson(planSummary(plan)) : Prisma.DbNull,
         errorCount: result.totalErrors,
         warningCount: result.totalWarnings,
         issuesTruncated: result.truncated,
@@ -220,6 +239,7 @@ export async function discardOnboardingBatch(ctx: Ctx, id: string) {
   assertCan(ctx, "onboarding.manage");
   const batch = await loadOwned(ctx, id);
   if (batch.status === "DISCARDED") return shape(batch);
+  if (batch.status === "POSTING") throw new BusinessError("That upload is being posted right now, so it cannot be discarded.");
   await db.$transaction(async (tx) => {
     await tx.onboardingBatchFile.deleteMany({ where: { batchId: batch.id } });
     await tx.onboardingBatch.update({ where: { id: batch.id }, data: { status: "DISCARDED", discardedAt: new Date(), discardedBy: ctx.name, discardedByUserId: ctx.userId } });
