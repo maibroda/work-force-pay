@@ -49,7 +49,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch core-suite-plan, one migration: 20270204090000_module_requests, NOT applied to the dev database)
+## Not yet merged (branch s2-platform-notification, no migration)
+
+- **People Suite S2, finished: the platform administrator is told when a company asks for a module.** When a company administrator asks for a module, an email goes to each ACTIVE platform administrator (role Super Administrator) saying which company asked, for which module, who asked, their message, and a link to Settings, Module requests. **The request is saved first; the email is a side effect that can never block or fail it** (a failed send is logged and the request still stands). A request that is refused (module already in the plan, or a second request for the same module) sends nothing.
+  - **The badge:** every page shows platform staff a notice, "N module requests are waiting for a decision", linking to Module requests. It is a count of the waiting requests themselves, so no new table and **no migration**. Everyone else sees nothing.
+  - **Already true, unchanged:** a request records the company, who asked, the module, the message and the time; a second request for the same module is refused while one is waiting; approving and declining are each audited under the company with the decider's name; the company's administrator sees the status on Settings, Subscription.
+  - **Tests:** four new in `tests/integration/module-requests.test.ts` (16 in the file): the mail goes to active platform administrators only and names the company and module; a failing mail server does not fail the request; nothing is sent when a request is refused; the count goes up and down with new, withdrawn and decided requests and is zero for everyone else.
+  - **Plans only (no code):** the founder's controls defaults mapped to the payroll-controls questions (`docs/plans/payroll-controls-plan.md`, section 6A) and the guidance for the staff import compared with what exists (`docs/plans/bulk-onboarding.md`, section 4d).
+
+## Merged in #323 (branch core-suite-plan, one migration: 20270204090000_module_requests, NOT applied to the dev database)
 
 - **People Suite, steps S0 and S1 (the plan, a baseline, and a deployment profile for new companies). Nothing changes for any company that exists, and nothing is enforced.** The plan (`docs/plans/core-suite-isolation.md`) and the baseline report (`docs/plans/core-suite-s0-report.md`) are documents only. The one code change: a new setting, **`EDITION`**, chooses what a company made by a bureau's onboarding is given. **Not set (as now): the Payroll Core plan.** `people_suite`: HR + Payroll with employee self-service and the analytics module (no sales, operations, client, finance or accounting module). `full`: every module that exists. An unknown value falls back to Payroll Core, never to more access. No new plan or module key was added (a new plan would have added an option to every quote).
   - **Measured:** payroll for 1,000 monthly-salaried people in a company with no client, contract, site or deployment calculates in 16.6 s (limit 200 s) with every gross equal to the pay rate; the hourly test for 3,000 people recalculates in 174 to 221 s (limit 600 s). New test `tests/integration/payroll-scale-monthly.test.ts`.
