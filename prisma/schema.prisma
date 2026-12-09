@@ -765,6 +765,8 @@ model Organization {
   rosterEntries RosterEntry[]
   rosterExceptions RosterException[]
   attendancePeriodLocks AttendancePeriodLock[]
+  onboardingBatches OnboardingBatch[]
+  onboardingIssues OnboardingIssue[]
   attendancePunches AttendancePunch[]
   clientRosterRules ClientRosterRule[]
   beatShiftRequirements BeatShiftRequirement[]
@@ -946,6 +948,8 @@ model Organization {
   punchTimesEnabled          Boolean                   @default(false)
   /// A client's attendance for a finished month can be locked (D7 slice 2) only while this is on. Off until an administrator switches it on. Locks already made stay in force when it is switched off.
   attendanceLockEnabled      Boolean                   @default(false)
+  /// The bulk onboarding workbook (clients, sites, salary structures and guards in one Excel file) can be uploaded and checked only while this is on. Off until an administrator switches it on.
+  bulkOnboardingEnabled      Boolean                   @default(false)
   /// The first day the requirement applies to: days before it are "not required". Set when the switch is turned on.
   attendanceApprovalFrom    DateTime?                  @db.Date
   attendanceRevisions       AttendanceRevision[]
@@ -10440,4 +10444,91 @@ model AttendancePeriodLock {
 
   @@index([organizationId, month])
   @@index([organizationId, clientId, month])
+}
+
+enum OnboardingBatchStatus {
+  /// Stored and being checked.
+  CHECKING
+  /// Checked: at least one error. Nothing can be posted until the file is corrected and uploaded again.
+  HAS_ERRORS
+  /// Checked: no error (there may be warnings). Ready for the posting step (a later phase).
+  READY
+  /// The file could not be used at all (not the onboarding template, an old template, too big, unreadable).
+  UNREADABLE
+  /// Set aside by a person. The file is removed; the batch and its issues stay for the record.
+  DISCARDED
+}
+
+enum OnboardingIssueSeverity {
+  ERROR
+  WARNING
+  INFO
+}
+
+/// One upload of the bulk onboarding workbook (phase 2: stored and checked; nothing is posted). The file itself is in OnboardingBatchFile, encrypted. This row holds no name, NIN or account number.
+model OnboardingBatch {
+  id               String                @id @default(cuid())
+  organizationId   String
+  organization     Organization          @relation(fields: [organizationId], references: [id])
+  fileName         String
+  fileSize         Int
+  /// SHA-256 of the file as uploaded, so the same file is recognised and a stored copy can be shown to be unchanged.
+  fileSha256       String
+  templateVersion  String?
+  schemaHash       String?
+  /// The modules switched on in the template that made the file, comma separated.
+  modules          String                @default("")
+  status           OnboardingBatchStatus @default(CHECKING)
+  /// Per sheet: rows, errors, warnings, create, update (what the check found). Counts only.
+  summary          Json?
+  errorCount       Int                   @default(0)
+  warningCount     Int                   @default(0)
+  /// True when more problems were found than are listed (the list stops at 10,000).
+  issuesTruncated  Boolean               @default(false)
+  overQuotaSites   Int                   @default(0)
+  overQuotaGuards  Int                   @default(0)
+  checkCount       Int                   @default(0)
+  uploadedBy       String
+  uploadedByUserId String
+  uploadedAt       DateTime              @default(now())
+  checkedAt        DateTime?
+  /// The stored file must be deleted on this date (90 days after the upload). Nothing deletes it yet: that comes with the retention step (a later phase).
+  retainUntil      DateTime
+  discardedAt      DateTime?
+  discardedBy      String?
+  discardedByUserId String?
+
+  file   OnboardingBatchFile?
+  issues OnboardingIssue[]
+
+  @@index([organizationId, uploadedAt])
+}
+
+/// The uploaded workbook, encrypted with the document key (AES-256-GCM, the batch id bound into the encryption). Kept apart so listing batches never reads it.
+model OnboardingBatchFile {
+  batchId String          @id
+  batch   OnboardingBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  data    Bytes
+  iv      Bytes
+  tag     Bytes
+}
+
+/// One problem found by a check. Replaced as a whole when the batch is checked again. Messages name the sheet, row and column and never repeat a personal value.
+model OnboardingIssue {
+  id             String                  @id @default(cuid())
+  batchId        String
+  batch          OnboardingBatch         @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization            @relation(fields: [organizationId], references: [id])
+  sheet          String
+  /// The row in the workbook; 0 for a problem with the whole sheet or file.
+  row            Int
+  field          String?
+  column         String?
+  severity       OnboardingIssueSeverity
+  code           String
+  message        String
+
+  @@index([batchId, severity, sheet, row])
+  @@index([organizationId])
 }

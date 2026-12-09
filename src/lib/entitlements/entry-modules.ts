@@ -87,6 +87,8 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/employees/bank": "core",
   "/employees/categories": "core",
   "/employees/change-requests": "core",
+  "/employees/bulk-onboarding": "core",
+  "/employees/bulk-onboarding/[id]": "core",
   "/employees/departments": "hr",
   "/employees/dependants": "hr",
   "/employees/guarantors": "hr",
@@ -419,6 +421,7 @@ export const ACTION_MODULES: Record<string, EntryModule> = {
   "roster-exceptions.ts": "time_attendance",
   "punches.ts": "time_attendance",
   "attendance-lock.ts": "time_attendance",
+  "bulk-onboarding.ts": "core",
   "operations.ts": "contracts_deployment",
   "payables.ts": "payables_procurement",
   "payment-file.ts": "payroll",
@@ -453,6 +456,9 @@ export const ACTION_MODULES: Record<string, EntryModule> = {
 };
 
 export const API_MODULES: Record<string, EntryModule> = {
+  "/api/bulk-onboarding/[id]/report": "core",
+  "/api/bulk-onboarding/template": "core",
+  "/api/bulk-onboarding/upload": "core",
   "/api/compliance/adviser-pack": "core",
   "/api/crm/proposals/[id]/pdf": "bureau",
   "/api/data-requests/[id]/export": "core",

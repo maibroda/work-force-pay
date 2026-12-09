@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-311 tables and 238 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+314 tables and 240 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -143,6 +143,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | rosterEntries | → RosterEntry[] |  |  |
 | rosterExceptions | → RosterException[] |  |  |
 | attendancePeriodLocks | → AttendancePeriodLock[] |  |  |
+| onboardingBatches | → OnboardingBatch[] |  |  |
+| onboardingIssues | → OnboardingIssue[] |  |  |
 | attendancePunches | → AttendancePunch[] |  |  |
 | clientRosterRules | → ClientRosterRule[] |  |  |
 | beatShiftRequirements | → BeatShiftRequirement[] |  |  |
@@ -312,6 +314,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | rosterExceptionsEnabled | Boolean |  | Swaps, cover and 24-hour doubles on rosters need someone else to approve them (D3 follow-on). Off until the founder switches it on. |
 | punchTimesEnabled | Boolean |  | Punch times (arrived / left, D4 slice 1) can be recorded only while this is on. Off until the founder switches it on. Display only: it never changes hours or pay. |
 | attendanceLockEnabled | Boolean |  | A client's attendance for a finished month can be locked (D7 slice 2) only while this is on. Off until an administrator switches it on. Locks already made stay in force when it is switched off. |
+| bulkOnboardingEnabled | Boolean |  | The bulk onboarding workbook (clients, sites, salary structures and guards in one Excel file) can be uploaded and checked only while this is on. Off until an administrator switches it on. |
 | attendanceApprovalFrom | DateTime |  | The first day the requirement applies to: days before it are "not required". Set when the switch is turned on. |
 | attendanceRevisions | → AttendanceRevision[] |  |  |
 | closeChecklistRequired | Boolean |  | Whether every sign-off on a period's close checklist must be done before the period can be closed. |
@@ -7775,6 +7778,71 @@ A client's attendance for one finished month, locked by an approver who did not 
 | releasedByUserId | String |  |  |
 | releaseReason | String |  |  |
 
+### OnboardingBatch
+
+One upload of the bulk onboarding workbook (phase 2: stored and checked; nothing is posted). The file itself is in OnboardingBatchFile, encrypted. This row holds no name, NIN or account number.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| fileName | String | yes |  |
+| fileSize | Int | yes |  |
+| fileSha256 | String | yes | SHA-256 of the file as uploaded, so the same file is recognised and a stored copy can be shown to be unchanged. |
+| templateVersion | String |  |  |
+| schemaHash | String |  |  |
+| modules | String |  | The modules switched on in the template that made the file, comma separated. |
+| status | OnboardingBatchStatus |  |  |
+| summary | Json |  | Per sheet: rows, errors, warnings, create, update (what the check found). Counts only. |
+| errorCount | Int |  |  |
+| warningCount | Int |  |  |
+| issuesTruncated | Boolean |  | True when more problems were found than are listed (the list stops at 10,000). |
+| overQuotaSites | Int |  |  |
+| overQuotaGuards | Int |  |  |
+| checkCount | Int |  |  |
+| uploadedBy | String | yes |  |
+| uploadedByUserId | String | yes |  |
+| uploadedAt | DateTime |  |  |
+| checkedAt | DateTime |  |  |
+| retainUntil | DateTime | yes | The stored file must be deleted on this date (90 days after the upload). Nothing deletes it yet: that comes with the retention step (a later phase). |
+| discardedAt | DateTime |  |  |
+| discardedBy | String |  |  |
+| discardedByUserId | String |  |  |
+| file | → OnboardingBatchFile |  |  |
+| issues | → OnboardingIssue[] |  |  |
+
+### OnboardingBatchFile
+
+The uploaded workbook, encrypted with the document key (AES-256-GCM, the batch id bound into the encryption). Kept apart so listing batches never reads it.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| batchId | String | yes | (key) |
+| batch | → OnboardingBatch |  |  |
+| data | Bytes | yes |  |
+| iv | Bytes | yes |  |
+| tag | Bytes | yes |  |
+
+### OnboardingIssue
+
+One problem found by a check. Replaced as a whole when the batch is checked again. Messages name the sheet, row and column and never repeat a personal value.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| batchId | String | yes |  |
+| batch | → OnboardingBatch |  |  |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| sheet | String | yes |  |
+| row | Int | yes | The row in the workbook; 0 for a problem with the whole sheet or file. |
+| field | String |  |  |
+| column | String |  |  |
+| severity | OnboardingIssueSeverity | yes |  |
+| code | String | yes |  |
+| message | String | yes |  |
+
 ## Fixed sets of values
 
 ### Role
@@ -8786,4 +8854,12 @@ REQUESTED waits for a second person; APPLIED = approved and switched on; DECLINE
 ### PunchSource
 
 `SUPERVISOR`, `SHARED_DEVICE`
+
+### OnboardingBatchStatus
+
+`CHECKING`, `HAS_ERRORS`, `READY`, `UNREADABLE`, `DISCARDED`
+
+### OnboardingIssueSeverity
+
+`ERROR`, `WARNING`, `INFO`
 

@@ -650,6 +650,7 @@ export interface EmployeeSection {
 export const EMPLOYEE_SECTIONS: EmployeeSection[] = [
   { href: "/employees", label: "All employees", perm: "employee.view" },
   { href: "/employees/import", label: "Import employees", perm: "employee.manage" },
+  { href: "/employees/bulk-onboarding", label: "Bulk onboarding", perm: "onboarding.manage" },
   { href: "/employees/categories", label: "Employee categories", perm: "employee.view" },
   { href: "/employees/departments", label: "Departments", perm: "employee.view" },
   { href: "/employees/bank", label: "Bank information", perm: "employee.sensitive" },
