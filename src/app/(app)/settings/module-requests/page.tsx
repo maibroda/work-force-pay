@@ -11,9 +11,9 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 const moduleName = (k: string) => MODULES[k as ModuleKey]?.name ?? k;
 const STATUS: Record<string, string> = { PENDING: "Waiting", APPROVED: "Approved", DECLINED: "Declined", WITHDRAWN: "Withdrawn" };
 
-/** Platform staff (and a bureau's administrator, for the bureau's own clients): the module requests companies have made. Approving adds the module through the subscription, with its history. */
+/** Platform staff only (subscription.manage; every company administrator also holds bureau.manage, so that cannot open this page): the module requests companies have made. Approving adds the module through the subscription, with its history. */
 export default async function ModuleRequestsPage() {
-  const ctx = await requirePage("subscription.manage", { orPermission: "bureau.manage" });
+  const ctx = await requirePage("subscription.manage");
   const all = await listModuleRequests(ctx);
   const waiting = all.filter((r) => r.status === "PENDING");
   const decided = all.filter((r) => r.status !== "PENDING");
