@@ -49,6 +49,16 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch bulk-onboarding-p1, no migration)
+
+- **Bulk onboarding workbook, phase 1 of 5: the Excel template only. IT CHANGES NO DATABASE, NO PAYROLL AND NO SCREEN: nothing can be uploaded yet.** One generator builds the onboarding workbook from a single definition of every column (`src/lib/bulk-onboarding/schema.ts`): READ_ME, LISTS, CLIENTS, SITES_QUOTA, PAY_COMPONENTS, SALARY_STRUCTURE, GUARDS, OPENING_BALANCES, PERIOD_INPUTS, VALIDATION_SUMMARY, SAMPLE_DATA and a hidden META sheet (template version and schema hash).
+  - **What the workbook does for the person filling it:** drop-downs for banks, states, grades and the like, with an input message and a stop-alert on every constrained column; a live "Row check" on each sheet that names the missing or wrong column; a quota balance per site; a salary-structure split that shows the components from the gross and percentages (Basic takes any rounding difference, so the parts always add up to the gross to the kobo); and a summary sheet that counts rows, links to the first row to fix and says READY TO UPLOAD or FIX ERRORS. Sheets are protected with no password, only to stop accidental overwrites.
+  - **Decisions taken on "use your defaults"** (all listed in `docs/plans/bulk-onboarding.md`): monthly pay only; proration offered as calendar days or 30 days only ("working days" does not exist in the engine); a gross entered per guard is only a proposal that someone else must approve through the existing pay-rate approval; NIN is carried only in the encrypted staged file until the field-encryption decision (D8).
+  - **Still to confirm with you:** whether structure percentages are of gross (as built) or of basic; the minimum-wage figure (no value is assumed anywhere).
+  - **Make it:** `npm run onboarding:template` (add `-- --sample` for the fictional two-client sample). Developer notes: `docs/bulk-onboarding/README.md`.
+  - **Tests:** `tests/unit/bulk-onboarding-template.test.ts` (28, no database): the sheets and their order; every column has a rule and a database target; the exact split; headings, notes, drop-downs and alerts after a save and reload; no password on any sheet; only plain Excel functions; the module columns hide and show without changing a heading; the sample splits exactly and shows one site over quota.
+  - **Data dictionary:** unchanged (no schema change).
+
 ## Not yet merged (branch d7-attendance-lock, PR #319, one migration: 20270201090000_attendance_period_lock)
 
 - **Attendance lock: an approver can lock a client's attendance for a finished month (D7, slice 2 of 3). IT CHANGES NO PAY, NO HOURS, NO INVOICE AND NO PERMISSION RULE.** A new page, Operations, Attendance, "Attendance lock", lists each client with attendance in a month, how many days are recorded and how many still wait for approval, and a Lock or Unlock button.
