@@ -7,6 +7,7 @@ import { twoFactorReminder } from "@/lib/two-factor-policy";
 import { can } from "@/lib/auth/permissions";
 import { canCtx, HR_FUNCTION_LABELS } from "@/lib/hr-functions";
 import { unheldFunctionsFor } from "@/server/services/hr-officers";
+import { countPendingModuleRequests } from "@/server/services/module-requests";
 import { AREAS, EMPLOYEE_SECTIONS, NAV, SELF_NAV, areaEntry, visibleSections, type JumpPage } from "@/lib/nav";
 import { pageAllowed } from "@/lib/entitlements/guard";
 import { db } from "@/lib/db";
@@ -27,6 +28,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const salesOn = salesSetting?.enabled ?? false;
   // the Company Administrator is told when a function (such as welfare cases) has nobody to hold it: until someone does, those records stay unreadable
   const unheld = canCtx(ctx, "hr.officer.manage") ? await unheldFunctionsFor(ctx) : [];
+  // platform staff are told how many module requests are waiting for them (a count of the requests themselves; nothing else is stored)
+  const waitingRequests = canCtx(ctx, "subscription.manage") ? await countPendingModuleRequests(ctx) : 0;
   const home = ctx.homeOrgId ? await db.organization.findUnique({ where: { id: ctx.homeOrgId }, select: { name: true } }) : null;
   const showBureau = Boolean(org?.isBureau || ctx.homeOrgId);
   const reminder = twoFactorReminder(gate.state, gate.enforceFrom, new Date(new Date().toISOString().slice(0, 10)));
@@ -115,6 +118,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             Nobody holds: {unheld.map((f) => HR_FUNCTION_LABELS[f]).join(", ")}. Those records cannot be read until an HR administrator or an HR officer holds the function.{" "}
             <Link className="font-medium underline" href="/settings/hr-officers">
               HR officers
+            </Link>
+          </div>
+        )}
+        {waitingRequests > 0 && (
+          <div role="status" data-testid="module-requests-badge" className="no-print border-b border-blue-300 bg-blue-50 px-4 py-2 text-sm text-blue-900">
+            <b>{waitingRequests}</b> module {waitingRequests === 1 ? "request is" : "requests are"} waiting for a decision.{" "}
+            <Link className="font-medium underline" href="/settings/module-requests">
+              Module requests
             </Link>
           </div>
         )}
