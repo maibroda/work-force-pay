@@ -141,6 +141,7 @@ export const PERMISSIONS = [
   "healthcheck.view", // read the health checks of prospects' payroll processes and download their one-page summaries (never payroll data)
   "healthcheck.manage", // carry out a health check: assess the controls, record findings, send it for review, review and issue it (never your own)
   "subscription.view", // see which plan and modules your company has, and the history of changes to them
+  "subscription.request", // ask for a module your company does not have yet: the company administrator only (platform staff decide, so they do not hold it). A request changes nothing by itself.
   "subscription.manage", // change a company's plan, modules and limits: platform staff only (and a bureau for its own clients, by the bureau.manage rule in the service). Withheld from COMPANY_ADMIN below
   "pricebook.manage", // keep the software price book (what each module costs) and verify a version: platform staff only, and never the person who made it. Withheld from COMPANY_ADMIN below
   "blueprint.manage", // configure a prospect and quote it from the price book: platform staff and sales people in a bureau (the service also checks the organization is a bureau)
@@ -177,7 +178,7 @@ const READ_ALL: Permission[] = [
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
-  SUPER_ADMIN: ALL.filter((p) => p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  SUPER_ADMIN: ALL.filter((p) => p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
   COMPANY_ADMIN: ALL.filter((p) => p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [

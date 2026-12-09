@@ -738,6 +738,7 @@ model Organization {
   subscription              Subscription?
   subscriptionModules       SubscriptionModule[]
   subscriptionEvents        SubscriptionEvent[]
+  moduleRequests            ModuleRequest[]
   clientBlueprints          ClientBlueprint[]
   auditSeals                AuditSeal[]
   leavePolicy               LeavePolicy?
@@ -8210,6 +8211,29 @@ model SubscriptionEvent {
 
   @@index([subscriptionId, createdAt])
   @@index([organizationId])
+}
+
+/// A company administrator's request for a module (People Suite step S2). It changes nothing by itself: platform staff (or a bureau for its own client) approve it, and approving adds the module through the subscription service, which records the history. Only one request per module can wait at a time (a partial unique index in the migration).
+model ModuleRequest {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  moduleKey         String
+  /// Free text from the requester, at most 1,000 characters. Never copied into the audit log.
+  message           String
+  /// PENDING, APPROVED, DECLINED or WITHDRAWN.
+  status            String       @default("PENDING")
+  requestedBy       String
+  requestedByUserId String
+  createdAt         DateTime     @default(now())
+  decidedAt         DateTime?
+  decidedBy         String?
+  decidedByUserId   String?
+  /// Required when declining; optional when approving. The company can read it.
+  decisionNote      String?
+
+  @@index([organizationId, status])
+  @@index([status, createdAt])
 }
 
 /// What was proposed to a prospect: the plan and modules chosen from the answers to the configurator's questions, and why. Kept so that what the client was told can be shown later.

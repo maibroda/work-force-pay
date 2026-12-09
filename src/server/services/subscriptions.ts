@@ -43,7 +43,7 @@ export interface Selection {
 // ─────────────────────────────── Who may do what ───────────────────────────────
 
 /** Platform staff, or the bureau administrator of the bureau this company is a client of. The caller's bureau is the organization they work for, not the client they are working in. */
-async function mayManage(ctx: Ctx, orgId: string): Promise<boolean> {
+export async function mayManage(ctx: Ctx, orgId: string): Promise<boolean> {
   if (can(ctx.role, "subscription.manage")) return true;
   if (!can(ctx.role, "bureau.manage")) return false;
   const target = await db.organization.findUnique({ where: { id: orgId }, select: { bureauOrganizationId: true } });
@@ -188,7 +188,7 @@ async function change<T>(ctx: Ctx, orgId: string, fn: (tx: Prisma.TransactionCli
   });
 }
 
-export async function addModule(ctx: Ctx, orgId: string, moduleKey: string, reason: string) {
+export async function addModule(ctx: Ctx, orgId: string, moduleKey: string, reason: string, opts: { inTx?: (tx: Tx) => Promise<void> } = {}) {
   await assertManage(ctx, orgId);
   if (!isModule(moduleKey)) throw new BusinessError(`There is no module called "${moduleKey}".`);
   await change(ctx, orgId, async (tx, sub, active, now) => {
@@ -198,6 +198,7 @@ export async function addModule(ctx: Ctx, orgId: string, moduleKey: string, reas
     if (problems.length) throw new BusinessError(problems.map((p) => p.message).join(" "));
     await tx.subscriptionModule.create({ data: { organizationId: orgId, subscriptionId: sub.id, moduleKey, source: "ADD_ON", startsOn: now } });
     await record(tx, ctx, orgId, sub.id, "MODULE_ADDED", { added: [moduleKey] }, reason);
+    if (opts.inTx) await opts.inTx(tx); // in the same transaction: a module request is marked approved only if the module really was added
   });
 }
 

@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-316 tables and 243 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+317 tables and 243 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -116,6 +116,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | subscription | → Subscription |  |  |
 | subscriptionModules | → SubscriptionModule[] |  |  |
 | subscriptionEvents | → SubscriptionEvent[] |  |  |
+| moduleRequests | → ModuleRequest[] |  |  |
 | clientBlueprints | → ClientBlueprint[] |  |  |
 | auditSeals | → AuditSeal[] |  |  |
 | leavePolicy | → LeavePolicy |  |  |
@@ -6093,6 +6094,26 @@ Every change to a subscription: append-only at the database (a trigger refuses a
 | byName | String | yes |  |
 | detail | Json |  |  |
 | createdAt | DateTime |  |  |
+
+### ModuleRequest
+
+A company administrator's request for a module (People Suite step S2). It changes nothing by itself: platform staff (or a bureau for its own client) approve it, and approving adds the module through the subscription service, which records the history. Only one request per module can wait at a time (a partial unique index in the migration).
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| moduleKey | String | yes |  |
+| message | String | yes | Free text from the requester, at most 1,000 characters. Never copied into the audit log. |
+| status | String |  | PENDING, APPROVED, DECLINED or WITHDRAWN. |
+| requestedBy | String | yes |  |
+| requestedByUserId | String | yes |  |
+| createdAt | DateTime |  |  |
+| decidedAt | DateTime |  |  |
+| decidedBy | String |  |  |
+| decidedByUserId | String |  |  |
+| decisionNote | String |  | Required when declining; optional when approving. The company can read it. |
 
 ### ClientBlueprint
 
