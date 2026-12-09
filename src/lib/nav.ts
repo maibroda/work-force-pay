@@ -553,6 +553,7 @@ export const SETTINGS_AREA: Area = {
     { group: "People & access", href: "/settings/probation-deciders", label: "Probation deciders", perm: "probation.designate" },
     { group: "Plan & modules", href: "/settings/subscription", label: "Subscription", perm: "subscription.view" },
     { group: "Plan & modules", href: "/settings/entitlements", label: "Module switch", perm: "subscription.manage" },
+    { group: "Plan & modules", href: "/settings/module-requests", label: "Module requests", perm: "subscription.manage" },
     { group: "Plan & modules", href: "/settings/price-book", label: "Software price book", perm: "pricebook.manage" },
     { group: "Audit & security", href: "/settings/audit-integrity", label: "Audit integrity", perm: "audit.view" },
     { group: "Audit & security", href: "/settings/sensitive-access", label: "Who looked at sensitive details", perm: "audit.view" },

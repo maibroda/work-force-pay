@@ -18,6 +18,7 @@ const OLD_SETTINGS: Record<string, Permission> = {
   "/settings/probation-deciders": "probation.designate", // added with the probation workflow
   "/settings/subscription": "subscription.view",
   "/settings/entitlements": "subscription.manage",
+  "/settings/module-requests": "subscription.manage",
   "/settings/price-book": "pricebook.manage",
   "/settings/cost-centers": "payroll.view",
   "/settings/numbering": "employee.view",

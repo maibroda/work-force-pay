@@ -3,6 +3,10 @@ import { can } from "@/lib/auth/permissions";
 import { fmtDate } from "@/lib/dates";
 import { MODULES, PLANS, type ModuleKey, type PlanKey } from "@/lib/entitlements/catalogue";
 import { getSubscription } from "@/server/services/subscriptions";
+import { listMyModuleRequests, MAX_MESSAGE } from "@/server/services/module-requests";
+import { requestModuleAction, withdrawModuleRequestAction } from "@/app/actions/module-requests";
+import { ActionButton } from "@/components/action-button";
+import { SmartForm } from "@/components/smart-form";
 import { Empty, KV, PageHeader, Section } from "@/components/page";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -16,6 +20,7 @@ const KIND: Record<string, string> = {
   LIMITS_CHANGED: "Limits changed",
   GRANDFATHERED: "Existing company given its modules",
 };
+const REQUEST_STATUS: Record<string, string> = { PENDING: "Waiting for a decision", APPROVED: "Approved", DECLINED: "Declined", WITHDRAWN: "Withdrawn" };
 const moduleName = (k: string) => MODULES[k as ModuleKey]?.name ?? k;
 const planName = (k: string) => PLANS[k as PlanKey]?.name ?? k;
 
@@ -23,11 +28,16 @@ const planName = (k: string) => PLANS[k as PlanKey]?.name ?? k;
 export default async function SubscriptionPage() {
   const ctx = await requirePage("subscription.view");
   const sub = await getSubscription(ctx);
+  const mayRequest = can(ctx.role, "subscription.request");
+  const requests = await listMyModuleRequests(ctx);
+  const requestable = !sub
+    ? []
+    : (Object.keys(MODULES) as ModuleKey[]).filter((k) => k !== "core" && MODULES[k].status !== "planned" && !sub.modules.some((m) => m.moduleKey === k && m.active) && !requests.some((q) => q.moduleKey === k && q.status === "PENDING"));
   return (
     <>
       <PageHeader
         title="Subscription"
-        description="The plan and modules your company has. To change them, ask whoever looks after your account."
+        description="The plan and modules your company has. To get another module, send a request below: it changes nothing until it has been decided."
       />
       {!sub ? (
         <Section title="Plan">
@@ -77,6 +87,54 @@ export default async function SubscriptionPage() {
               </TBody>
             </Table>
           </Section>
+          {(mayRequest || requests.length > 0) && (
+            <Section title="Ask for a module" description="Your company administrator can ask. Platform staff decide; nothing changes, and nothing is charged here, until they do.">
+              {mayRequest && requestable.length > 0 && (
+                <SmartForm
+                  columns={2}
+                  submitLabel="Send request"
+                  action={requestModuleAction}
+                  fields={[
+                    { name: "moduleKey", label: "Module", type: "select", required: true, options: requestable.map((k) => ({ value: k, label: MODULES[k].name })) },
+                    { name: "message", label: `Why you need it (up to ${MAX_MESSAGE.toLocaleString("en-US")} characters)`, type: "textarea", required: true, span: 2 },
+                  ]}
+                />
+              )}
+              {mayRequest && requestable.length === 0 && <p className="text-sm text-muted-foreground">There is no other module you can ask for right now.</p>}
+              {requests.length > 0 && (
+                <Table>
+                  <THead>
+                    <TR>
+                      <TH>Asked</TH>
+                      <TH>Module</TH>
+                      <TH>By</TH>
+                      <TH>Answer</TH>
+                      <TH>Reason given</TH>
+                      <TH></TH>
+                    </TR>
+                  </THead>
+                  <TBody>
+                    {requests.map((q) => (
+                      <TR key={q.id}>
+                        <TD>{fmtDate(q.createdAt)}</TD>
+                        <TD>{moduleName(q.moduleKey)}</TD>
+                        <TD>{q.requestedBy}</TD>
+                        <TD>{REQUEST_STATUS[q.status] ?? q.status}{q.decidedAt ? ` on ${fmtDate(q.decidedAt)}` : ""}</TD>
+                        <TD>{q.decisionNote ?? "—"}</TD>
+                        <TD>
+                          {mayRequest && q.status === "PENDING" && q.requestedByUserId === ctx.userId && (
+                            <ActionButton action={withdrawModuleRequestAction.bind(null, q.id)} confirm="Withdraw this request?" variant="outline">
+                              Withdraw
+                            </ActionButton>
+                          )}
+                        </TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              )}
+            </Section>
+          )}
           <Section title="History" description="Every change, oldest first. It cannot be edited." flush>
             <Table>
               <THead>
