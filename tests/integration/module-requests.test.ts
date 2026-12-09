@@ -137,4 +137,13 @@ describe("the platform's list of companies and their modules", () => {
     expect(rows.find((r) => r.id === w.t.org.id)).toMatchObject({ planKey: "payroll_essentials", modules: ["core", "payroll"] });
     await expect(listCompanyModules(w.admin)).rejects.toBeInstanceOf(ForbiddenError);
   }, 60_000);
+
+  it("never leaves a company out: with more than 500 companies in front of it by name, a company is still listed", async () => {
+    const w = await world();
+    const tag = Date.now().toString(36);
+    await db.organization.createMany({ data: Array.from({ length: 501 }, (_, i) => ({ name: `000 list check ${i}`, code: `LC-${tag}-${i}` })) }); // digits sort before the letters a test company's name starts with
+    const rows = await listCompanyModules(w.platform);
+    expect(rows.length).toBeGreaterThan(501);
+    expect(rows.find((r) => r.id === w.t.org.id)).toMatchObject({ planKey: "payroll_essentials" });
+  }, 60_000);
 });

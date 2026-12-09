@@ -69,7 +69,6 @@ export async function listCompanyModules(ctx: Ctx) {
   const orgs = await db.organization.findMany({
     select: { id: true, name: true, code: true, subscription: { select: { planKey: true, status: true, modules: { select: { moduleKey: true, startsOn: true, endsOn: true } } } } },
     orderBy: { name: "asc" },
-    take: 500,
   });
   return orgs.map((o) => ({
     id: o.id,
