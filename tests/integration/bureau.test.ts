@@ -121,6 +121,30 @@ describe("a new client's subscription", () => {
     expect(audit).not.toBeNull();
   });
 
+  it("gives a new client the modules the deployment's EDITION names, and nothing more (People Suite step S1)", async () => {
+    const before = process.env.EDITION;
+    try {
+      const w = await world();
+      const modulesOf = async (edition: string | undefined) => {
+        if (edition === undefined) delete process.env.EDITION;
+        else process.env.EDITION = edition;
+        const { client } = await w.onboard();
+        const sub = await db.subscription.findUniqueOrThrow({ where: { organizationId: client.id }, include: { modules: true } });
+        return { plan: sub.planKey, modules: sub.modules.map((m) => m.moduleKey).sort() };
+      };
+      expect(await modulesOf(undefined)).toEqual({ plan: "payroll_essentials", modules: ["core", "payroll"] });
+      expect(await modulesOf("people_suite")).toEqual({ plan: "hr_payroll", modules: ["analytics", "core", "hr", "payroll", "self_service"] });
+      const full = await modulesOf("full");
+      expect(full.plan).toBe("workforce_suite");
+      expect(full.modules).toEqual(expect.arrayContaining(["crm", "accounting", "contracts_deployment", "payroll", "hr"]));
+      // a company made earlier keeps what it has: setting the edition later changes no existing subscription
+      expect(await modulesOf(undefined)).toEqual({ plan: "payroll_essentials", modules: ["core", "payroll"] });
+    } finally {
+      if (before === undefined) delete process.env.EDITION;
+      else process.env.EDITION = before;
+    }
+  });
+
   it("is not left behind when the onboarding fails: nothing is made for a client that was refused", async () => {
     const w = await world();
     await expect(w.onboard("Odd term", { termMonths: 9 })).rejects.toThrow(/6 or 12 months/);

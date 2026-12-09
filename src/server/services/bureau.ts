@@ -16,6 +16,7 @@ import { ensureDefaultPfas } from "./pfas";
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
 import { startingRuleIds } from "./rule-library";
+import { defaultSubscription } from "@/lib/edition";
 import { ensureSubscription } from "./subscriptions";
 import { copyStatutoryRules } from "./statutory";
 
@@ -150,8 +151,9 @@ export async function onboardClient(ctx: Ctx, raw: z.input<typeof onboardClientS
       const rules = await copyStatutoryRules(tx, bureau.id, client.id, await startingRuleIds(tx, bureau.id));
       await ensureDefaultChart(tx, client.id);
       await ensureDefaultPfas(tx, client.id); // the starting list of pension fund administrators
-      // every company has a subscription from the day it exists (assumed: the Payroll Core plan, key payroll_essentials; the bureau can change it)
-      await ensureSubscription(tx, ctx, client.id, { planKey: "payroll_essentials", reason: "Onboarded by the bureau" });
+      // every company has a subscription from the day it exists: the Payroll Core plan unless the deployment's EDITION says otherwise (src/lib/edition.ts); the bureau can change it
+      const start = defaultSubscription(process.env.EDITION);
+      await ensureSubscription(tx, ctx, client.id, { planKey: start.planKey, addOns: start.addOns, reason: "Onboarded by the bureau" });
       const engagement = await tx.clientEngagement.create({
         data: {
           bureauOrganizationId: bureau.id,
