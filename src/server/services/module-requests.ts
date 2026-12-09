@@ -3,11 +3,16 @@
  * Platform staff (or a bureau's administrator, for the bureau's own clients) approve or decline; approving adds the module through the subscription service, in the same
  * transaction, so the subscription history and the audit log record it exactly as for any other change, and the request is marked approved only if the module was really added.
  *
+ * Telling the platform: the stored request is the source of truth and the badge (countPendingModuleRequests) is computed from it. An email to each active platform administrator is a side
+ * effect after the request is stored; it can never block or fail the request.
+ *
  * What the audit log holds: the request's id and the module's key, never the free text the company wrote (that stays in the request itself).
  */
 import type { ModuleRequest, Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
 import { can, ForbiddenError } from "@/lib/auth/permissions";
+import { sendEmail } from "@/lib/email";
+import { logger } from "@/lib/logger";
 import { MODULES, type ModuleKey } from "@/lib/entitlements/catalogue";
 import { BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
@@ -33,15 +38,52 @@ export async function requestModule(ctx: Ctx, input: { moduleKey: string; messag
   if (have.includes(key)) throw new BusinessError(`${def.name} is already part of your plan.`);
   const waiting = await db.moduleRequest.findFirst({ where: { organizationId: ctx.orgId, moduleKey: key, status: "PENDING" }, select: { id: true } });
   if (waiting) throw new BusinessError(`You have already asked for ${def.name}; it is waiting for a decision.`);
+  let row: ModuleRequest;
   try {
-    return await db.$transaction(async (tx) => {
-      const row = await tx.moduleRequest.create({ data: { organizationId: ctx.orgId, moduleKey: key, message, requestedBy: ctx.name, requestedByUserId: ctx.userId } });
-      await logAudit(ctx, { action: "MODULE_REQUESTED", entity: "ModuleRequest", entityId: row.id, newValue: { moduleKey: key } }, tx);
-      return row;
+    row = await db.$transaction(async (tx) => {
+      const created = await tx.moduleRequest.create({ data: { organizationId: ctx.orgId, moduleKey: key, message, requestedBy: ctx.name, requestedByUserId: ctx.userId } });
+      await logAudit(ctx, { action: "MODULE_REQUESTED", entity: "ModuleRequest", entityId: created.id, newValue: { moduleKey: key } }, tx);
+      return created;
     });
   } catch (e) {
     if ((e as { code?: string }).code === "P2002") throw new BusinessError(`You have already asked for ${def.name}; it is waiting for a decision.`); // the database's own guard, if two clicks raced
     throw e;
+  }
+  await tellPlatform(ctx, row, def.name);
+  return row;
+}
+
+/** Emails each active platform administrator that a request is waiting. Best effort: a failure is logged and never reaches the person who asked. */
+async function tellPlatform(ctx: Ctx, row: ModuleRequest, moduleName: string): Promise<void> {
+  try {
+    const [org, admins] = await Promise.all([
+      db.organization.findUnique({ where: { id: row.organizationId }, select: { name: true } }),
+      db.user.findMany({ where: { role: "SUPER_ADMIN", active: true }, select: { email: true } }),
+    ]);
+    const company = org?.name ?? "A company";
+    const link = `${process.env.APP_URL ?? "http://localhost:3000"}/settings/module-requests`;
+    const text = [`${company} has asked for ${moduleName}.`, `Asked by: ${ctx.name}`, `Their message: ${row.message}`, "", `Decide here: ${link}`, "Nothing changes until you approve or decline it."].join("\n");
+    const html = `<div style="font-family:system-ui,sans-serif;max-width:600px">${text.split("\n").map((l) => `<p>${l.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`).join("")}</div>`;
+    for (const to of new Set(admins.map((a) => a.email.trim().toLowerCase()).filter(Boolean))) {
+      try {
+        await sendEmail({ to, subject: `Module request: ${company} asks for ${moduleName}`, text, html });
+      } catch (e) {
+        logger.error("module_request_email_failed", { requestId: row.id, error: e });
+      }
+    }
+  } catch (e) {
+    logger.error("module_request_notify_failed", { requestId: row.id, error: e });
+  }
+}
+
+/** The badge for platform staff: how many requests are waiting. Everyone else gets zero (not an error: the layout asks on every page). Computed from the requests themselves. A badge must never take a page down, so if the count cannot be read (for example the table is not there yet) it is zero and the failure is logged. */
+export async function countPendingModuleRequests(ctx: Ctx): Promise<number> {
+  if (!can(ctx.role, "subscription.manage")) return 0;
+  try {
+    return await db.moduleRequest.count({ where: { status: "PENDING" } });
+  } catch (e) {
+    logger.error("module_request_count_failed", { error: e });
+    return 0;
   }
 }
 

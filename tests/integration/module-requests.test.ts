@@ -1,9 +1,13 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/email", () => ({ sendEmail: vi.fn(async () => undefined) }));
+
+import { sendEmail } from "@/lib/email";
 import { db } from "@/lib/db";
 import { can, ForbiddenError } from "@/lib/auth/permissions";
 import type { Ctx } from "@/lib/auth/context";
 import { ensureSubscription, modulesOn } from "@/server/services/subscriptions";
-import { decideModuleRequest, listCompanyModules, listModuleRequests, listMyModuleRequests, requestModule, withdrawModuleRequest } from "@/server/services/module-requests";
+import { countPendingModuleRequests, decideModuleRequest, listCompanyModules, listModuleRequests, listMyModuleRequests, requestModule, withdrawModuleRequest } from "@/server/services/module-requests";
 import { isolatedOrg } from "../helpers";
 
 /**
@@ -145,5 +149,82 @@ describe("the platform's list of companies and their modules", () => {
     const rows = await listCompanyModules(w.platform);
     expect(rows.length).toBeGreaterThan(501);
     expect(rows.find((r) => r.id === w.t.org.id)).toMatchObject({ planKey: "payroll_essentials" });
+  }, 60_000);
+});
+
+describe("telling the platform administrator", () => {
+  const mail = vi.mocked(sendEmail);
+  beforeEach(() => mail.mockClear());
+
+  it("the badge can never take a page down: if the count cannot be read (for example the table is not there yet), it is zero", async () => {
+    const w = await world();
+    const spy = vi.spyOn(db.moduleRequest, "count").mockRejectedValueOnce(new Error("relation \"ModuleRequest\" does not exist"));
+    try {
+      expect(await countPendingModuleRequests(w.platform)).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  async function platformUsers(orgId: string) {
+    const tag = Math.random().toString(36).slice(2, 8);
+    const on = await db.user.create({ data: { organizationId: orgId, email: `platform-on-${tag}@mr.test`, name: "Platform On", role: "SUPER_ADMIN", passwordHash: "x", active: true } });
+    const off = await db.user.create({ data: { organizationId: orgId, email: `platform-off-${tag}@mr.test`, name: "Platform Off", role: "SUPER_ADMIN", passwordHash: "x", active: false } });
+    const payroll = await db.user.create({ data: { organizationId: orgId, email: `payroll-${tag}@mr.test`, name: "Payroll", role: "PAYROLL_ADMIN", passwordHash: "x", active: true } });
+    return { on, off, payroll };
+  }
+
+  it("emails each active platform administrator when a request is made, naming the company, the module and who asked, and nobody else", async () => {
+    const w = await world();
+    const u = await platformUsers(w.t.org.id);
+    await requestModule(w.admin, { moduleKey: "hr", message: "We need leave management for our guards." });
+    const sentTo = mail.mock.calls.map((c) => c[0].to);
+    expect(sentTo).toContain(u.on.email);
+    expect(sentTo).not.toContain(u.off.email); // an inactive account is not written to
+    expect(sentTo).not.toContain(u.payroll.email); // only platform administrators
+    const mine = mail.mock.calls.map((c) => c[0]).find((m) => m.to === u.on.email)!;
+    expect(mine.subject).toMatch(/HR/);
+    expect(mine.text).toContain(w.t.org.name);
+    expect(mine.text).toContain("/settings/module-requests");
+  }, 60_000);
+
+  it("never blocks or fails the request: if the email cannot be sent, the request is still stored and still waiting", async () => {
+    const w = await world();
+    await platformUsers(w.t.org.id);
+    mail.mockRejectedValue(new Error("mail server down"));
+    try {
+      const row = await requestModule(w.admin, { moduleKey: "hr", message: "We need leave management." });
+      expect(row.status).toBe("PENDING");
+      expect(await db.moduleRequest.count({ where: { id: row.id, status: "PENDING" } })).toBe(1);
+    } finally {
+      mail.mockReset();
+      mail.mockResolvedValue(undefined);
+    }
+  }, 60_000);
+
+  it("sends nothing when the request is refused (a module already in the plan, or a second request for the same module)", async () => {
+    const w = await world();
+    await platformUsers(w.t.org.id);
+    await expect(requestModule(w.admin, { moduleKey: "payroll", message: "More please." })).rejects.toThrow(/already part of your plan/);
+    expect(mail).not.toHaveBeenCalled();
+    await requestModule(w.admin, { moduleKey: "hr", message: "First ask." });
+    mail.mockClear();
+    await expect(requestModule(w.admin, { moduleKey: "hr", message: "Second ask." })).rejects.toThrow(/already asked/);
+    expect(mail).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it("counts the waiting requests for platform staff (the badge): a new one adds one, a decision or a withdrawal takes it off, and everyone else sees zero", async () => {
+    const w = await world();
+    const before = await countPendingModuleRequests(w.platform);
+    const a = await requestModule(w.admin, { moduleKey: "hr", message: "We need leave management." });
+    expect(await countPendingModuleRequests(w.platform)).toBe(before + 1);
+    const b = await requestModule(w.admin, { moduleKey: "crm", message: "We need a pipeline." });
+    expect(await countPendingModuleRequests(w.platform)).toBe(before + 2);
+    await withdrawModuleRequest(w.admin, a.id);
+    expect(await countPendingModuleRequests(w.platform)).toBe(before + 1);
+    await decideModuleRequest(w.platform, b.id, "DECLINE", "Not on your plan yet.");
+    expect(await countPendingModuleRequests(w.platform)).toBe(before);
+    expect(await countPendingModuleRequests(w.admin)).toBe(0); // a company administrator is not refused, but is told nothing
+    expect(await countPendingModuleRequests(w.t.ctx("PAYROLL_ADMIN"))).toBe(0);
   }, 60_000);
 });
