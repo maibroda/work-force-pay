@@ -22,6 +22,7 @@ export const PERMISSIONS = [
   "employee.view",
   "employee.manage",
   "onboarding.manage", // upload, check again and discard a bulk onboarding workbook (clients, sites, salary structures and guards in one Excel file). The Payroll Administrator and the Company Administrator, never the platform's super administrator: the file holds salaries and personal details. It only checks and stores the file; nothing is posted by this right. Only has an effect while the company switches bulk onboarding on
+  "onboarding.post", // post a CHECKED bulk onboarding workbook: make its clients, contracts, sites, quota and salary structures (as drafts). Never the person who uploaded that workbook (checked on the server), and the person must also hold the rights of what is made (client.manage and structure.manage). The Payroll Administrator and the Company Administrator, never the platform's super administrator. Only has an effect while the company's bulk onboarding switch is on.
   "employee.sensitive", // bank / tax / pension details
   "hr.view", // documents, training/certifications, disciplinary records, onboarding/exit
   "hr.manage", // record documents/training, raise disciplinary actions, run onboarding/exit checklists
@@ -177,7 +178,7 @@ const READ_ALL: Permission[] = [
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
-  SUPER_ADMIN: ALL.filter((p) => p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  SUPER_ADMIN: ALL.filter((p) => p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
   COMPANY_ADMIN: ALL.filter((p) => p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [
@@ -273,6 +274,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   PAYROLL_ADMIN: [
     "onboarding.manage",
+    "onboarding.post",
     "policy.view",
     "policy.findings.manage",
     "probation.view",

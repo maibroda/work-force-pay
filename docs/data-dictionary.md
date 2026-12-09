@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-315 tables and 240 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+317 tables and 243 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -146,6 +146,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | attendancePeriodLocks | → AttendancePeriodLock[] |  |  |
 | onboardingBatches | → OnboardingBatch[] |  |  |
 | onboardingIssues | → OnboardingIssue[] |  |  |
+| onboardingPostedItems | → OnboardingPostedItem[] |  |  |
+| siteQuotas | → SiteQuota[] |  |  |
 | attendancePunches | → AttendancePunch[] |  |  |
 | clientRosterRules | → ClientRosterRule[] |  |  |
 | beatShiftRequirements | → BeatShiftRequirement[] |  |  |
@@ -1277,6 +1279,7 @@ A per-cost-center, per-period budget for budget-vs-actual variance reporting.
 | name | String | yes |  |
 | description | String |  |  |
 | employees | → Employee[] |  |  |
+| siteQuotas | → SiteQuota[] |  |  |
 | hourlyRates | → HourlyRate[] |  |  |
 | contractRates | → ContractRate[] |  |  |
 | salaryStructures | → SalaryStructure[] |  |  |
@@ -2500,6 +2503,7 @@ CLIENT → CONTRACT → EMPLOYEE CATEGORY → SALARY STRUCTURE → AGREED RATE (
 | currentEmployees | → Employee[] |  |  |
 | deployments | → Deployment[] |  |  |
 | rosters | → Roster[] |  |  |
+| siteQuotas | → SiteQuota[] |  |  |
 | shiftRequirements | → BeatShiftRequirement[] |  |  |
 | pairingRules | → BeatPairingRule[] |  |  |
 | attendancePunches | → AttendancePunch[] |  |  |
@@ -7830,8 +7834,17 @@ One upload of the bulk onboarding workbook (phase 2: stored and checked; nothing
 | discardedAt | DateTime |  |  |
 | discardedBy | String |  |  |
 | discardedByUserId | String |  |  |
+| plan | Json |  | What posting would make and what it would not (counts and reasons only, no personal data), worked out when the file was checked. |
+| postedBy | String |  | Who posted the setup sheets and when. Never the uploader (a different person posts). |
+| postedByUserId | String |  |  |
+| postedAt | DateTime |  |  |
+| postStartedAt | DateTime |  | When the last posting started: a posting that began long ago and never finished (the server stopped) can be taken up again. |
+| postAttempts | Int |  |  |
+| postSummary | Json |  | The reconciliation after posting: per kind of record, rows in the file, made, already there, not posted. Counts only. |
+| postError | String |  | Why the last posting stopped (no personal data). |
 | file | → OnboardingBatchFile |  |  |
 | issues | → OnboardingIssue[] |  |  |
+| postedItems | → OnboardingPostedItem[] |  |  |
 
 ### OnboardingBatchFile
 
@@ -7863,6 +7876,42 @@ One problem found by a check. Replaced as a whole when the batch is checked agai
 | severity | OnboardingIssueSeverity | yes |  |
 | code | String | yes |  |
 | message | String | yes |  |
+
+### OnboardingPostedItem
+
+The ledger of what posting a batch did: one row for each record it made or found already there, with the file's own key for it. Posting uses it to be repeatable; rolling a batch back (a later phase) reads it.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| batchId | String | yes |  |
+| batch | → OnboardingBatch |  |  |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| kind | OnboardingPostedKind | yes |  |
+| naturalKey | String | yes | The key the file uses: a client code, a contract reference, a site code, "site\|grade\|shift", "client\|grade". |
+| entityId | String |  | The id of the record made or found; empty for a UNIT. |
+| outcome | OnboardingPostOutcome | yes |  |
+| createdAt | DateTime |  |  |
+
+### SiteQuota
+
+The headcount a contract pays for at a site, by job grade and shift (made from the SITES_QUOTA sheet of a bulk onboarding). The site's approved strength is the sum of its rows.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| beatId | String | yes |  |
+| beat | → Beat |  |  |
+| categoryId | String | yes |  |
+| category | → EmployeeCategory |  |  |
+| shift | SiteQuotaShift |  |  |
+| headcount | Int | yes |  |
+| hoursPerWeek | Decimal |  |  |
+| onboardingBatchId | String |  | The bulk onboarding batch that made it, when one did. |
+| createdAt | DateTime |  |  |
 
 ## Fixed sets of values
 
@@ -8878,9 +8927,21 @@ REQUESTED waits for a second person; APPLIED = approved and switched on; DECLINE
 
 ### OnboardingBatchStatus
 
-`CHECKING`, `HAS_ERRORS`, `READY`, `UNREADABLE`, `DISCARDED`
+`CHECKING`, `HAS_ERRORS`, `READY`, `POSTING`, `POST_FAILED`, `SETUP_POSTED`, `UNREADABLE`, `DISCARDED`
 
 ### OnboardingIssueSeverity
 
 `ERROR`, `WARNING`, `INFO`
+
+### OnboardingPostedKind
+
+`UNIT`, `CLIENT`, `CONTRACT`, `SITE`, `QUOTA`, `STRUCTURE_PARENT`, `STRUCTURE`
+
+### OnboardingPostOutcome
+
+`CREATED`, `EXISTS`
+
+### SiteQuotaShift
+
+`ANY`, `DAY`, `NIGHT`, `ROTATING`
 

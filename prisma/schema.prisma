@@ -768,6 +768,8 @@ model Organization {
   attendancePeriodLocks AttendancePeriodLock[]
   onboardingBatches OnboardingBatch[]
   onboardingIssues OnboardingIssue[]
+  onboardingPostedItems OnboardingPostedItem[]
+  siteQuotas SiteQuota[]
   attendancePunches AttendancePunch[]
   clientRosterRules ClientRosterRule[]
   beatShiftRequirements BeatShiftRequirement[]
@@ -2149,6 +2151,7 @@ model EmployeeCategory {
   name                 String
   description          String?
   employees            Employee[]
+  siteQuotas           SiteQuota[]
   hourlyRates          HourlyRate[]
   contractRates        ContractRate[]
   salaryStructures     SalaryStructure[]
@@ -3606,6 +3609,7 @@ model Beat {
   currentEmployees        Employee[]               @relation("CurrentBeat")
   deployments             Deployment[]
   rosters                 Roster[]
+  siteQuotas              SiteQuota[]
   shiftRequirements       BeatShiftRequirement[]
   pairingRules            BeatPairingRule[]
   attendancePunches       AttendancePunch[]
@@ -10477,6 +10481,12 @@ enum OnboardingBatchStatus {
   HAS_ERRORS
   /// Checked: no error (there may be warnings). Ready for the posting step (a later phase).
   READY
+  /// Being posted right now (the setup sheets: clients, contracts, sites, quota, salary structures). Posting changes the company's records.
+  POSTING
+  /// Posting stopped part-way (the batch says where). The clients already made stay; posting again skips them and goes on.
+  POST_FAILED
+  /// The setup sheets were posted by a second person. The guards are posted in a later step.
+  SETUP_POSTED
   /// The file could not be used at all (not the onboarding template, an old template, too big, unreadable).
   UNREADABLE
   /// Set aside by a person. The file is removed; the batch and its issues stay for the record.
@@ -10521,9 +10531,23 @@ model OnboardingBatch {
   discardedAt      DateTime?
   discardedBy      String?
   discardedByUserId String?
+  /// What posting would make and what it would not (counts and reasons only, no personal data), worked out when the file was checked.
+  plan             Json?
+  /// Who posted the setup sheets and when. Never the uploader (a different person posts).
+  postedBy         String?
+  postedByUserId   String?
+  postedAt         DateTime?
+  /// When the last posting started: a posting that began long ago and never finished (the server stopped) can be taken up again.
+  postStartedAt    DateTime?
+  postAttempts     Int                   @default(0)
+  /// The reconciliation after posting: per kind of record, rows in the file, made, already there, not posted. Counts only.
+  postSummary      Json?
+  /// Why the last posting stopped (no personal data).
+  postError        String?
 
-  file   OnboardingBatchFile?
-  issues OnboardingIssue[]
+  file        OnboardingBatchFile?
+  issues      OnboardingIssue[]
+  postedItems OnboardingPostedItem[]
 
   @@index([organizationId, uploadedAt])
 }
@@ -10554,5 +10578,71 @@ model OnboardingIssue {
   message        String
 
   @@index([batchId, severity, sheet, row])
+  @@index([organizationId])
+}
+
+enum OnboardingPostedKind {
+  /// A whole client (its contract, sites, quota and structures) is done: posting again skips it.
+  UNIT
+  CLIENT
+  CONTRACT
+  SITE
+  QUOTA
+  STRUCTURE_PARENT
+  STRUCTURE
+}
+
+enum OnboardingPostOutcome {
+  CREATED
+  /// Already in the company: left exactly as it was.
+  EXISTS
+}
+
+/// The ledger of what posting a batch did: one row for each record it made or found already there, with the file's own key for it. Posting uses it to be repeatable; rolling a batch back (a later phase) reads it.
+model OnboardingPostedItem {
+  id             String                @id @default(cuid())
+  batchId        String
+  batch          OnboardingBatch       @relation(fields: [batchId], references: [id])
+  organizationId String
+  organization   Organization          @relation(fields: [organizationId], references: [id])
+  kind           OnboardingPostedKind
+  /// The key the file uses: a client code, a contract reference, a site code, "site|grade|shift", "client|grade".
+  naturalKey     String
+  /// The id of the record made or found; empty for a UNIT.
+  entityId       String?
+  outcome        OnboardingPostOutcome
+  createdAt      DateTime              @default(now())
+
+  @@unique([batchId, kind, naturalKey])
+  @@index([organizationId])
+  @@index([kind, entityId])
+}
+
+enum SiteQuotaShift {
+  /// The quota is not split by shift.
+  ANY
+  DAY
+  NIGHT
+  /// Kept as the file wrote it. What it means for a deployment is not decided yet.
+  ROTATING
+}
+
+/// The headcount a contract pays for at a site, by job grade and shift (made from the SITES_QUOTA sheet of a bulk onboarding). The site's approved strength is the sum of its rows.
+model SiteQuota {
+  id                String           @id @default(cuid())
+  organizationId    String
+  organization      Organization     @relation(fields: [organizationId], references: [id])
+  beatId            String
+  beat              Beat             @relation(fields: [beatId], references: [id])
+  categoryId        String
+  category          EmployeeCategory @relation(fields: [categoryId], references: [id])
+  shift             SiteQuotaShift   @default(ANY)
+  headcount         Int
+  hoursPerWeek      Decimal?         @db.Decimal(6, 2)
+  /// The bulk onboarding batch that made it, when one did.
+  onboardingBatchId String?
+  createdAt         DateTime         @default(now())
+
+  @@unique([beatId, categoryId, shift])
   @@index([organizationId])
 }
