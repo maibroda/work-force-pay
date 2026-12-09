@@ -7,7 +7,7 @@
     "build": "node --max-old-space-size=6144 ./node_modules/next/dist/bin/next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit",
+    "typecheck": "node --max-old-space-size=6144 ./node_modules/typescript/bin/tsc --noEmit",
     "format": "prettier --write .",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
