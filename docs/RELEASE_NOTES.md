@@ -55,7 +55,13 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - Not in A1 yet: the new status names (Reviewed, Reconciled, Archived) and the screen that shows the history. They wait on the founder's answers to plan questions 1, 3 and 4.
 - Migration is additive (one table with a database trigger that refuses changes and deletions, three nullable columns on PaymentBatch) with a `down.sql`. Tested on the test database only.
 
-## Not yet merged (branch s2-platform-notification, no migration)
+## Not yet merged (branch survey-group-order, no migration)
+
+- **Survey results no longer depend on the order the database returns people in.** A survey broken down by site (or role, department or state) could occasionally show the wrong group: the combined answers of the groups too small to show were attached to whichever small group came first, and if that was the "No group" bucket (ten or more people) it looked large enough to show and carried other groups' figures under its own name. **No threshold changed:** a group still needs ten invited and five answers, applied before anything is displayed. Groups now have a fixed order (by name, "No group" last), and the combined answers ride on a group that is itself too small to show. Found from a CI failure of `survey-engagement-a2`; see `docs/known-issues.md` KI-2.
+  - **Tests:** two new in `tests/integration/survey-engagement-a2.test.ts`, one with a group of four, run with the database returning people in three orders; both failed before (the reversed order gave "No group", 12, -6) and pass after. All seven survey test files (118 tests) pass.
+  - **Files:** `src/server/services/survey.ts`, `tests/integration/survey-engagement-a2.test.ts`. No schema change.
+
+## Merged in #324 (branch s2-platform-notification, no migration)
 
 - **People Suite S2, finished: the platform administrator is told when a company asks for a module.** When a company administrator asks for a module, an email goes to each ACTIVE platform administrator (role Super Administrator) saying which company asked, for which module, who asked, their message, and a link to Settings, Module requests. **The request is saved first; the email is a side effect that can never block or fail it** (a failed send is logged and the request still stands). A request that is refused (module already in the plan, or a second request for the same module) sends nothing.
   - **The badge:** every page shows platform staff a notice, "N module requests are waiting for a decision", linking to Module requests. It is a count of the waiting requests themselves, so no new table and **no migration**. Everyone else sees nothing.
@@ -64,6 +70,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
   - **Plans only (no code):** the founder's controls defaults mapped to the payroll-controls questions (`docs/plans/payroll-controls-plan.md`, section 6A) and the guidance for the staff import compared with what exists (`docs/plans/bulk-onboarding.md`, section 4d).
 
 ## Merged in #323 (branch core-suite-plan, one migration: 20270204090000_module_requests, NOT applied to the dev database)
+
 
 - **People Suite, steps S0 and S1 (the plan, a baseline, and a deployment profile for new companies). Nothing changes for any company that exists, and nothing is enforced.** The plan (`docs/plans/core-suite-isolation.md`) and the baseline report (`docs/plans/core-suite-s0-report.md`) are documents only. The one code change: a new setting, **`EDITION`**, chooses what a company made by a bureau's onboarding is given. **Not set (as now): the Payroll Core plan.** `people_suite`: HR + Payroll with employee self-service and the analytics module (no sales, operations, client, finance or accounting module). `full`: every module that exists. An unknown value falls back to Payroll Core, never to more access. No new plan or module key was added (a new plan would have added an option to every quote).
   - **Measured:** payroll for 1,000 monthly-salaried people in a company with no client, contract, site or deployment calculates in 16.6 s (limit 200 s) with every gross equal to the pay rate; the hourly test for 3,000 people recalculates in 174 to 221 s (limit 600 s). New test `tests/integration/payroll-scale-monthly.test.ts`.

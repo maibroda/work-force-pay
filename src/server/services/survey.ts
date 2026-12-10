@@ -337,10 +337,15 @@ async function buildResults(surveyId: string, orgId: string, invited: number, br
       const stored = (k: string) => k !== "none" && (invChosen.get(k)?.size ?? 0) >= MIN_INVITED_FOR_GROUP;
       const valuesOf = (pick: (k: string) => boolean) => mine.filter((a) => pick(a[chosen] ?? "none") && a.value !== null).map((a) => a.value as number);
       const label = (k: string) => (breakdownBy === "STATE" && k !== "none" ? k : (names[breakdownBy].get(k) ?? "No group"));
-      const entries = [...invChosen.entries()];
+      // The order the database returns people in must never change what is shown: groups are put in a fixed order (by name, the people with no group last).
+      const entries = [...invChosen.entries()].sort(([a], [z]) => Number(a === "none") - Number(z === "none") || label(a).localeCompare(label(z)) || a.localeCompare(z));
       const big = entries.filter(([k]) => stored(k)).map(([k, set]) => ({ key: k, label: label(k), invited: set.size, values: valuesOf((x) => x === k) }));
       const smallValues = valuesOf((x) => !stored(x));
-      const small = entries.filter(([k]) => !stored(k)).map(([k, set], i) => ({ key: k, label: label(k), invited: set.size, values: i === 0 ? smallValues : [] }));
+      // The combined answers of every group that is too small to show ride on ONE of those groups, so the combined row can be counted. That carrier must itself be too small to show (fewer than
+      // ten invited): if the people with no group (who may be ten or more) carried them, that row would look large enough and would show other groups' figures under its own name.
+      const smallEntries = entries.filter(([k]) => !stored(k));
+      const carrier = (smallEntries.find(([, set]) => set.size < MIN_INVITED_FOR_GROUP) ?? smallEntries[0])?.[0];
+      const small = smallEntries.map(([k, set]) => ({ key: k, label: label(k), invited: set.size, values: k === carrier ? smallValues : [] }));
       return [...big, ...small];
     };
     const grouped = enough ? groupResult(rowsFor(), kind) : null;

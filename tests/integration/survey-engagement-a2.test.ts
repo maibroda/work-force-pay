@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { db } from "@/lib/db";
 import { addDays, iso } from "@/lib/dates";
 import type { Ctx } from "@/lib/auth/context";
@@ -311,4 +311,57 @@ describe("the action tracker", () => {
     await expect(updateAction(other.ctx("HR_ADMIN"), a.id, { status: "IN_PROGRESS" })).rejects.toThrow(/not found/i);
     await expect(addAction(other.ctx("HR_ADMIN"), s.id, { title: "Review the rota", ownerUserId: owner.userId, dueOn: week() })).rejects.toThrow(/not found/i);
   });
+});
+
+/**
+ * The order the database returns the invited people in must never change what a survey shows. A real CI run once showed "No group" (12 invited) carrying the combined figures of two smaller
+ * groups, and the site that should have been shown missing, because the invited people came back in a different order. These tests make the database return them in three orders.
+ */
+describe("the result does not depend on the order the database returns the invited people in", () => {
+  type Code = { siteId: string | null };
+  const orders: Array<[string, (codes: Code[]) => Code[]]> = [
+    ["as stored", (c) => c],
+    ["reversed", (c) => [...c].reverse()],
+    ["people with no site first", (c) => [...c].sort((a, b) => Number(a.siteId !== null) - Number(b.siteId !== null))],
+  ];
+  async function resultsInOrder(w: W, id: string, order: (codes: Code[]) => Code[]) {
+    const real = db.surveyAccessCode.findMany.bind(db.surveyAccessCode) as (args: unknown) => Promise<Code[]>;
+    const spy = vi.spyOn(db.surveyAccessCode, "findMany").mockImplementation(((args: unknown) => real(args).then(order)) as never);
+    try {
+      return await results(w.hr, id);
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it("shows Alpha Site alone and combines Bravo Site and the people with no site, in every order", async () => {
+    const w = await world();
+    const { s } = await run(w, "SITE");
+    const seen: string[] = [];
+    for (const [name, order] of orders) {
+      const q = (await resultsInOrder(w, s.id, order)).questions[0];
+      expect(q.bySite!.shown.map((g) => [g.label, g.invited, g.nps!.enps]), name).toEqual([["Alpha Site", 12, 75]]);
+      expect(q.bySite!.other, name).toMatchObject({ invited: 18, shown: true });
+      seen.push(JSON.stringify(q.bySite));
+    }
+    expect(new Set(seen).size).toBe(1); // the three orders give the same figures, byte for byte
+  }, 240_000);
+
+  it("never shows a group of four on its own, names it or counts it alone, in any order", async () => {
+    const w = await world();
+    // two of Bravo Site's six people move to Alpha Site BEFORE the survey opens, so Bravo Site is a group of four (Alpha Site fourteen)
+    for (const p of w.people.slice(12, 14)) await db.employee.update({ where: { id: p.employeeId }, data: { currentClientId: w.alpha.id } });
+    const { s } = await run(w, "SITE");
+    const seen: string[] = [];
+    for (const [name, order] of orders) {
+      const r = await resultsInOrder(w, s.id, order);
+      const q = r.questions[0];
+      expect(q.bySite!.shown.map((g) => g.label), name).toEqual(["Alpha Site"]);
+      expect(q.bySite!.shown.every((g) => g.invited >= 10), name).toBe(true);
+      expect(JSON.stringify(r), name).not.toMatch(/Bravo Site/); // the group of four is never named
+      expect(q.bySite!.other, name).toMatchObject({ invited: 16, shown: true }); // the four are inside the combined row with the twelve who have no site
+      seen.push(JSON.stringify(q.bySite));
+    }
+    expect(new Set(seen).size).toBe(1);
+  }, 240_000);
 });
