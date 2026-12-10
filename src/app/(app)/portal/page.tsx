@@ -5,7 +5,7 @@ import { INPUT_KIND_LABELS, type InputKind } from "@/lib/payroll-calendar";
 import { fmtDate } from "@/lib/dates";
 import { naira } from "@/lib/money";
 import { Empty, PageHeader, Section } from "@/components/page";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Badge, RunStatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { isRunFrom } from "@/lib/run-status";
@@ -35,7 +35,7 @@ export default async function PortalPage() {
       ))}
 
       {o.months.map((m) => (
-        <Section key={m.period.id} title={m.period.name} actions={m.run ? <StatusBadge status={m.run.status} /> : undefined}>
+        <Section key={m.period.id} title={m.period.name} actions={m.run ? <RunStatusBadge status={m.run.status} /> : undefined}>
           {m.milestones.length > 0 && (
             <Table>
               <THead>

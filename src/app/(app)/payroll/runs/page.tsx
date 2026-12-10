@@ -3,7 +3,7 @@ import { requirePage } from "@/lib/auth/session";
 import { listRuns } from "@/server/services/payroll";
 import { naira } from "@/lib/money";
 import { PageHeader, Section } from "@/components/page";
-import { StatusBadge } from "@/components/ui/badge";
+import { RunStatusBadge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
 export default async function RunsPage({
@@ -71,7 +71,7 @@ export default async function RunsPage({
                 <TD className="text-right">{naira(r.totalEmployerPension)}</TD>
                 <TD className="text-right">{r.calculationCount}</TD>
                 <TD>
-                  <StatusBadge status={r.status} />
+                  <RunStatusBadge status={r.status} />
                 </TD>
               </TR>
             ))}

@@ -36,6 +36,33 @@ export async function variancePolicy(client: Tx | typeof db, orgId: string) {
   return { policy, reconciliationRequired: o.reconciliationRequired };
 }
 
+/** Whether this company requires a payroll to be reviewed (by someone other than its preparer) before it can be submitted for approval. */
+export async function payrollReviewRequired(orgId: string, client: Tx | typeof db = db): Promise<boolean> {
+  const o = await client.organization.findUniqueOrThrow({ where: { id: orgId }, select: { payrollReviewRequired: true } });
+  return o.payrollReviewRequired;
+}
+
+/**
+ * Switches a company's "payroll review required" setting. Only the platform administrator holds the permission: a company
+ * administrator, including the company's owner, cannot switch the control off. Needs a reason, and is recorded in the company's own audit log.
+ */
+export async function setPayrollReviewRequired(ctx: Ctx, orgId: string, required: boolean, reason: string) {
+  assertCan(ctx, "payroll.review.setting");
+  const why = reason.trim();
+  if (!why) throw new BusinessError("Give the reason for changing whether payroll review is required.");
+  const org = await db.organization.findUnique({ where: { id: orgId }, select: { id: true, payrollReviewRequired: true } });
+  if (!org) throw new BusinessError("Company not found.");
+  if (org.payrollReviewRequired === required) return;
+  await db.$transaction(async (tx) => {
+    await tx.organization.update({ where: { id: orgId }, data: { payrollReviewRequired: required } });
+    await logAudit(
+      { ...ctx, orgId },
+      { action: "PAYROLL_REVIEW_SETTING", entity: "Organization", entityId: orgId, oldValue: { payrollReviewRequired: org.payrollReviewRequired }, newValue: { payrollReviewRequired: required }, reason: why },
+      tx,
+    );
+  });
+}
+
 export const variancePolicySchema = z.object({
   headcountPct: z.coerce.number().min(0).max(1000),
   employeePct: z.coerce.number().min(0).max(1000),

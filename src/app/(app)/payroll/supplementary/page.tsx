@@ -5,7 +5,7 @@ import { listPeriods, listRuns } from "@/server/services/payroll";
 import { naira } from "@/lib/money";
 import { FormPanel, PageHeader, Section, Empty } from "@/components/page";
 import { SmartForm } from "@/components/smart-form";
-import { StatusBadge } from "@/components/ui/badge";
+import { RunStatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createSupplementaryAction } from "@/app/actions/payroll";
 
@@ -74,7 +74,7 @@ export default async function SupplementaryPage() {
                 <TD className="text-right">{naira(r.totalGross)}</TD>
                 <TD className="text-right">{naira(r.totalNet)}</TD>
                 <TD>
-                  <StatusBadge status={r.status} />
+                  <RunStatusBadge status={r.status} />
                 </TD>
               </TR>
             ))}

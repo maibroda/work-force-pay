@@ -35,7 +35,7 @@ Every list like `["LOCKED","PAID"]` that means "a final run" will silently EXCLU
 
 ## 5. Migration plan (nothing is rewritten; each step needs your go and a `down.sql`)
 1. **Step 0, no migration:** the helper and the status-list replacement, with the "every status appears in every report" test. Ships alone.
-2. **Step 1, migration:** RunStatus values (REVIEWED, RECONCILED, ARCHIVED), the review columns, the two settings, `selfReviewed`; label map; `payroll.review`; the relabels ("Bank matched", "Compared with the previous payroll").
+2. **Step 1, migration:** RunStatus values (REVIEWED, RECONCILED, ARCHIVED), the review columns, the two settings, `selfReviewed`; label map; `payroll.review`; the relabels ("Bank matched", "Compared with the previous payroll"). **Built on branch `payroll-review-step` (not merged, migration not applied to the dev database), with these differences from the line above:** one company setting (`payrollReviewRequired`, off for every company until the small-company rule exists) plus the platform-only permission `payroll.review.setting`; `selfReviewed` exists but is always false; a review can be withdrawn; the review waits for the same blockers as a submission; the status labels are done, the two relabels ("Bank matched", "Compared with the previous payroll") are not. See `payroll-review-step-explain-back.md`.
 3. **Step 2:** payment state (derived) and the three-way tie-out (columns).
 4. **Step 3, migration:** owner designation table; sole-operator exception table and flag.
 5. **Step 4, migration:** waiver table and `reconciliation.waiver`; the period-close check; archiving at close; `supersededByRunId`.

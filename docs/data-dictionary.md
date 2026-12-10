@@ -327,6 +327,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | matchQtyPct | Decimal |  | Three-way match: how far above the quantity received (percent) a bill line may be. Zero means exact. |
 | billApprovalThreshold | Decimal |  | A bill with no purchase order behind it needs a second person's approval at or above this amount (zero: every such bill). |
 | reconciliationRequired | Boolean |  | Whether a payroll must be reconciled to the previous one and signed off before it can be submitted for approval. |
+| payrollReviewRequired | Boolean |  | Whether a payroll must be reviewed by someone other than its preparer before it can be submitted for approval. Only the platform administrator changes it. |
 | varianceHeadcountPct | Decimal |  | Payroll variance checks against the previous payroll: a change beyond these needs a written explanation before submission. |
 | varianceEmployeePct | Decimal |  |  |
 | varianceTotalPct | Decimal |  |  |
@@ -2840,6 +2841,10 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | reconciledByUserId | String |  |  |
 | reconciledAt | DateTime |  |  |
 | reconciliationNote | String |  |  |
+| reviewedBy | String |  | Who reviewed the payroll and when (empty until reviewed). Cleared whenever the figures change or the payroll is sent back. |
+| reviewedByUserId | String |  |  |
+| reviewedAt | DateTime |  |  |
+| selfReviewed | Boolean |  | The preparer reviewed their own run (small companies only; the rule that sets it comes in a later step). |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 | records | → PayrollRecord[] |  |  |
@@ -8188,7 +8193,7 @@ What an invoice needs before it can be issued. PAYROLL_LOCKED: a locked payroll.
 
 ### RunStatus
 
-`DRAFT`, `CALCULATED`, `PENDING_APPROVAL`, `APPROVED`, `LOCKED`, `PAID`, `SUPERSEDED`
+`DRAFT`, `CALCULATED`, `REVIEWED`, `PENDING_APPROVAL`, `APPROVED`, `LOCKED`, `PAID`, `RECONCILED`, `ARCHIVED`, `SUPERSEDED`
 
 ### Severity
 

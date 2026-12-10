@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { runStatusLabel } from "@/lib/run-status";
 
 const TONES = {
   gray: "bg-slate-100 text-slate-700 ring-slate-200",
@@ -25,6 +26,9 @@ const STATUS_TONE: Record<string, Tone> = {
   CLOSED: "gray",
   OPEN: "blue",
   CALCULATED: "blue",
+  REVIEWED: "blue",
+  RECONCILED: "green",
+  ARCHIVED: "gray",
   PENDING_VALIDATION: "amber",
   PENDING_APPROVAL: "amber",
   PENDING: "amber",
@@ -117,6 +121,11 @@ export function Badge({
       {children}
     </span>
   );
+}
+
+/** A payroll RUN's status in plain words ("Awaiting approval", "Approved and posted"). Other records keep StatusBadge. */
+export function RunStatusBadge({ status }: { status: string }) {
+  return <Badge tone={STATUS_TONE[status] ?? "gray"}>{runStatusLabel(status)}</Badge>;
 }
 
 export function StatusBadge({ status }: { status: string }) {

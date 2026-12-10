@@ -33,7 +33,8 @@ describe("what is looked for, per module (the lists proposed in the plan)", () =
   it("Payroll: a pay run not yet locked or paid, a payment batch still pending, and a final settlement awaiting approval or release, all for this company only", async () => {
     const f = fake();
     await changeBlockers("org1", ["payroll"], f.client);
-    expect(where(f.calls, "payrollRun")).toEqual([{ organizationId: "org1", status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL", "APPROVED"] } }]);
+    // every run status before Locked, in lifecycle order. Reviewed (added in governance step 1) is one of them: a reviewed payroll is not locked yet.
+    expect(where(f.calls, "payrollRun")).toEqual([{ organizationId: "org1", status: { in: ["DRAFT", "CALCULATED", "REVIEWED", "PENDING_APPROVAL", "APPROVED"] } }]);
     expect(where(f.calls, "paymentBatch")).toEqual([{ organizationId: "org1", status: "PENDING" }]);
     // a final settlement is the leaver's last pay: hard while it waits for approval or release, soft while it is only being prepared
     expect(where(f.calls, "exitSettlement")).toEqual([{ organizationId: "org1", status: { in: ["PENDING_APPROVAL", "APPROVED"] } }, { organizationId: "org1", status: "DRAFT" }]);

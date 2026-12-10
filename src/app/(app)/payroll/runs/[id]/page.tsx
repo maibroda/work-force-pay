@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { getRunDetail, listRecords } from "@/server/services/payroll";
-import { reconciliationFor } from "@/server/services/payroll-controls";
+import { payrollReviewRequired, reconciliationFor } from "@/server/services/payroll-controls";
 import { statutoryStatus } from "@/server/services/statutory-verification";
 import { attendanceWaiting } from "@/server/services/attendance-approval";
 import { StatutoryNotice } from "@/components/statutory-notice";
@@ -15,7 +15,7 @@ import { compactNaira, naira, num } from "@/lib/money";
 import { fmtDate } from "@/lib/dates";
 import { FilterBar, FilterField, PageHeader, Section, Stat, StatGrid, Empty } from "@/components/page";
 import { ActionButton } from "@/components/action-button";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Badge, RunStatusBadge, StatusBadge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR, TFoot } from "@/components/ui/table";
 import {
@@ -27,8 +27,10 @@ import {
   lockRunAction,
   overrideIssueAction,
   returnRunAction,
+  reviewRunAction,
   runPayrollAction,
   submitRunAction,
+  withdrawReviewAction,
 } from "@/app/actions/payroll";
 import { isRunFrom } from "@/lib/run-status";
 
@@ -65,6 +67,8 @@ export default async function RunPage({
   const waitingDays = await attendanceWaiting(ctx.orgId, run.period.startDate, run.period.endDate); // zero unless the company requires attendance approval
   const controlPolicy = recon && can(ctx.role, "settings.manage") ? { policy: recon.policy, reconciliationRequired: recon.reconciliationRequired } : null;
   const mine = run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId;
+  const preparedHere = run.preparedByUserIds.includes(ctx.userId);
+  const reviewRequired = await payrollReviewRequired(ctx.orgId);
   const open = run.issues.filter((i) => !i.resolved && !i.overridden);
   const crit = open.filter((i) => i.severity === "CRITICAL");
   const warn = open.filter((i) => i.severity === "WARNING");
@@ -81,7 +85,7 @@ export default async function RunPage({
         crumbs={[{ href: "/payroll/runs", label: "Payroll runs" }]}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={run.type} /> Run #{run.runNumber} <StatusBadge status={run.status} /> ·
+            <StatusBadge status={run.type} /> Run #{run.runNumber} <RunStatusBadge status={run.status} /> ·
             Period <StatusBadge status={run.period.status} /> · calculated {run.calculationCount}× · last by{" "}
             {run.calculatedBy ?? "—"}{" "}
             {run.calculatedAt ? `on ${run.calculatedAt.toLocaleString("en-GB")}` : ""} · PAYE rule{" "}
@@ -95,7 +99,17 @@ export default async function RunPage({
                 Recalculate
               </ActionButton>
             )}
-            {run.status === "CALCULATED" && can(ctx.role, "payroll.run") && (
+            {run.status === "CALCULATED" && can(ctx.role, "payroll.review") && !preparedHere && (
+              <ActionButton action={reviewRunAction.bind(null, run.id)} variant="outline">
+                Review payroll
+              </ActionButton>
+            )}
+            {run.status === "REVIEWED" && can(ctx.role, "payroll.review") && (
+              <ActionButton action={withdrawReviewAction.bind(null, run.id)} reason variant="outline">
+                Withdraw review
+              </ActionButton>
+            )}
+            {((run.status === "CALCULATED" && !reviewRequired) || run.status === "REVIEWED") && can(ctx.role, "payroll.run") && (
               <ActionButton action={submitRunAction.bind(null, run.id)}>Submit for approval</ActionButton>
             )}
             {run.status === "PENDING_APPROVAL" && can(ctx.role, "payroll.approve") && !mine && (
@@ -150,9 +164,11 @@ export default async function RunPage({
       )}
       <p className="text-xs text-muted-foreground">
         Prepared by {run.calculatedBy ?? "—"}
+        {run.reviewedBy ? ` · reviewed by ${run.reviewedBy}${run.reviewedAt ? ` on ${fmtDate(run.reviewedAt)}` : ""}` : ""}
         {run.submittedBy ? ` · submitted by ${run.submittedBy} on ${fmtDate(run.submittedAt)}` : ""}
         {run.approvedBy ? ` · approved by ${run.approvedBy}${run.approvedAt ? ` on ${fmtDate(run.approvedAt)}` : ""}` : ""}
         {run.status === "PENDING_APPROVAL" && mine ? " · you prepared or submitted this payroll, so someone else has to approve it" : ""}
+        {run.status === "CALCULATED" && reviewRequired ? " · this company requires someone other than the preparer to review the payroll before it is submitted" : ""}
       </p>
       <StatGrid cols={6}>
         <Stat

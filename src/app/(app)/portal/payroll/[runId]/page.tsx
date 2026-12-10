@@ -7,7 +7,7 @@ import { fmtDate } from "@/lib/dates";
 import { naira, num } from "@/lib/money";
 import { ActionButton } from "@/components/action-button";
 import { KV, PageHeader, Section } from "@/components/page";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Badge, RunStatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 import { clientApproveAction, clientRejectAction } from "@/app/actions/portal";
 import { isRunFrom } from "@/lib/run-status";
@@ -31,7 +31,7 @@ export default async function PortalPayrollPage({ params }: { params: Promise<{ 
         crumbs={[{ href: "/portal", label: "Your payroll" }]}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={run.status} /> {run.employeeCount} employees · pay period {fmtDate(run.period.startDate)} to {fmtDate(run.period.endDate)}
+            <RunStatusBadge status={run.status} /> {run.employeeCount} employees · pay period {fmtDate(run.period.startDate)} to {fmtDate(run.period.endDate)}
           </span>
         }
         actions={

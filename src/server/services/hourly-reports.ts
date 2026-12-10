@@ -68,7 +68,7 @@ const hoursCols = (r: Rollup) => ({
  * The three extra pays (leave pay, sick pay, holiday pay not worked) as payroll calculated them, read from the stored payroll lines (the plan's option A): for each WHOLE payroll month the dates touch, from every payroll run of
  * the month that is not superseded (a supplementary run's lines count too; a recalculation replaced the lines of its run, so nothing is counted twice). Also the payroll's state for each month, so a month with no calculated payroll is plain.
  */
-const STATE_LABEL: Record<string, string> = { DRAFT: "Calculated", CALCULATED: "Calculated", PENDING_APPROVAL: "Waiting for approval", APPROVED: "Approved", LOCKED: "Locked", PAID: "Paid" };
+const STATE_LABEL: Record<string, string> = { DRAFT: "Calculated", CALCULATED: "Calculated", PENDING_APPROVAL: "Waiting for approval", APPROVED: "Approved", LOCKED: "Locked", PAID: "Paid", REVIEWED: "Reviewed", RECONCILED: "Reconciled", ARCHIVED: "Archived" };
 const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, "0")}`;
 
 async function allowanceLines(ctx: Ctx, from: string, to: string, p: Params): Promise<{ rows: AllowanceRow[]; states: Map<string, string> }> {
