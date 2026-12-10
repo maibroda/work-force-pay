@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-319 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+320 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -328,6 +328,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | billApprovalThreshold | Decimal |  | A bill with no purchase order behind it needs a second person's approval at or above this amount (zero: every such bill). |
 | reconciliationRequired | Boolean |  | Whether a payroll must be reconciled to the previous one and signed off before it can be submitted for approval. |
 | payrollReviewRequired | Boolean |  | Whether a payroll must be reviewed by someone other than its preparer before it can be submitted for approval. Only the platform administrator changes it. |
+| tenantOwnerDesignations | → TenantOwnerDesignation[] |  |  |
 | varianceHeadcountPct | Decimal |  | Payroll variance checks against the previous payroll: a change beyond these needs a written explanation before submission. |
 | varianceEmployeePct | Decimal |  |  |
 | varianceTotalPct | Decimal |  |  |
@@ -1169,6 +1170,7 @@ Which bureau staff may work in which client organization. Whoever manages the bu
 | external | Boolean |  | An outsourced HR officer or administrator (not an employee of the company): requires two-factor sign-in and an end date. |
 | accessEndsOn | DateTime |  | The last day this person can sign in (required for an external user). Null = no end. |
 | functionGrants | → UserFunctionGrant[] |  |  |
+| tenantOwnerDesignations | → TenantOwnerDesignation[] |  |  |
 | policyGrants | → UserPolicyGrant[] |  |  |
 | probationDeciderRows | → ProbationDecider[] |  |  |
 | totpSecret | String |  |  |
@@ -7970,6 +7972,28 @@ The headcount a contract pays for at a site, by job grade and shift (made from t
 | hoursPerWeek | Decimal |  |  |
 | onboardingBatchId | String |  | The bulk onboarding batch that made it, when one did. |
 | createdAt | DateTime |  |  |
+
+### TenantOwnerDesignation
+
+The company's Tenant Owner (payroll governance step 3a): a DESIGNATION held by one named, active Company Administrator, not a role. It grants no payroll right of any kind. The owner is the person who may later request the sole-operator exception. One row per period of ownership; rows are never deleted or rewritten (a database trigger refuses it), only ended. The history is the record of who owned the company and who handed it over.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| userId | String | yes |  |
+| user | → User |  |  |
+| current | Boolean |  | true while this is the company's owner, null once it has ended. Unique with the company, and nulls do not clash, so the database allows only one current owner per company. |
+| designatedAt | DateTime |  |  |
+| designatedBy | String | yes |  |
+| designatedByUserId | String | yes |  |
+| confirmation | String | yes | What the person confirmed when designating or transferring (the evidence of the explicit confirmation). |
+| endedAt | DateTime |  |  |
+| endedBy | String |  |  |
+| endedByUserId | String |  |  |
+| endKind | String |  | TRANSFERRED (handed to another administrator), REASSIGNED (the owner had lost access) or REVOKED (no owner now). |
+| endReason | String |  |  |
 
 ## Fixed sets of values
 

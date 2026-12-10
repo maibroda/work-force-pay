@@ -49,7 +49,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch payroll-small-company, no migration): step 2b of the payroll-governance plan
+## Not yet merged (branch tenant-owner, one migration: 20270209090000_tenant_owner; NOT applied to the dev database): step 3a of the payroll-governance plan
+
+- **Tenant Owner.** A company can now name its owner: one active **Company Administrator**, designated under Settings, Users. It is a designation, not a role, and **it grants no payroll right of any kind** (no review, approval or release of payment); an owner who prepared a payroll is bound by the same separation of duties as anyone else. The owner is the person who may later ask for the sole-operator exception (next step).
+- **Designating, handing over and ending** need an explicit confirmation, and handing over or ending also need a reason; every one is written to the audit log. Only an active Company Administrator of the same company can be the owner. Only the current owner (or the platform administrator, in writing) can hand ownership over or end it. If the owner is switched off, stops being a Company Administrator or passes their access date, the company shows "Owner needs reassigning", worked out live, and any other Company Administrator may designate a new owner.
+- **One owner at a time, and the history is kept.** The database allows one current owner per company, and the history of who owned the company cannot be deleted or rewritten (a database trigger refuses it); a period of ownership can only be ended.
+- **Nothing changes for any company by this release:** no company has an owner until someone designates one.
+- **Database change (additive):** one new table and its guard. The down script removes them (and with them the ownership history). Rehearsed up, down and up on a copy of the development data.
+
+## Merged in #338 (branch payroll-small-company, no migration): step 2b of the payroll-governance plan
 
 - **Small companies may review their own payroll.** A company is small when two or fewer of its active users can run, review, approve, lock or pay a payroll (any of those five permissions, through their role). In a small company the person who prepared a payroll may also review it; the payroll is then marked **self-reviewed** and **someone else must approve it**. The preparer still cannot approve their own payroll in any company. The count is worked out from the live users every time; there is no stored switch, so it changes the moment a user is added, switched off or their access ends. In a company with three or more such users the preparer still cannot review. The person must be one of the company's own counted users (bureau staff working inside a client, or any sign-in that is not a user of that company, cannot self-review) and must still hold the review permission, so a Company Administrator who prepared a payroll still cannot review it.
 - **Changes are logged.** Adding or switching off a person who can run payroll, inviting a client user, or appointing someone as an HR officer, writes an audit entry whenever it changes how many such people the company has (before and after, and whether it is still small). `payrollControlStaff` lists who they are, for the owner's control report that comes with the Tenant Owner step.

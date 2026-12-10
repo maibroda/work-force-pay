@@ -3,6 +3,7 @@ import { actFor } from "./_run";
 import * as emp from "@/server/services/employees";
 import * as nr from "@/server/services/numbering";
 import * as users from "@/server/services/users";
+import * as tenantOwner from "@/server/services/tenant-owner";
 import { db } from "@/lib/db";
 import { logAudit } from "@/server/services/audit";
 import { BusinessError } from "@/server/services/_base";
@@ -96,6 +97,25 @@ export async function setUserActiveAction(id: string, active: boolean) {
     },
     ["/settings/users"],
   );
+}
+const ticked = (x: unknown) => x === true || x === "on" || x === "true";
+export async function designateOwnerAction(v: V) {
+  return act("tenant.owner.manage", async (ctx) => {
+    await tenantOwner.designateOwner(ctx, String(v.userId ?? ""), ticked(v.confirmed));
+    return { message: "Tenant Owner designated." };
+  }, ["/settings/users"]);
+}
+export async function transferOwnerAction(v: V) {
+  return act("tenant.owner.manage", async (ctx) => {
+    await tenantOwner.transferOwnership(ctx, String(v.userId ?? ""), ticked(v.confirmed), String(v.reason ?? ""));
+    return { message: "Ownership handed over." };
+  }, ["/settings/users"]);
+}
+export async function revokeOwnerAction(reason?: string) {
+  return act("tenant.owner.manage", async (ctx) => {
+    await tenantOwner.revokeOwnership(ctx, reason ?? "");
+    return { message: "Ownership ended. The company has no Tenant Owner until one is designated." };
+  }, ["/settings/users"]);
 }
 export async function updateOrganizationAction(v: V) {
   return act(
