@@ -732,6 +732,7 @@ model Organization {
   payrollRules              PayrollRule[]
   employerCostRules         EmployerCostRule[]
   paymentBatches            PaymentBatch[]
+  runStatusEvents           RunStatusEvent[]
   paymentTxns               PaymentTransaction[]
   remittances               StatutoryRemittance[]
   auditLogs                 AuditLog[]
@@ -3998,6 +3999,7 @@ model PayrollRun {
   allocations    PayrollAllocation[]
   issues         PayrollValidationIssue[]
   paymentBatches PaymentBatch[]
+  statusEvents   RunStatusEvent[]
   remittances    StatutoryRemittance[]
   journalEntry   JournalEntry?
   invoices       ClientInvoice[]
@@ -4449,6 +4451,10 @@ model PaymentBatch {
   status         PaymentStatus @default(PENDING)
   createdBy      String
   createdAt      DateTime      @default(now())
+  /// Who released the payment: user id, the name as it was, and when. Empty for batches paid before payroll controls A1.
+  paidBy         String?
+  paidByUserId   String?
+  paidAt         DateTime?
 
   transactions PaymentTransaction[]
 
@@ -8214,6 +8220,24 @@ model SubscriptionEvent {
 }
 
 /// A company administrator's request for a module (People Suite step S2). It changes nothing by itself: platform staff (or a bureau for its own client) approve it, and approving adds the module through the subscription service, which records the history. Only one request per module can wait at a time (a partial unique index in the migration).
+/// Payroll controls A1: every status a payroll run has passed through, who moved it and why. Append-only (a database trigger refuses any change or removal).
+model RunStatusEvent {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  runId          String
+  run            PayrollRun   @relation(fields: [runId], references: [id])
+  fromStatus     RunStatus?
+  toStatus       RunStatus
+  byUserId       String?
+  byName         String
+  reason         String?
+  createdAt      DateTime     @default(now())
+
+  @@index([runId, createdAt])
+  @@index([organizationId])
+}
+
 model ModuleRequest {
   id                String       @id @default(cuid())
   organizationId    String

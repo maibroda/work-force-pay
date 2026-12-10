@@ -30,6 +30,7 @@ import type { ComponentOverride } from "@/lib/payroll/structure";
 import { postRunToGl } from "./accounting";
 import { assertCan, BusinessError, db, toJson } from "./_base";
 import { logAudit } from "./audit";
+import { recordRunStatus } from "./run-status";
 import { activeRecurringDeductionRules } from "./deduction-rules";
 import { findDuplicates } from "./employees";
 import { recentBankChanges } from "./change-requests";
@@ -678,6 +679,7 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
   const result = await db.$transaction(
     async (tx) => {
       const isRecalc = Boolean(run);
+      const statusBefore = run?.status ?? null;
       if (!run) {
         run = await tx.payrollRun.create({
           data: {
@@ -829,6 +831,8 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
         },
       });
       await tx.payrollPeriod.update({ where: { id: period.id }, data: { status: "PENDING_VALIDATION" } });
+      if (!isRecalc) await recordRunStatus(tx, ctx, { runId, from: null, to: "DRAFT" });
+      await recordRunStatus(tx, ctx, { runId, from: isRecalc ? statusBefore : "DRAFT", to: "CALCULATED", reason: isRecalc ? "Recalculated" : null });
       await logAudit(
         ctx,
         {
@@ -1299,13 +1303,15 @@ export async function submitForApproval(ctx: Ctx, runId: string) {
     if (e instanceof BusinessError) throw new BusinessError(`This payroll can't be submitted yet. ${e.message}`);
     throw e;
   }); // attendance approval (audit gap G1): a hard stop, no override; only when the company has switched approval on
-  await db.payrollRun.update({
-    where: { id: runId },
-    data: { status: "PENDING_APPROVAL", submittedBy: ctx.name, submittedByUserId: ctx.userId, submittedAt: new Date() },
+  await db.$transaction(async (tx) => {
+    await tx.payrollRun.update({
+      where: { id: runId },
+      data: { status: "PENDING_APPROVAL", submittedBy: ctx.name, submittedByUserId: ctx.userId, submittedAt: new Date() },
+    });
+    if (run.type === "REGULAR") await tx.payrollPeriod.update({ where: { id: run.periodId }, data: { status: "PENDING_APPROVAL" } });
+    await recordRunStatus(tx, ctx, { runId, from: run.status, to: "PENDING_APPROVAL" });
+    await logAudit(ctx, { action: "PAYROLL_SUBMITTED", entity: "PayrollRun", entityId: runId }, tx);
   });
-  if (run.type === "REGULAR")
-    await db.payrollPeriod.update({ where: { id: run.periodId }, data: { status: "PENDING_APPROVAL" } });
-  await logAudit(ctx, { action: "PAYROLL_SUBMITTED", entity: "PayrollRun", entityId: runId });
 }
 
 /** Finance approval. Blocked while any CRITICAL issue is neither resolved nor overridden. */
@@ -1344,6 +1350,7 @@ export async function approveRun(ctx: Ctx, runId: string) {
       },
       tx,
     );
+    await recordRunStatus(tx, ctx, { runId, from: run.status, to: "APPROVED" });
   });
 }
 
@@ -1357,16 +1364,19 @@ export async function sendRunBack(ctx: Ctx, runId: string, reason: string, audit
   const run = await getRun(ctx, runId);
   if (!["PENDING_APPROVAL", "APPROVED"].includes(run.status))
     throw new BusinessError("Only a payroll awaiting approval (or approved, not locked) can be returned.");
-  await db.payrollRun.update({
-    where: { id: runId },
-    data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null },
-  });
-  if (run.type === "REGULAR")
-    await db.payrollPeriod.update({
-      where: { id: run.periodId },
-      data: { status: "OPEN", approvedBy: null, approvedAt: null },
+  await db.$transaction(async (tx) => {
+    await tx.payrollRun.update({
+      where: { id: runId },
+      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null },
     });
-  await logAudit(ctx, { action: auditAction, entity: "PayrollRun", entityId: runId, reason });
+    if (run.type === "REGULAR")
+      await tx.payrollPeriod.update({
+        where: { id: run.periodId },
+        data: { status: "OPEN", approvedBy: null, approvedAt: null },
+      });
+    await recordRunStatus(tx, ctx, { runId, from: run.status, to: "CALCULATED", reason });
+    await logAudit(ctx, { action: auditAction, entity: "PayrollRun", entityId: runId, reason }, tx);
+  });
 }
 
 /**
@@ -1388,6 +1398,7 @@ export async function lockRun(ctx: Ctx, runId: string) {
   await db.$transaction(
     async (tx) => {
       await tx.payrollRun.update({ where: { id: runId }, data: { status: "LOCKED" } });
+      await recordRunStatus(tx, ctx, { runId, from: run.status, to: "LOCKED" });
       const empIds = (
         await tx.payrollRecord.findMany({ where: { runId }, select: { employeeId: true } })
       ).map((r) => r.employeeId);
@@ -1661,6 +1672,7 @@ export async function createSupplementaryRun(ctx: Ctx, periodId: string, descrip
         preparedByUserIds: [ctx.userId],
       },
     });
+    await recordRunStatus(tx, ctx, { runId: run.id, from: null, to: "CALCULATED" });
     if (withdrawnSick.length) await tx.sickSpell.updateMany({ where: { id: { in: withdrawnSick.map((w) => w.spellId) }, organizationId: ctx.orgId }, data: { overpaymentRunId: run.id } });
     for (const { emp, res } of rows) {
       const id = randomUUID();

@@ -49,6 +49,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch payroll-controls-a1, one migration: 20270205090000_run_status_events, NOT applied to the dev database)
+
+- **Payroll controls A1: who did each step.** Every change of a payroll's status (calculated, submitted, sent back with its reason, approved, locked, paid) now adds one line to a history that nobody can edit or delete, with the person's user id, their name as it was, and the time. Whoever releases a payment batch is stored the same way (user id, name, time) on the batch. Nothing about pay, tax, deductions, who may approve, or the existing statuses changes: this only records. Batches paid before this change show no releaser, and the history starts from this change.
+- Not in A1 yet: the new status names (Reviewed, Reconciled, Archived) and the screen that shows the history. They wait on the founder's answers to plan questions 1, 3 and 4.
+- Migration is additive (one table with a database trigger that refuses changes and deletions, three nullable columns on PaymentBatch) with a `down.sql`. Tested on the test database only.
+
 ## Not yet merged (branch s2-platform-notification, no migration)
 
 - **People Suite S2, finished: the platform administrator is told when a company asks for a module.** When a company administrator asks for a module, an email goes to each ACTIVE platform administrator (role Super Administrator) saying which company asked, for which module, who asked, their message, and a link to Settings, Module requests. **The request is saved first; the email is a side effect that can never block or fail it** (a failed send is logged and the request still stands). A request that is refused (module already in the plan, or a second request for the same module) sends nothing.

@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-317 tables and 243 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+318 tables and 243 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -110,6 +110,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | payrollRules | → PayrollRule[] |  |  |
 | employerCostRules | → EmployerCostRule[] |  |  |
 | paymentBatches | → PaymentBatch[] |  |  |
+| runStatusEvents | → RunStatusEvent[] |  |  |
 | paymentTxns | → PaymentTransaction[] |  |  |
 | remittances | → StatutoryRemittance[] |  |  |
 | auditLogs | → AuditLog[] |  |  |
@@ -2837,6 +2838,7 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | allocations | → PayrollAllocation[] |  |  |
 | issues | → PayrollValidationIssue[] |  |  |
 | paymentBatches | → PaymentBatch[] |  |  |
+| statusEvents | → RunStatusEvent[] |  |  |
 | remittances | → StatutoryRemittance[] |  |  |
 | journalEntry | → JournalEntry |  |  |
 | invoices | → ClientInvoice[] |  |  |
@@ -3250,6 +3252,9 @@ Employer add-on costs beyond employer pension, specific to guarding / outsourcin
 | status | PaymentStatus |  |  |
 | createdBy | String | yes |  |
 | createdAt | DateTime |  |  |
+| paidBy | String |  | Who released the payment: user id, the name as it was, and when. Empty for batches paid before payroll controls A1. |
+| paidByUserId | String |  |  |
+| paidAt | DateTime |  |  |
 | transactions | → PaymentTransaction[] |  |  |
 
 ### PaymentTransaction
@@ -6095,9 +6100,25 @@ Every change to a subscription: append-only at the database (a trigger refuses a
 | detail | Json |  |  |
 | createdAt | DateTime |  |  |
 
-### ModuleRequest
+### RunStatusEvent
 
-A company administrator's request for a module (People Suite step S2). It changes nothing by itself: platform staff (or a bureau for its own client) approve it, and approving adds the module through the subscription service, which records the history. Only one request per module can wait at a time (a partial unique index in the migration).
+A company administrator's request for a module (People Suite step S2). It changes nothing by itself: platform staff (or a bureau for its own client) approve it, and approving adds the module through the subscription service, which records the history. Only one request per module can wait at a time (a partial unique index in the migration). Payroll controls A1: every status a payroll run has passed through, who moved it and why. Append-only (a database trigger refuses any change or removal).
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| runId | String | yes |  |
+| run | → PayrollRun |  |  |
+| fromStatus | RunStatus |  |  |
+| toStatus | RunStatus | yes |  |
+| byUserId | String |  |  |
+| byName | String | yes |  |
+| reason | String |  |  |
+| createdAt | DateTime |  |  |
+
+### ModuleRequest
 
 | Field | Type | Required | What it holds |
 | --- | --- | --- | --- |
