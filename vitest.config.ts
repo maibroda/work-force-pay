@@ -19,6 +19,9 @@ export default defineConfig({
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
       // A fixed key for the tests only (32 bytes, base64): not a secret. Real keys are set in the host environment and never kept in the repository.
       DOCUMENT_ENCRYPTION_KEY: "dGVzdC1kb2N1bWVudC1rZXktMDEyMzQ1Njc4OWFiY2Q=",
+      // The master key for field encryption (D8), for the tests only: 32 bytes, base64, not a secret, and it guards synthetic data only. Never used anywhere else.
+      FIELD_MASTER_KEY_V1: "dGVzdC1maWVsZC1tYXN0ZXIta2V5LTAxMjM0NTY3ODk=",
+      FIELD_MASTER_KEY_CURRENT: "1",
     },
   },
 });

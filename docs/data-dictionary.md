@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-318 tables and 243 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+319 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -111,6 +111,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | employerCostRules | → EmployerCostRule[] |  |  |
 | paymentBatches | → PaymentBatch[] |  |  |
 | runStatusEvents | → RunStatusEvent[] |  |  |
+| dataKeys | → OrganizationDataKey[] |  |  |
 | paymentTxns | → PaymentTransaction[] |  |  |
 | remittances | → StatutoryRemittance[] |  |  |
 | auditLogs | → AuditLog[] |  |  |
@@ -1357,6 +1358,13 @@ One bulk import of employees from a file: who, when, which file, and what happen
 | accountName | String |  |  |
 | taxId | String |  |  |
 | pensionPin | String |  |  |
+| ninEnc | String |  | D8: the national ID number, sealed (enc:v1:...); the keyed hashes of the sealed numbers (exact matching only); the last four characters kept for display. See docs/plans/d8-foundation.md. |
+| ninHash | String |  |  |
+| ninLast4 | String |  |  |
+| accountNumberHash | String |  |  |
+| accountNumberLast4 | String |  |  |
+| taxIdHash | String |  |  |
+| pensionPinHash | String |  |  |
 | pfa | String |  |  |
 | annualRent | Decimal |  |  |
 | currentClientId | String |  |  |
@@ -6100,9 +6108,27 @@ Every change to a subscription: append-only at the database (a trigger refuses a
 | detail | Json |  |  |
 | createdAt | DateTime |  |  |
 
+### OrganizationDataKey
+
+D8: a company's own data keys (one to seal values, one to hash them), each wrapped by the master key that lives OUTSIDE the database. One ACTIVE row per company; never deleted; wrapped keys never rewritten except to destroy them. The id is made before the row is, because the wrapped keys are bound to it.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String | yes | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| version | Int | yes |  |
+| wrappedEnc | String | yes |  |
+| wrappedMac | String | yes |  |
+| status | DataKeyStatus |  |  |
+| createdBy | String | yes |  |
+| createdAt | DateTime |  |  |
+| retiredAt | DateTime |  |  |
+| destroyedAt | DateTime |  |  |
+
 ### RunStatusEvent
 
-A company administrator's request for a module (People Suite step S2). It changes nothing by itself: platform staff (or a bureau for its own client) approve it, and approving adds the module through the subscription service, which records the history. Only one request per module can wait at a time (a partial unique index in the migration). Payroll controls A1: every status a payroll run has passed through, who moved it and why. Append-only (a database trigger refuses any change or removal).
+Payroll controls A1: every status a payroll run has passed through, who moved it and why. Append-only (a database trigger refuses any change or removal).
 
 | Field | Type | Required | What it holds |
 | --- | --- | --- | --- |
@@ -8719,6 +8745,12 @@ Whether an outbound message is a service message (about an active contract) or m
 ### SubscriptionModuleSource
 
 `PLAN`, `ADD_ON`, `GRANDFATHERED`
+
+### DataKeyStatus
+
+A company administrator's request for a module (People Suite step S2). It changes nothing by itself: platform staff (or a bureau for its own client) approve it, and approving adds the module through the subscription service, which records the history. Only one request per module can wait at a time (a partial unique index in the migration).
+
+`ACTIVE`, `RETIRED`, `DESTROYED`
 
 ### EntitlementMode
 

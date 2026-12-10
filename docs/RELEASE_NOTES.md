@@ -55,6 +55,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - Not in A1 yet: the new status names (Reviewed, Reconciled, Archived) and the screen that shows the history. They wait on the founder's answers to plan questions 1, 3 and 4.
 - Migration is additive (one table with a database trigger that refuses changes and deletions, three nullable columns on PaymentBatch) with a `down.sql`. Tested on the test database only.
 
+## Not yet merged (branch d8-foundation, one migration: 20270206090000_field_encryption_foundation, NOT applied to the dev database)
+
+- **Field encryption foundation (D8-1 to D8-4).** The base for keeping a national ID number, and later bank, tax and pension numbers, so that a stolen database dump or backup cannot read them. Each company gets its own keys, kept wrapped by a master key that lives outside the database, the code and the backups. A sealed value is tied to its company, table, column and row, so it cannot be copied elsewhere. Duplicates are found by a keyed hash (exact match only), the screen shows only the last four, and seeing the whole number needs the right to see sensitive details plus a written reason, which is recorded without the number.
+- Nothing existing is changed or encrypted yet: the bank, tax and pension columns stay as they are, and no screen or import writes a national ID number yet. That comes with bulk onboarding 3b and a later step that makes everything that reads bank numbers able to read sealed ones.
+- Migration is additive (one table and seven empty columns on Employee) with a `down.sql`. Setting up an environment now needs its own `FIELD_MASTER_KEY_V1` (see `.env.example`); without it, sealing refuses to run and writes nothing.
+
 ## Not yet merged (branch survey-group-order, no migration)
 
 - **Survey results no longer depend on the order the database returns people in.** A survey broken down by site (or role, department or state) could occasionally show the wrong group: the combined answers of the groups too small to show were attached to whichever small group came first, and if that was the "No group" bucket (ten or more people) it looked large enough to show and carried other groups' figures under its own name. **No threshold changed:** a group still needs ten invited and five answers, applied before anything is displayed. Groups now have a fixed order (by name, "No group" last), and the combined answers ride on a group that is itself too small to show. Found from a CI failure of `survey-engagement-a2`; see `docs/known-issues.md` KI-2.

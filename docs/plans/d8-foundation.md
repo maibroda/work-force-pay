@@ -1,6 +1,6 @@
 # D8 foundation: field encryption, per-client hashes, masked display
 
-Status: **plan for the founder's "go". Nothing built.** Written 2026-12-10. It narrows `docs/field-encryption-plan.md` (the full proposal) to the part the founder ordered FIRST on 2026-12-09: key handling, an encrypt/decrypt helper, per-client HMAC hash columns and masked display. Key rotation, back-filling the old values and masking the audit log can follow. Bulk onboarding 3b (the staff) is built on top and must not store a NIN or a bank number in plain text.
+Status: **D8-1 to D8-4 built (2026-12-10) on branch `d8-foundation`; see section 7. The rest is still plan.** Written 2026-12-10. It narrows `docs/field-encryption-plan.md` (the full proposal) to the part the founder ordered FIRST on 2026-12-09: key handling, an encrypt/decrypt helper, per-client HMAC hash columns and masked display. Key rotation, back-filling the old values and masking the audit log can follow. Bulk onboarding 3b (the staff) is built on top and must not store a NIN or a bank number in plain text.
 
 ## 1. Task restated
 
@@ -51,7 +51,22 @@ Risk to prove early: I have not yet shown that a Prisma result extension also de
 - **Losing the master key loses the data for good.** Before any real data is encrypted: the key is stored in two places you control, and the restore check is rehearsed with the key. Development and test keys are generated per environment and never committed.
 - Synthetic data only in every test and fixture.
 
-## 6. Questions for the founder
+## 7. The founder's decisions of 2026-12-10 and what was built
+
+**Decisions ("D8 recommended", with these rules).** (1) The master key stays OUTSIDE the database, the repository, backups and logs, and every environment has its own key. The development key is a labelled, git-ignored secret and guards synthetic data only. Production uses a secrets manager or key store with two-person offline escrow and a tested restore. (2) Each sealed value is bound to the company, table, column AND row id, and the row id is made before sealing. (3) Bank numbers are never stored in plain text. (4) D8-1 to D8-4 first; rotation and back-fill later.
+
+**Bank numbers in 3b: order A, with a guard.** Order A means 3b writes a bank number only through `protectValue` and only after D8-5 (decrypt on read) has been proven by a test that runs a whole payroll, bank file and payslip with a sealed number. A test that scans the sealed columns for anything without the `enc:` prefix fails the build if a plain value ever appears. If D8-5 is not ready when 3b is, 3b falls back to order B (staff posted without a bank account, added later by the normal approved change): in neither case does 3b write a plain bank number.
+
+**Built.**
+- `src/lib/field-crypto.ts` (D8-1): seal and open (AES-256-GCM, fresh nonce per value, bound to company, table, column and row), the keyed hash (HMAC-SHA-256, tidied value, per-company key, kind mixed in), last four and the mask. 15 unit tests.
+- `src/server/services/field-keys.ts` (D8-2): master key from `FIELD_MASTER_KEY_V<n>` (and `FIELD_MASTER_KEY_CURRENT`), a company's data keys made on first use (one active key, concurrent first uses safe), stored wrapped, cached for five minutes, fails closed and says so without naming the key, refuses a destroyed company.
+- Migration `20270206090000_field_encryption_foundation` with a `down.sql`: table `OrganizationDataKey` (never deleted, wrapped keys only rewritten to destroy them), and seven nullable columns and two indexes on `Employee` (D8-3). Up, down and up again rehearsed on a scratch copy; tested on the test database only; NOT applied to the development database.
+- `src/server/services/employee-sensitive.ts` (D8-3, D8-4): `protectEmployeeNin`, `findEmployeesWithSameValue` (by hash, inside the company, needs `employee.sensitive`), `revealEmployeeNin` (needs `employee.sensitive` and a reason of 15 characters or more; recorded as `SENSITIVE_REVEAL` with who, whose and why, never the number).
+- 13 integration tests (`tests/integration/field-keys.test.ts`).
+
+**Not built.** Sealing the existing bank, tax and pension columns; the read side for them (D8-5); a screen or import that writes a number; a destroy action (the database refuses a rewrite except to destroy, and the code refuses a destroyed company, but nothing yet destroys a key: that needs its own approval design); master-key rotation job; back-fill; masking the old audit entries; TOTP secrets.
+
+## 6. Questions for the founder (answered in section 7)
 
 1. **Where does the master key live for now?** Recommended: an environment variable on whichever server runs it, behind the `KeyProvider` interface, moving to a cloud key service when a host is chosen. This is decision 1 of `field-encryption-plan.md` and it is still open.
 2. Bind the ciphertext to the company and column only (recommended) or also to the row?
