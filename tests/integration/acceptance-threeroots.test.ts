@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
 import { enableBureau } from "@/server/services/bureau";
-import { approveRun, createPeriod, runPayroll, submitForApproval } from "@/server/services/payroll";
+import { approveRun, createPeriod, reviewRun, runPayroll, submitForApproval } from "@/server/services/payroll";
 import { explainIssue, signOffReconciliation } from "@/server/services/payroll-controls";
 import { createOtherEarning } from "@/server/services/inputs";
 import { createPayRate } from "@/server/services/employees";
@@ -96,9 +96,12 @@ describe("2. The preparer cannot approve their own payroll", () => {
     // the two October joiners now work a whole month, so their pay moves: that has to be explained in writing before it can go on
     const findings = await db.payrollValidationIssue.findMany({ where: { runId: run.id, requiresExplanation: true } });
     expect(findings.length).toBeGreaterThan(0);
-    await expect(submitForApproval(demo.founder, run.id)).rejects.toThrow(/written explanation/);
+    // the explanation is needed before the payroll can be reviewed, and so before it can go on (a client onboarded by the bureau requires review: founder decision, 2026-12-10)
+    await expect(reviewRun(demo.reviewer, run.id)).rejects.toThrow(/written explanation/);
+    await expect(submitForApproval(demo.founder, run.id)).rejects.toThrow(/reviewed/);
     for (const f of findings) await explainIssue(demo.founder, f.id, "The two October joiners worked part of that month and a whole one now");
     await signOffReconciliation(demo.founder, run.id, "Same staff as October; two joiners now full-month");
+    await reviewRun(demo.reviewer, run.id);
     await submitForApproval(demo.founder, run.id);
     await expect(approveRun(demo.founder, run.id)).rejects.toThrow(/prepared or submitted this payroll/);
     // the database refuses it as well, whatever the application does

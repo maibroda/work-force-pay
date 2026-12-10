@@ -147,7 +147,8 @@ export async function onboardClient(ctx: Ctx, raw: z.input<typeof onboardClientS
   if (await db.organization.findUnique({ where: { code: v.code } })) throw new BusinessError(`The code ${v.code} is already in use.`);
   return db.$transaction(
     async (tx) => {
-      const client = await tx.organization.create({ data: { name: v.name, code: v.code, bureauOrganizationId: bureau.id, currency: bureau.currency } });
+      // a company onboarded by the bureau requires payroll review from the day it exists (founder decision, 2026-12-10); companies that already exist keep their setting
+      const client = await tx.organization.create({ data: { name: v.name, code: v.code, bureauOrganizationId: bureau.id, currency: bureau.currency, payrollReviewRequired: true } });
       const rules = await copyStatutoryRules(tx, bureau.id, client.id, await startingRuleIds(tx, bureau.id));
       await ensureDefaultChart(tx, client.id);
       await ensureDefaultPfas(tx, client.id); // the starting list of pension fund administrators

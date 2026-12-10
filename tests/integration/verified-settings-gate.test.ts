@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
 import { enableBureau, onboardClient } from "@/server/services/bureau";
-import { approveRun, createPeriod, createSupplementaryRun, lockRun, runPayroll, submitForApproval } from "@/server/services/payroll";
+import { approveRun, createPeriod, createSupplementaryRun, lockRun, reviewRun, runPayroll, submitForApproval } from "@/server/services/payroll";
 import { explainIssue, signOffReconciliation } from "@/server/services/payroll-controls";
 import { copyStatutoryRules } from "@/server/services/statutory";
 import { enforceVerifiedRules, statutoryStatus, statutoryVerification } from "@/server/services/statutory-verification";
@@ -108,6 +108,8 @@ describe("a rule changed after HR and Finance signed it stops the payroll", () =
   });
 
   it("stops submitting for approval, and allows it again once the rule is back as signed", async () => {
+    // a client onboarded by the bureau requires review (founder decision, 2026-12-10): the reviewer checks the payroll first, then the rule gate is what stops the submission
+    await reviewRun(demo.reviewer, novRun.id);
     const restore = await tamper(demo.client.id);
     await expect(submitForApproval(demo.founder, novRun.id)).rejects.toThrow(/can't be submitted for approval.*Pension.*changed since it was verified/is);
     await restore();

@@ -11,7 +11,7 @@ import { commitEmployeeImport } from "../src/server/services/employee-import";
 import { createPayRate } from "../src/server/services/employees";
 import { generateCalendar, markInput } from "../src/server/services/payroll-calendar";
 import { setVariancePolicy, signOffReconciliation } from "../src/server/services/payroll-controls";
-import { approveRun, createPeriod, lockRun, runPayroll, submitForApproval } from "../src/server/services/payroll";
+import { approveRun, createPeriod, lockRun, reviewRun, runPayroll, submitForApproval } from "../src/server/services/payroll";
 import { createPaymentBatches, generateRemittances } from "../src/server/services/payments";
 import { INPUT_KINDS } from "../src/lib/payroll-calendar";
 import { clientApproveRun, inviteClientUser, setClientApprovalRequired } from "../src/server/services/portal";
@@ -129,6 +129,7 @@ export async function buildDemoClient(staff: DemoStaff, opts: { name?: string; c
 /** Takes the calculated month on to a locked, payable payroll: reconciled, submitted, approved and locked by someone else, then batches and remittances. */
 export async function finishDemoMonth(d: Awaited<ReturnType<typeof buildDemoClient>>) {
   await signOffReconciliation(d.officer, d.run.id, "First payroll for this client; opening run");
+  await reviewRun(d.reviewer, d.run.id); // a client onboarded by the bureau requires review: the reviewer checks the officer's payroll before it is submitted
   await submitForApproval(d.officer, d.run.id);
   await approveRun(d.reviewer, d.run.id);
   await clientApproveRun(d.approver, d.run.id, "Figures checked against our records.");

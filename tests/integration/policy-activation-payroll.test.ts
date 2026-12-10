@@ -11,7 +11,7 @@ import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
 import { enableBureau } from "@/server/services/bureau";
 import { approveOtherEarning, createOtherEarning } from "@/server/services/inputs";
-import { approveRun, createPeriod, createSupplementaryRun, lockRun, runPayroll, submitForApproval } from "@/server/services/payroll";
+import { approveRun, createPeriod, createSupplementaryRun, lockRun, reviewRun, runPayroll, submitForApproval } from "@/server/services/payroll";
 import { explainIssue, signOffReconciliation } from "@/server/services/payroll-controls";
 import { clientApproveRun } from "@/server/services/portal";
 import { copyStatutoryRules } from "@/server/services/statutory";
@@ -89,6 +89,7 @@ describe("a production client with hourly pay on and every legal review outstand
     const run = await runPayroll(demo.founder, nov.id);
     expect(await policyFindings(run.id)).toBe(0);
     await readyToSubmit(run.id);
+    await reviewRun(demo.reviewer, run.id); // a client onboarded by the bureau requires review (founder decision, 2026-12-10)
     await submitForApproval(demo.founder, run.id);
     await approveRun(demo.reviewer, run.id);
     await clientApproveRun(demo.approver, run.id, "Figures checked against our records.");
@@ -108,6 +109,7 @@ describe("a production client with hourly pay on and every legal review outstand
     const rec = await db.payrollRecord.findFirstOrThrow({ where: { runId: supp.id, employeeId: omitted.id } });
     expect(Number(rec.totalEarnings)).toBe(150000);
     expect(await policyFindings(supp.id)).toBe(0);
+    await reviewRun(demo.reviewer, supp.id); // a client onboarded by the bureau requires review (founder decision, 2026-12-10)
     await submitForApproval(demo.founder, supp.id);
     await approveRun(demo.reviewer, supp.id);
     await lockRun(demo.reviewer, supp.id);
@@ -121,14 +123,16 @@ describe("a production client with hourly pay on and every legal review outstand
     // a pay line for an hour worked, put into the calculated payroll directly (the pay engine's own hourly lines are covered by the hourly pay tests)
     const record = await db.payrollRecord.findFirstOrThrow({ where: { runId: run.id } });
     await db.hourlyPayLine.create({ data: { organizationId: demo.client.id, runId: run.id, recordId: record.id, employeeId: record.employeeId, structureCode: "X", dayClass: "WEEKDAY", minutes: 60, rate: "1000", amount: "1000", entryIds: [] } });
+    // explained and signed off first, then reviewed (a client onboarded by the bureau requires review (founder decision, 2026-12-10)): the legal-review gate is what stops the submission
+    await readyToSubmit(run.id);
+    await reviewRun(demo.reviewer, run.id);
     await expect(submitForApproval(demo.founder, run.id)).rejects.toThrow(/legal review/i);
     const log = await db.auditLog.findMany({ where: { organizationId: demo.client.id, action: "PAYROLL_BLOCKED_UNAPPROVED_POLICY" } });
     expect(log).toHaveLength(1);
     expect(JSON.stringify(log[0].newValue)).toContain("P1");
-    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("CALCULATED");
+    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("REVIEWED"); // refused, so it stays where it was
     // the bureau's register records P1 to P5 as approved as built: the same payroll can now be submitted
     await recordAll();
-    await readyToSubmit(run.id);
     await submitForApproval(demo.founder, run.id);
     expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("PENDING_APPROVAL");
   });

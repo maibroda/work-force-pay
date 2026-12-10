@@ -7,6 +7,7 @@ import { countLoginFailure, logUnknownAccount, recordAuthEvent, type AuthMeta } 
 import { isLocked } from "@/lib/auth/login-guard";
 import { accessEnded } from "@/lib/hr-functions";
 import { iso } from "@/lib/dates";
+import { trackingEligibility } from "./payroll-staff";
 
 /**
  * Returns null uniformly for "no such user", "wrong password", "account locked" AND "account switched off" — none distinguishes
@@ -84,16 +85,10 @@ export async function createUser(ctx: Ctx, raw: z.input<typeof userSchema>) {
     const e = await db.employee.findFirst({ where: { id: v.employeeId, organizationId: ctx.orgId } });
     if (!e) throw new BusinessError("Employee not found.");
   }
-  const u = await db.user.create({
-    data: {
-      organizationId: ctx.orgId,
-      name: v.name,
-      email: v.email,
-      role: v.role,
-      passwordHash: await bcrypt.hash(v.password, 10),
-      employeeId: v.employeeId || null,
-    },
-  });
+  const passwordHash = await bcrypt.hash(v.password, 10);
+  const u = await trackingEligibility(ctx, "user created", () =>
+    db.user.create({ data: { organizationId: ctx.orgId, name: v.name, email: v.email, role: v.role, passwordHash, employeeId: v.employeeId || null } }),
+  );
   await logAudit(ctx, {
     action: "USER_CREATE",
     entity: "User",
@@ -108,7 +103,7 @@ export async function setUserActive(ctx: Ctx, id: string, active: boolean) {
   if (id === ctx.userId) throw new BusinessError("You cannot deactivate yourself.");
   const u = await db.user.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!u) throw new BusinessError("User not found.");
-  await db.user.update({ where: { id }, data: { active } });
+  await trackingEligibility(ctx, active ? "user switched on" : "user switched off", () => db.user.update({ where: { id }, data: { active } }));
   await logAudit(ctx, { action: active ? "USER_ACTIVATE" : "USER_DEACTIVATE", entity: "User", entityId: id });
 }
 
