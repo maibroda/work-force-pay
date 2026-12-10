@@ -49,7 +49,11 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch fix-ki1-jobs-test, no migration, test only)
+## Not yet merged (branch d8-read-hook, no migration)
+
+- **Sealed bank, tax and pension numbers can now be read (D8-5).** The one database client opens sealed account numbers, tax IDs and pension PINs wherever they are read (employee, payroll record, payment line), including through nested lookups, so payroll, the bank file and the payslip work the same whether a number is sealed or plain. A sealed value that cannot be opened (missing key, changed, or moved to another company or person) stops the request instead of showing blank or sealed text. **Nothing is sealed yet**: every screen and import still writes plain numbers; sealing on write, searching on a sealed column and back-fill come next, before bulk onboarding 3b may store a bank number. No migration.
+
+## Merged in #329 (branch fix-ki1-jobs-test, no migration, test only)
 
 - **A flaky test fixed (KI-1).** `entitlements-jobs.test.ts` timed out in long local runs because its "switch is OFF" test ran a real HR digest for every company the run had left in the test database (3,500 and growing). It now looks only at the two companies it made. Nothing in the product changed; see `docs/known-issues.md` for the measurements.
 
