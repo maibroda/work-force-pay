@@ -10,7 +10,7 @@ One entry per issue that is understood well enough to live with, with an owner a
 - **Fix:** a fixed group order (by name, the people with no group last) and a carrier for the combined answers that is itself too small to show. Two tests (one with a group of four) run the survey with the database returning people in three orders; both failed before and pass after. Seven survey test files, 118 tests, pass.
 - **Owner:** Claude (this engagement). **Status:** fixed once merged.
 
-## KI-1: `entitlements-jobs.test.ts` failed 3 tests in one local full run (2026-12-09)
+## KI-1: `entitlements-jobs.test.ts` timed out in local full runs (2026-12-09 and 2026-12-10): FIXED in the test (2026-12-10)
 
 - **What happened:** in one local full-suite run, three tests of `tests/integration/entitlements-jobs.test.ts` failed: two with "Test timed out in 120000ms" (the two that call `runDigestForAllOrgs` and `generateDueForAllOrgs`) and one with "This company already has a subscription" from the file's `twoCompanies` helper.
 - **What I did (2026-12-09), no timeout raised and no test skipped:**
@@ -21,4 +21,13 @@ One entry per issue that is understood well enough to live with, with an owner a
 - **Does it touch payroll calculation, approvals or the ledger?** The file's jobs are the HR digest, retention, recurring journals and journal reversals, and it only checks WHICH companies a job runs for. Recurring journals are a ledger job; they pass in every run above. Nothing in it calculates pay or approves a run.
 - **Verdict:** flaky, cause **not proven**. The "already has a subscription" error is what two processes sharing the one test database would produce (both give a subscription to every company that lacks one); the first failing run was made while two test runs overlapped on this machine (see the session notes), which fits but I cannot prove it. Tests run one file at a time (`fileParallelism: false`), and CI runs one process, so it should not occur there.
 - **Owner:** Claude (this engagement), reported to the founder. If it fails in CI even once, the next step is to make `twoCompanies` tolerate a company that already has a subscription (that is a test helper change, not a product change) and to log which process held the database.
-- **Status:** open, watching. Not a reason to hold S2's migration: the migration is additive and was applied only to the test database.
+- **Status:** fixed on 2026-12-10, in the test only. The product code was not changed.
+
+### Resolution (2026-12-10)
+
+- **Second occurrence:** in a full local run on 2026-12-10 (5,341 tests passed, 1 failed), "run for every company while the switch is OFF" timed out at 120 s. The test database then held 3,537 companies.
+- **Cause, now proven.** The jobs start from the list of EVERY company in the database, and with the switch OFF a real HR digest runs for each of them. A full run leaves thousands of companies behind (every test file makes its own), so the work grows with the run. The 2026-12-09 check looked at one company with many employees; the cause is many companies. The other job tests in the file are cheap because they enforce HR or Accounting, which skips nearly every company.
+- **Measured** (3,504 empty companies in the test database): the old test body took 124.8 s, over the 120 s limit; with 1,000 companies, 2,000 and 3,500 the digest alone took 50 s, 69 s and 83 s, and real companies with staff and items are slower than empty ones. The new body took 0.1 s and saw exactly the two companies the test made.
+- **Fix:** the test now shows the jobs only the two companies it created (`onlyThese` in `tests/integration/entitlements-jobs.test.ts`), and compares the result without depending on the order the database returns companies in. What it tests is unchanged: with the switch OFF, a company that did not buy the module still gets the job. No timeout was raised and no test skipped. The file passes (10 of 10).
+- **The "already has a subscription" failure of 2026-12-09** is still explained only by two runs sharing the one test database. Never run two vitest runs at once.
+- **Left as it is, to watch:** the helper `twoCompanies` gives every company without a subscription one, about 60 ms each (about 67 s for 3,500 in the measurement). That is inside the limit but not by a wide margin if this file ever runs late in a very large run. If it fails there, make that loop cheaper; do not raise the limit.

@@ -49,13 +49,17 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch payroll-controls-a1, one migration: 20270205090000_run_status_events, NOT applied to the dev database)
+## Not yet merged (branch fix-ki1-jobs-test, no migration, test only)
+
+- **A flaky test fixed (KI-1).** `entitlements-jobs.test.ts` timed out in long local runs because its "switch is OFF" test ran a real HR digest for every company the run had left in the test database (3,500 and growing). It now looks only at the two companies it made. Nothing in the product changed; see `docs/known-issues.md` for the measurements.
+
+## Merged in #327 (branch payroll-controls-a1, one migration: 20270205090000_run_status_events; applied to the dev database on 2026-12-10)
 
 - **Payroll controls A1: who did each step.** Every change of a payroll's status (calculated, submitted, sent back with its reason, approved, locked, paid) now adds one line to a history that nobody can edit or delete, with the person's user id, their name as it was, and the time. Whoever releases a payment batch is stored the same way (user id, name, time) on the batch. Nothing about pay, tax, deductions, who may approve, or the existing statuses changes: this only records. Batches paid before this change show no releaser, and the history starts from this change.
 - Not in A1 yet: the new status names (Reviewed, Reconciled, Archived) and the screen that shows the history. They wait on the founder's answers to plan questions 1, 3 and 4.
 - Migration is additive (one table with a database trigger that refuses changes and deletions, three nullable columns on PaymentBatch) with a `down.sql`. Tested on the test database only.
 
-## Not yet merged (branch d8-foundation, one migration: 20270206090000_field_encryption_foundation, NOT applied to the dev database)
+## Merged in #328 (branch d8-foundation, one migration: 20270206090000_field_encryption_foundation, NOT applied to the dev database)
 
 - **Field encryption foundation (D8-1 to D8-4).** The base for keeping a national ID number, and later bank, tax and pension numbers, so that a stolen database dump or backup cannot read them. Each company gets its own keys, kept wrapped by a master key that lives outside the database, the code and the backups. A sealed value is tied to its company, table, column and row, so it cannot be copied elsewhere. Duplicates are found by a keyed hash (exact match only), the screen shows only the last four, and seeing the whole number needs the right to see sensitive details plus a written reason, which is recorded without the number.
 - Nothing existing is changed or encrypted yet: the bank, tax and pension columns stay as they are, and no screen or import writes a national ID number yet. That comes with bulk onboarding 3b and a later step that makes everything that reads bank numbers able to read sealed ones.
