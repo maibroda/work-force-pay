@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createEmployee, listEmployees } from "@/server/services/employees";
-import { approveChange, requestChange } from "@/server/services/change-requests";
+import { approveChange, listChanges, requestChange } from "@/server/services/change-requests";
 import { clearKeyCache, FieldKeyError } from "@/server/services/field-keys";
 import { createPaymentBatches } from "@/server/services/payments";
 import { isolatedOrg } from "../helpers";
@@ -166,6 +166,61 @@ describe("a number that cannot be sealed is never written plain", () => {
     const stored = (await raw("Employee", emp.id)).accountNumber!;
     await expect(db.employee.update({ where: { id: emp.id }, data: { accountNumber: stored } })).rejects.toThrow(/already sealed/);
     await expect(db.employee.updateMany({ where: { organizationId: t.org.id }, data: { accountNumber: ACCT } })).rejects.toThrow(/one at a time/);
+  });
+});
+
+describe("a change request holds the old and the new number sealed", () => {
+  const json = async (id: string, col: "proposed" | "previous", key: string) => (await db.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT "${col}"->>'${key}' AS v FROM "EmployeeChangeRequest" WHERE id = '${id}'`))[0].v;
+
+  it("seals the proposed and the previous account number, tax ID and pension PIN, and leaves names of banks and accounts as they are", async () => {
+    const { t, hr, emp } = await world();
+    const pfa = await db.pensionFundAdministrator.create({ data: { organizationId: t.org.id, name: "Sealed Test PFA", createdBy: "Test" } });
+    const bank = await requestChange(hr, emp.id, "BANK", { bankName: "Zenith Bank", accountNumber: "3000000002", accountName: "WRITE ONE" }, "Employee opened a new account");
+    expect(sealed(await json(bank.id, "proposed", "accountNumber"))).toBe(true);
+    expect(sealed(await json(bank.id, "previous", "accountNumber"))).toBe(true);
+    expect(await json(bank.id, "proposed", "bankName")).toBe("Zenith Bank");
+    expect(await json(bank.id, "proposed", "accountName")).toBe("WRITE ONE");
+    const text = JSON.stringify(await raw("EmployeeChangeRequest", bank.id));
+    expect(text).not.toContain("3000000002");
+    expect(text).not.toContain(ACCT);
+    const tax = await requestChange(hr, emp.id, "TAX", { taxId: "TIN-7777" }, "Corrected tax number");
+    expect(sealed(await json(tax.id, "proposed", "taxId")) && sealed(await json(tax.id, "previous", "taxId"))).toBe(true);
+    const pen = await requestChange(hr, emp.id, "PENSION", { pensionPin: "PEN999888777", pfa: pfa.name }, "Corrected pension PIN");
+    expect(sealed(await json(pen.id, "proposed", "pensionPin")) && sealed(await json(pen.id, "previous", "pensionPin"))).toBe(true);
+  });
+
+  it("shows the approver the real numbers, and approval still works end to end", async () => {
+    const { t, hr, emp } = await world();
+    const fin = t.ctx("FINANCE", null, 1);
+    const req = await requestChange(hr, emp.id, "BANK", { bankName: "Zenith Bank", accountNumber: "3000000002", accountName: "WRITE ONE" }, "Employee opened a new account");
+    const listed = (await listChanges(fin, { employeeId: emp.id })).find((r) => r.id === req.id)!;
+    expect(listed.proposed).toMatchObject({ accountNumber: "3000000002", bankName: "Zenith Bank" });
+    expect(listed.previous).toMatchObject({ accountNumber: ACCT });
+    await approveChange(fin, req.id, "Confirmed with the employee");
+    expect((await db.employee.findUniqueOrThrow({ where: { id: emp.id } })).accountNumber).toBe("3000000002");
+  });
+
+  it("a request made before sealing (plain numbers in its values) is still read and can still be approved", async () => {
+    const { t, hr, emp } = await world();
+    const fin = t.ctx("FINANCE", null, 1);
+    const req = await requestChange(hr, emp.id, "BANK", { bankName: "Zenith Bank", accountNumber: "3000000002", accountName: "WRITE ONE" }, "Employee opened a new account");
+    await db.$executeRawUnsafe(`UPDATE "EmployeeChangeRequest" SET "proposed" = jsonb_set("proposed", '{accountNumber}', '"3000000002"'), "previous" = jsonb_set("previous", '{accountNumber}', '"${ACCT}"') WHERE id = '${req.id}'`);
+    expect(sealed(await json(req.id, "proposed", "accountNumber"))).toBe(false);
+    const listed = (await listChanges(fin, { employeeId: emp.id })).find((r) => r.id === req.id)!;
+    expect(listed.proposed).toMatchObject({ accountNumber: "3000000002" });
+    await approveChange(fin, req.id, "ok");
+    expect((await db.employee.findUniqueOrThrow({ where: { id: emp.id } })).accountNumber).toBe("3000000002");
+  });
+
+  it("scan: no number held in a change request of this company is plain", async () => {
+    const { t, hr, emp } = await world();
+    await requestChange(hr, emp.id, "BANK", { bankName: "Zenith Bank", accountNumber: "3000000002", accountName: "WRITE ONE" }, "Employee opened a new account");
+    await requestChange(hr, emp.id, "TAX", { taxId: "TIN-7777" }, "Corrected tax number");
+    for (const col of ["proposed", "previous"])
+      for (const key of ["accountNumber", "taxId", "pensionPin"]) {
+        const plain = await db.$queryRawUnsafe<Array<{ n: bigint }>>(`SELECT count(*) AS n FROM "EmployeeChangeRequest" WHERE "organizationId" = '${t.org.id}' AND coalesce("${col}"->>'${key}', '') <> '' AND "${col}"->>'${key}' NOT LIKE 'enc:v1:%'`);
+        expect(plain[0].n, `${col}.${key}`).toBe(0n);
+      }
   });
 });
 

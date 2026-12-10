@@ -26,6 +26,17 @@ export const SEALED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   PaymentTransaction: ["accountNumber"],
 };
 
+/**
+ * Numbers held INSIDE a JSON column: model -> JSON column -> the keys in it that hold a number. A change request keeps the old and the new account number, tax ID or pension PIN this way.
+ * Each is sealed on its own, bound to the column and the key (for example "proposed.accountNumber").
+ */
+export const SEALED_JSON: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+  EmployeeChangeRequest: {
+    proposed: ["accountNumber", "taxId", "pensionPin"],
+    previous: ["accountNumber", "taxId", "pensionPin"],
+  },
+};
+
 export type Place = { table: string; column: string; rowId: string };
 export type Opener = (orgId: string, place: Place, stored: string) => Promise<string | null>;
 
@@ -66,7 +77,7 @@ export function planFor(model: string, args: unknown, rel: RelationMap): { args:
     const block = args[key];
     if (!isObject(block)) continue;
     const next: Record<string, unknown> = { ...block };
-    if (key === "select" && (SEALED_COLUMNS[model] ?? []).some((c) => next[c])) {
+    if (key === "select" && [...(SEALED_COLUMNS[model] ?? []), ...Object.keys(SEALED_JSON[model] ?? {})].some((c) => next[c])) {
       for (const k of NEEDED)
         if (!next[k]) {
           next[k] = true;
@@ -101,6 +112,22 @@ export async function openResult(model: string, value: unknown, plan: Plan, rel:
     const plain = await open(orgId, { table: model, column: col, rowId }, stored);
     if (plain === null) throw new SealedReadError("A sealed value could not be opened.");
     value[col] = plain;
+  }
+  for (const [col, keys] of Object.entries(SEALED_JSON[model] ?? {})) {
+    const json = value[col];
+    if (!isObject(json)) continue;
+    let copy: Record<string, unknown> | null = null;
+    for (const k of keys) {
+      const stored = json[k];
+      if (typeof stored !== "string" || !stored.startsWith("enc:")) continue;
+      const rowId = value.id;
+      const orgId = value.organizationId;
+      if (typeof rowId !== "string" || typeof orgId !== "string") throw new SealedReadError();
+      const plain = await open(orgId, { table: model, column: `${col}.${k}`, rowId }, stored);
+      if (plain === null) throw new SealedReadError("A sealed value could not be opened.");
+      (copy ??= { ...json })[k] = plain;
+    }
+    if (copy) value[col] = copy;
   }
   for (const [field, target] of relationsOf(rel, model)) {
     const child = value[field];

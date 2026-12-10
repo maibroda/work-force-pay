@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it, vi } from "vitest";
-import { buildRelations, SEALED_COLUMNS } from "@/lib/sealed-read";
+import { buildRelations, SEALED_COLUMNS, SEALED_JSON } from "@/lib/sealed-read";
 import { COMPANIONS, sealWrite, SealedWriteError, type Writer } from "@/lib/sealed-write";
 
 /**
@@ -9,9 +9,10 @@ import { COMPANIONS, sealWrite, SealedWriteError, type Writer } from "@/lib/seal
  */
 const rel = buildRelations(Prisma.dmmf.datamodel.models);
 let n = 0;
-function writer(over: Partial<Writer> = {}): Writer & { protect: ReturnType<typeof vi.fn>; rowOf: ReturnType<typeof vi.fn> } {
+function writer(over: Partial<Writer> = {}): Writer & { protect: ReturnType<typeof vi.fn>; rowOf: ReturnType<typeof vi.fn>; seal: ReturnType<typeof vi.fn> } {
   return {
     newId: () => `id${++n}`,
+    seal: vi.fn(async (orgId: string, place: { table: string; column: string; rowId: string }, plain: string) => `enc:v1:JSON(${orgId}|${place.table}.${place.column}|${place.rowId}|${plain})`),
     protect: vi.fn(async (orgId: string, kind: string, place: { table: string; column: string; rowId: string }, plain: string) => ({ enc: `enc:v1:SEALED(${orgId}|${place.table}.${place.column}|${place.rowId}|${plain})`, hash: `H(${kind}|${plain})`, last4: plain.length >= 8 ? plain.slice(-4) : "" })),
     rowOf: vi.fn(async () => ({ id: "row1", organizationId: "orgX" })),
     ...over,
@@ -136,5 +137,53 @@ describe("updating", () => {
     await expect(seal("Employee", "updateMany", { where: {}, data: { accountNumber: "0123456789" } })).rejects.toThrow(SealedWriteError);
     await expect(seal("Employee", "updateMany", { where: {}, data: { accountNumber: null } })).resolves.toBeTruthy();
     await expect(seal("PaymentBatch", "update", { where: { id: "b" }, data: { transactions: { update: { where: { id: "t" }, data: { accountNumber: "0123456789" } } } } })).rejects.toThrow(SealedWriteError);
+  });
+});
+
+describe("numbers held inside a JSON column (a change request's old and new values)", () => {
+  it("only names models, JSON columns and keys that exist", () => {
+    for (const [model, cols] of Object.entries(SEALED_JSON)) {
+      const m = Prisma.dmmf.datamodel.models.find((x) => x.name === model)!;
+      expect(m, model).toBeTruthy();
+      for (const col of Object.keys(cols)) expect(m.fields.find((f) => f.name === col)?.type, `${model}.${col}`).toBe("Json");
+    }
+  });
+
+  it("seals each listed number on create, bound to its column, key and row, and leaves the other values and blanks alone", async () => {
+    const w = writer();
+    const out = (await seal("EmployeeChangeRequest", "create", { data: { organizationId: "o1", kind: "BANK", reason: "r", proposed: { bankName: "GTBank", accountNumber: "0123456789", accountName: "ADA" }, previous: { bankName: "Zenith", accountNumber: "", accountName: null } } }, w)) as { data: { id: string; proposed: Record<string, unknown>; previous: Record<string, unknown> } };
+    const id = out.data.id;
+    expect(out.data.proposed).toEqual({ bankName: "GTBank", accountNumber: `enc:v1:JSON(o1|EmployeeChangeRequest.proposed.accountNumber|${id}|0123456789)`, accountName: "ADA" });
+    expect(out.data.previous).toEqual({ bankName: "Zenith", accountNumber: "", accountName: null });
+    expect(w.seal).toHaveBeenCalledTimes(1);
+  });
+
+  it("seals the three kinds in both columns", async () => {
+    const out = (await seal("EmployeeChangeRequest", "create", { data: { organizationId: "o1", proposed: { taxId: "T1" }, previous: { pensionPin: "P1" } } })) as { data: { proposed: Record<string, string>; previous: Record<string, string> } };
+    expect(out.data.proposed.taxId).toContain("proposed.taxId");
+    expect(out.data.previous.pensionPin).toContain("previous.pensionPin");
+  });
+
+  it("refuses a value that is already sealed, and a create it cannot place in a company", async () => {
+    await expect(seal("EmployeeChangeRequest", "create", { data: { organizationId: "o1", proposed: { accountNumber: "enc:v1:1:a:b:c" } } })).rejects.toThrow(SealedWriteError);
+    await expect(seal("EmployeeChangeRequest", "create", { data: { proposed: { accountNumber: "0123456789" } } })).rejects.toThrow(SealedWriteError);
+  });
+
+  it("lets erasure overwrite the values on many rows at once, because what it leaves holds no number", async () => {
+    const w = writer();
+    const args = { where: { employeeId: "e1" }, data: { proposed: { removed: true }, previous: { removed: true }, reason: "Removed" } };
+    expect(await seal("EmployeeChangeRequest", "updateMany", args, w)).toEqual(args);
+    expect(w.seal).not.toHaveBeenCalled();
+    expect(w.rowOf).not.toHaveBeenCalled();
+  });
+
+  it("an update of the column looks the row up; many rows at once is refused; a change to other columns needs nothing", async () => {
+    const w = writer();
+    const out = (await seal("EmployeeChangeRequest", "update", { where: { id: "c1" }, data: { proposed: { accountNumber: "0123456789" } } }, w)) as { data: { proposed: Record<string, string> } };
+    expect(out.data.proposed.accountNumber).toBe("enc:v1:JSON(orgX|EmployeeChangeRequest.proposed.accountNumber|row1|0123456789)");
+    await expect(seal("EmployeeChangeRequest", "updateMany", { where: {}, data: { proposed: { accountNumber: "0123456789" } } })).rejects.toThrow(SealedWriteError);
+    const w2 = writer();
+    await seal("EmployeeChangeRequest", "update", { where: { id: "c1" }, data: { status: "APPROVED" } }, w2);
+    expect(w2.rowOf).not.toHaveBeenCalled();
   });
 });

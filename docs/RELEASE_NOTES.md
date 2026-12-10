@@ -49,11 +49,11 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch d8-read-hook, no migration)
+## Not yet merged (branch d8-seal-json, no migration)
 
-- **Sealed bank, tax and pension numbers can now be read (D8-5).** The one database client opens sealed account numbers, tax IDs and pension PINs wherever they are read (employee, payroll record, payment line), including through nested lookups, so payroll, the bank file and the payslip work the same whether a number is sealed or plain. A sealed value that cannot be opened (missing key, changed, or moved to another company or person) stops the request instead of showing blank or sealed text. **Nothing is sealed yet**: every screen and import still writes plain numbers; sealing on write, searching on a sealed column and back-fill come next, before bulk onboarding 3b may store a bank number. No migration.
+- **The old and new numbers inside a change request are now sealed.** A request to change someone's bank, tax or pension details kept the old and the new number as plain values; they are now sealed like every other number (names of banks and accounts are not). The approver still sees the real numbers. Requests made before this stay as they are until the back-fill. Bulk-onboarding staging was checked: it holds no plain number, and people posted by 3b will be sealed by the same hook.
 
-## Not yet merged (branch d8-seal-on-write, no migration, one CI environment change)
+## Merged in #331 (branch d8-seal-on-write, no migration, one CI environment change)
 
 - **Bank, tax and pension numbers are now sealed when they are written.** Every write of an account number, tax ID or pension PIN on an employee, a payroll record or a payment line is sealed (screens, payroll, payment batches, approved bank changes, the seed), with the keyed hash and last four kept beside an employee's numbers. A number that cannot be sealed (missing key) stops the write; it is never stored plain. Search by account number now finds a full number or the last four. Rows already in the database are untouched until they are back-filled. The old and proposed values inside change requests are still plain (next step).
 - **CI environment.** The CI workflow now has a CI-only placeholder master key, because the smoke-test step seeds a database outside the tests.
@@ -74,6 +74,10 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Field encryption foundation (D8-1 to D8-4).** The base for keeping a national ID number, and later bank, tax and pension numbers, so that a stolen database dump or backup cannot read them. Each company gets its own keys, kept wrapped by a master key that lives outside the database, the code and the backups. A sealed value is tied to its company, table, column and row, so it cannot be copied elsewhere. Duplicates are found by a keyed hash (exact match only), the screen shows only the last four, and seeing the whole number needs the right to see sensitive details plus a written reason, which is recorded without the number.
 - Nothing existing is changed or encrypted yet: the bank, tax and pension columns stay as they are, and no screen or import writes a national ID number yet. That comes with bulk onboarding 3b and a later step that makes everything that reads bank numbers able to read sealed ones.
 - Migration is additive (one table and seven empty columns on Employee) with a `down.sql`. Setting up an environment now needs its own `FIELD_MASTER_KEY_V1` (see `.env.example`); without it, sealing refuses to run and writes nothing.
+
+## Merged in #330 (branch d8-read-hook, no migration)
+
+- **Sealed bank, tax and pension numbers can now be read (D8-5).** The one database client opens sealed account numbers, tax IDs and pension PINs wherever they are read (employee, payroll record, payment line), including through nested lookups, so payroll, the bank file and the payslip work the same whether a number is sealed or plain. A sealed value that cannot be opened (missing key, changed, or moved to another company or person) stops the request instead of showing blank or sealed text. **Nothing is sealed yet**: every screen and import still writes plain numbers; sealing on write, searching on a sealed column and back-fill come next, before bulk onboarding 3b may store a bank number. No migration.
 
 ## Not yet merged (branch survey-group-order, no migration)
 

@@ -131,3 +131,28 @@ describe("opening what comes back", () => {
     for (const v of [null, undefined, 3, "x", []]) await expect(openResult("Employee", v, planFor("Employee", {}, rel).plan, rel, fake)).resolves.toBeUndefined();
   });
 });
+
+describe("numbers held inside a JSON column", () => {
+  it("opens each sealed number in a change request, in place of its own key, leaving the rest as it is", async () => {
+    const row = { id: "c1", organizationId: "o1", status: "PENDING", proposed: { bankName: "GTBank", accountNumber: SEALED, accountName: "ADA" }, previous: { accountNumber: "0123456789" } };
+    await openResult("EmployeeChangeRequest", row, planFor("EmployeeChangeRequest", {}, rel).plan, rel, fake);
+    expect(row.proposed).toEqual({ bankName: "GTBank", accountNumber: `OPEN(o1|EmployeeChangeRequest.proposed.accountNumber|c1|${SEALED})`, accountName: "ADA" });
+    expect(row.previous).toEqual({ accountNumber: "0123456789" }); // from before sealing: untouched
+  });
+
+  it("opens through an include, and widens a select of the column so the row id and company come back", async () => {
+    const asked = planFor("EmployeeChangeRequest", { select: { proposed: true } }, rel);
+    expect(asked.args).toEqual({ select: { proposed: true, id: true, organizationId: true } });
+    const rows = [{ proposed: { accountNumber: SEALED }, id: "c1", organizationId: "o1" }] as Array<Record<string, unknown>>;
+    await openResult("EmployeeChangeRequest", rows, asked.plan, rel, fake);
+    expect(Object.keys(rows[0])).toEqual(["proposed"]);
+    expect((rows[0].proposed as Record<string, string>).accountNumber).toContain("EmployeeChangeRequest.proposed.accountNumber|c1");
+    const emp = { id: "e1", organizationId: "o1", changeRequests: [{ id: "c9", organizationId: "o1", proposed: { taxId: SEALED } }] };
+    await openResult("Employee", emp, planFor("Employee", { include: { changeRequests: true } }, rel).plan, rel, fake);
+    expect(emp.changeRequests[0].proposed.taxId).toContain("proposed.taxId|c9");
+  });
+
+  it("refuses a sealed number it cannot place", async () => {
+    await expect(openResult("EmployeeChangeRequest", { proposed: { accountNumber: SEALED } }, planFor("EmployeeChangeRequest", {}, rel).plan, rel, fake)).rejects.toThrow(SealedReadError);
+  });
+});
