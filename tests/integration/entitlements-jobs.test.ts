@@ -24,6 +24,16 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+/**
+ * The jobs start from the list of EVERY company in the database. In a full run that list holds thousands of companies left behind by earlier test files (3,537 at the end of one run), and
+ * running a real HR digest for each of them takes longer than a test may (KI-1: it timed out at 120 s). So where a test only asks what the jobs do for the two companies it made, the jobs are
+ * shown just those two. What is tested is unchanged: which of THESE companies a job runs for. The spy is undone by the afterEach above.
+ */
+function onlyThese(...orgIds: string[]) {
+  const real = db.organization.findMany.bind(db.organization) as (args?: Record<string, unknown>) => Promise<unknown>;
+  return vi.spyOn(db.organization, "findMany").mockImplementation(((args?: { where?: Record<string, unknown> }) => real({ ...args, where: { AND: [args?.where ?? {}, { id: { in: orgIds } }] } })) as never);
+}
+
 /** `a` has HR and the CRM on top of payroll, `b` has payroll only; every other company in the test database is given a subscription so that the switch may be turned on. */
 async function twoCompanies() {
   const a = await isolatedOrg();
@@ -119,10 +129,11 @@ describe("the jobs themselves", () => {
 
   it("run for every company while the switch is OFF", async () => {
     const { a, b } = await twoCompanies();
+    onlyThese(a.org.id, b.org.id);
     const names = (await runDigestForAllOrgs(new Date())).map((r) => r.organization);
-    expect(names).toEqual(expect.arrayContaining([a.org.name, b.org.name]));
+    expect([...names].sort()).toEqual([a.org.name, b.org.name].sort());
     const journals = (await generateDueForAllOrgs(new Date())).map((r) => r.organization);
-    expect(journals).toEqual(expect.arrayContaining([a.org.name, b.org.name]));
+    expect([...journals].sort()).toEqual([a.org.name, b.org.name].sort());
   });
 });
 
