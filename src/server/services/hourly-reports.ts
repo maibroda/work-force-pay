@@ -10,6 +10,7 @@ import type { Col, Report } from "@/server/report-registry";
 import { assertCan, db } from "./_base";
 import { hourlyPayEnabled, loadApprovedHourlyRates } from "./hourly-pay";
 import { loadApprovedSegments } from "./time-entries";
+import { runStatusRank } from "@/lib/run-status";
 
 /**
  * Hourly pay, phase 5 (docs/plans/hourly-payroll-assessment.md): the hourly reports. They read APPROVED time entries (phase 3) and APPROVED hourly rates (phase 2), and nothing else; a draft, a submitted, a rejected,
@@ -67,7 +68,6 @@ const hoursCols = (r: Rollup) => ({
  * The three extra pays (leave pay, sick pay, holiday pay not worked) as payroll calculated them, read from the stored payroll lines (the plan's option A): for each WHOLE payroll month the dates touch, from every payroll run of
  * the month that is not superseded (a supplementary run's lines count too; a recalculation replaced the lines of its run, so nothing is counted twice). Also the payroll's state for each month, so a month with no calculated payroll is plain.
  */
-const STATE_ORDER = ["DRAFT", "CALCULATED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID"];
 const STATE_LABEL: Record<string, string> = { DRAFT: "Calculated", CALCULATED: "Calculated", PENDING_APPROVAL: "Waiting for approval", APPROVED: "Approved", LOCKED: "Locked", PAID: "Paid" };
 const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, "0")}`;
 
@@ -82,7 +82,7 @@ async function allowanceLines(ctx: Ctx, from: string, to: string, p: Params): Pr
   const states = new Map<string, string>();
   for (const r of runs) {
     const m = monthOf.get(r.id)!;
-    const k = STATE_ORDER.indexOf(r.status);
+    const k = runStatusRank(r.status);
     if (k >= (rank.get(m) ?? -1)) {
       rank.set(m, k);
       states.set(m, STATE_LABEL[r.status] ?? r.status);

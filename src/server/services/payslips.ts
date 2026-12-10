@@ -16,8 +16,8 @@ import { logAudit } from "./audit";
 import { csvField } from "@/lib/employee-import";
 import { getPayslip } from "./payroll";
 import { neutralizeFormula } from "./reports";
+import { isRunFrom } from "@/lib/run-status";
 
-const OK_RUN = ["APPROVED", "LOCKED", "PAID"];
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const slug = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "payslip";
 
@@ -79,7 +79,7 @@ export async function payslipPdf(ctx: Ctx, recordId: string) {
   if (ctx.role !== "EMPLOYEE") assertCan(ctx, "payslip.distribute");
   const rec = await getPayslip(ctx, recordId);
   if (!rec) throw new BusinessError("Payslip not found.");
-  if (ctx.role === "EMPLOYEE" && !OK_RUN.includes(rec.run.status)) throw new BusinessError("Payslip not found.");
+  if (ctx.role === "EMPLOYEE" && !isRunFrom(rec.run.status, "APPROVED")) throw new BusinessError("Payslip not found.");
   const bytes = await pdfFor(rec, await context(ctx.orgId));
   await logAudit(ctx, { action: "PAYSLIP_PDF_DOWNLOAD", entity: "PayrollRecord", entityId: recordId, newValue: { employee: rec.employeeNumber, period: rec.run.period.name } });
   return { bytes, fileName: fileNameFor(rec) };
@@ -88,7 +88,7 @@ export async function payslipPdf(ctx: Ctx, recordId: string) {
 async function recordsOf(ctx: Ctx, runId: string) {
   const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, include: { period: true } });
   if (!run) throw new BusinessError("Payroll run not found.");
-  if (!OK_RUN.includes(run.status)) throw new BusinessError("Payslips are distributed once the payroll is approved.");
+  if (!isRunFrom(run.status, "APPROVED")) throw new BusinessError("Payslips are distributed once the payroll is approved.");
   const recs = await db.payrollRecord.findMany({ where: { runId, organizationId: ctx.orgId }, select: { id: true }, orderBy: { employeeNumber: "asc" } });
   return { run, ids: recs.map((r) => r.id) };
 }

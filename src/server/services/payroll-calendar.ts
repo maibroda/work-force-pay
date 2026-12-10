@@ -23,6 +23,7 @@ import {
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
 import { listClients } from "./bureau";
+import { isRunFrom } from "@/lib/run-status";
 
 const KIND_SET = new Set<string>(INPUT_KINDS);
 
@@ -173,8 +174,8 @@ export async function milestonesFor(orgId: string, periodId: string, entry: Cale
   const remits = run ? await db.statutoryRemittance.findMany({ where: { runId: run.id }, select: { status: true } }) : [];
   const done: Record<string, boolean> = {
     inputCutoff: items.every((i) => i.status !== "EXPECTED"),
-    draftDue: !!run && ["CALCULATED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID"].includes(run.status),
-    approvalDue: !!run && ["APPROVED", "LOCKED", "PAID"].includes(run.status),
+    draftDue: !!run && isRunFrom(run.status, "CALCULATED"),
+    approvalDue: !!run && isRunFrom(run.status, "APPROVED"),
     payDate: !!run && run.status === "PAID",
     remittanceDue: remits.length > 0 && remits.every((r) => r.status === "PAID"),
   };

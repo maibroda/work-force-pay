@@ -5,6 +5,7 @@ import { receiptPosition } from "@/lib/receipts";
 import { addRevenueLines, cumulativeUnbilled, revenueLine, zeroParts, type RevenueLine, type RevenueParts } from "@/lib/revenue-split";
 import { watDate } from "@/lib/payroll/hourly";
 import { assertCan, BusinessError, db } from "./_base";
+import { isRunFrom, runStatusesFrom } from "@/lib/run-status";
 
 /**
  * RECOGNISED, INVOICED AND COLLECTED REVENUE BY CLIENT AND MONTH (G7 of the core workflow audit, decision D6). READ ONLY: it writes nothing, not even an audit entry, and
@@ -74,7 +75,7 @@ function monthsOf(from: string, to: string): string[] {
 export async function defaultRevenueRange(ctx: Ctx, today: Date = new Date()): Promise<{ from: string; to: string }> {
   assertCan(ctx, "analytics.view");
   const latest = await db.payrollRun.findFirst({
-    where: { organizationId: ctx.orgId, status: { in: ["LOCKED", "PAID"] } },
+    where: { organizationId: ctx.orgId, status: { in: runStatusesFrom("LOCKED") } },
     orderBy: [{ period: { year: "desc" } }, { period: { month: "desc" } }],
     select: { period: { select: { year: true, month: true } } },
   });
@@ -111,8 +112,8 @@ export async function revenueSplit(ctx: Ctx, opts: RevenueOptions): Promise<Reve
     select: { id: true, status: true, period: { select: { year: true, month: true } } },
   });
   const inRange = allRuns.filter((r) => wanted.has(monthKey(r.period.year, r.period.month)));
-  const runs = inRange.filter((r) => r.status === "LOCKED" || r.status === "PAID");
-  const unlockedRuns = inRange.filter((r) => r.status !== "LOCKED" && r.status !== "PAID" && r.status !== "SUPERSEDED").length;
+  const runs = inRange.filter((r) => isRunFrom(r.status, "LOCKED"));
+  const unlockedRuns = inRange.filter((r) => !isRunFrom(r.status, "LOCKED") && r.status !== "SUPERSEDED").length;
   const runMonth = new Map(runs.map((r) => [r.id, monthKey(r.period.year, r.period.month)]));
   const monthsWithoutPayroll = months.filter((m) => ![...runMonth.values()].includes(m));
 

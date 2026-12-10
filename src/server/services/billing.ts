@@ -27,6 +27,7 @@ import { recordInvoiceTax, resolveTax, reverseInvoiceTax, type ResolvedTax, type
 import { resolveBilling } from "./billing-rules";
 import { amountDue, effectiveTotal } from "@/lib/notes";
 import { splitCharge, taxableOf, type BillingBase, type RuleSource } from "@/lib/billing-rules";
+import { isRunFrom, runStatusesFrom } from "@/lib/run-status";
 
 const DEFAULT_PAYMENT_TERMS_DAYS = 30;
 
@@ -108,7 +109,7 @@ async function planInvoices(ctx: Ctx, tx: Tx, runId: string, opts: GenerateInvoi
     throw new BusinessError("Direct charge % and indirect charge % must add up to 100%.");
   const run = await tx.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, include: { period: true } });
   if (!run) throw new BusinessError("Payroll run not found.");
-  if (requireLocked && !["LOCKED", "PAID"].includes(run.status)) throw new BusinessError("Invoices can only be generated from a locked payroll.");
+  if (requireLocked && !isRunFrom(run.status, "LOCKED")) throw new BusinessError("Invoices can only be generated from a locked payroll.");
 
   const contractLines = (await payrollByContractAndCategory(ctx, runId)).filter((c) => c.revenue > 0);
   if (!contractLines.length) throw new BusinessError("No billable client charges on this payroll run.");
@@ -440,7 +441,7 @@ export async function getInvoice(ctx: Ctx, id: string) {
 export async function unbilledRuns(ctx: Ctx) {
   assertCan(ctx, "payment.manage");
   return db.payrollRun.findMany({
-    where: { organizationId: ctx.orgId, status: { in: ["LOCKED", "PAID"] }, invoices: { none: {} } },
+    where: { organizationId: ctx.orgId, status: { in: runStatusesFrom("LOCKED") }, invoices: { none: {} } },
     include: { period: true },
     orderBy: [{ period: { year: "asc" } }, { period: { month: "asc" } }, { runNumber: "asc" }],
   });

@@ -17,6 +17,7 @@ import { buildReconciliation } from "./payroll-controls";
 import { requestChangeCore } from "./change-requests";
 import { sendRunBack } from "./payroll";
 import { sendInvitation } from "./security";
+import { isRunFrom } from "@/lib/run-status";
 
 export const CLIENT_ROLES = ["CLIENT_APPROVER", "CLIENT_HR"] as const;
 
@@ -94,7 +95,7 @@ export async function portalRun(ctx: Ctx, runId: string) {
   const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, include: { period: true } });
   if (!run) throw new BusinessError("Payroll not found.");
   // a client sees a payroll once the bureau has approved it, not while it is still being prepared
-  if (!["APPROVED", "LOCKED", "PAID"].includes(run.status) && ctx.role !== "COMPANY_ADMIN" && ctx.role !== "SUPER_ADMIN") throw new BusinessError("This payroll is still being prepared.");
+  if (!isRunFrom(run.status, "APPROVED") && ctx.role !== "COMPANY_ADMIN" && ctx.role !== "SUPER_ADMIN") throw new BusinessError("This payroll is still being prepared.");
   const [recs, recon, explained, history] = await Promise.all([
     db.payrollRecord.findMany({ where: { runId, organizationId: ctx.orgId }, select: { id: true, employeeNumber: true, employeeName: true, departmentName: true, totalEarnings: true, paye: true, employeePension: true, totalDeductions: true, netPay: true, daysWorked: true, basisDays: true }, orderBy: { employeeNumber: "asc" } }),
     run.type === "REGULAR" ? buildReconciliation(ctx, runId) : Promise.resolve(null),
@@ -112,7 +113,7 @@ async function loadForDecision(ctx: Ctx, runId: string) {
   if (!run) throw new BusinessError("Payroll not found.");
   const st = await approvalState(ctx.orgId, run);
   if (!st.required) throw new BusinessError("This payroll doesn't need the client's approval.");
-  if (run.status !== "APPROVED") throw new BusinessError(run.status === "LOCKED" || run.status === "PAID" ? "This payroll is already locked." : "This payroll isn't ready for your approval yet: the bureau is still preparing or checking it.");
+  if (run.status !== "APPROVED") throw new BusinessError(isRunFrom(run.status, "LOCKED") ? "This payroll is already locked." : "This payroll isn't ready for your approval yet: the bureau is still preparing or checking it.");
   return { run, st };
 }
 

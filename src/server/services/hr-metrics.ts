@@ -32,10 +32,11 @@ import { koboOrZero, koboToNumber, mulDiv, sumKobo, type Kobo } from "@/lib/mone
 import { naira } from "@/lib/money";
 import { assertCan, BusinessError, db } from "./_base";
 import { todayUtc } from "./hr-policy";
+import { runStatusesFrom } from "@/lib/run-status";
 
 const TREND_MONTHS = 6;
 /** Payroll runs whose employer cost counts: approved, locked or paid (never a draft, one awaiting approval, or a superseded one). */
-const COST_STATUSES = ["APPROVED", "LOCKED", "PAID"] as const;
+const COST_STATUSES = runStatusesFrom("APPROVED");
 const SEPARATE = ["CONSULTANT", "INTERNSHIP"];
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

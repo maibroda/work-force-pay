@@ -10,6 +10,7 @@ import { KV, PageHeader, Section } from "@/components/page";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 import { clientApproveAction, clientRejectAction } from "@/app/actions/portal";
+import { isRunFrom } from "@/lib/run-status";
 
 export default async function PortalPayrollPage({ params }: { params: Promise<{ runId: string }> }) {
   const ctx = await requirePage("portal.view");
@@ -47,7 +48,7 @@ export default async function PortalPayrollPage({ params }: { params: Promise<{ 
         }
       />
 
-      {["APPROVED", "LOCKED", "PAID"].includes(run.status) && can(ctx.role, "portal.download") && (
+      {isRunFrom(run.status, "APPROVED") && can(ctx.role, "portal.download") && (
         <p className="flex flex-wrap gap-4 text-sm">
           <a className="text-primary underline" href={`/api/portal/runs/${run.id}/register`}>
             Download the payroll register (CSV)

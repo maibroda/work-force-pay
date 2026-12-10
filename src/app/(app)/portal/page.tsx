@@ -8,6 +8,7 @@ import { Empty, PageHeader, Section } from "@/components/page";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { isRunFrom } from "@/lib/run-status";
 
 const TONE = { DONE: "green", OVERDUE: "red", DUE_SOON: "amber", UPCOMING: "gray" } as const;
 const WORDS = { DONE: "Done", OVERDUE: "Overdue", DUE_SOON: "Due soon", UPCOMING: "Upcoming" } as const;
@@ -63,7 +64,7 @@ export default async function PortalPage() {
               {m.items.map((i) => `${INPUT_KIND_LABELS[i.kind as InputKind] ?? i.kind} (${i.status === "RECEIVED" ? "received" : i.status === "NOT_APPLICABLE" ? "not applicable" : "still needed"})`).join("; ")}
             </p>
           )}
-          {m.run && ["APPROVED", "LOCKED", "PAID"].includes(m.run.status) && (
+          {m.run && isRunFrom(m.run.status, "APPROVED") && (
             <p className="mt-2 text-sm">
               <Link className="text-primary underline" href={`/portal/payroll/${m.run.id}`}>
                 {m.approval?.awaiting ? "Review and approve" : "View this payroll"}

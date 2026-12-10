@@ -22,6 +22,7 @@ import { CLASS_NAMES, CLASS_TYPES, STANDARD_CHART, STATEMENT_LINES, validateChar
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { postJournal } from "./posting";
+import { isRunFrom, runStatusesFrom } from "@/lib/run-status";
 
 type Head = "EARNING" | "DEDUCTION" | "EMPLOYER" | "NET_PAY";
 const ACCOUNT_TYPES = ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"] as const;
@@ -570,7 +571,7 @@ export async function postRunToGl(
     include: { period: true },
   });
   if (!run) throw new BusinessError("Payroll run not found.");
-  if (!["LOCKED", "PAID"].includes(run.status))
+  if (!isRunFrom(run.status, "LOCKED"))
     throw new BusinessError("Only a locked payroll can be posted to the general ledger.");
 
   await ensureDefaultChart(tx, ctx.orgId);
@@ -712,14 +713,14 @@ export async function closePeriod(ctx: Ctx, periodId: string) {
   if (period.status === "CLOSED") throw new BusinessError(`${period.name} is already closed.`);
   if (!["LOCKED", "PAID"].includes(period.status))
     throw new BusinessError("Only a locked or paid payroll period can be closed.");
-  const open = period.runs.filter((r) => !["LOCKED", "PAID", "SUPERSEDED"].includes(r.status));
+  const open = period.runs.filter((r) => !isRunFrom(r.status, "LOCKED") && r.status !== "SUPERSEDED");
   if (open.length)
     throw new BusinessError(
       `Run #${open[0].runNumber} is still ${open[0].status.toLowerCase().replace("_", " ")} — lock every run before closing the period.`,
     );
   return db.$transaction(
     async (tx) => {
-      for (const r of period.runs.filter((x) => ["LOCKED", "PAID"].includes(x.status)))
+      for (const r of period.runs.filter((x) => isRunFrom(x.status, "LOCKED")))
         await postRunToGl(ctx, r.id, "PAYROLL_CLOSE", tx);
       const closed = await tx.payrollPeriod.update({ where: { id: periodId }, data: { status: "CLOSED" } });
       await logAudit(
@@ -780,7 +781,7 @@ export async function getJournal(ctx: Ctx, id: string) {
 export async function unpostedRuns(ctx: Ctx) {
   assertCan(ctx, "gl.view");
   return db.payrollRun.findMany({
-    where: { organizationId: ctx.orgId, status: { in: ["LOCKED", "PAID"] }, journalEntry: null },
+    where: { organizationId: ctx.orgId, status: { in: runStatusesFrom("LOCKED") }, journalEntry: null },
     include: { period: true },
     orderBy: [{ period: { year: "asc" } }, { period: { month: "asc" } }, { runNumber: "asc" }],
   });

@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/input";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { generateRemittancesAction, markRemittedAction } from "@/app/actions/payroll";
+import { isRunFrom } from "@/lib/run-status";
 
 export default async function RemittancePage({
   searchParams,
@@ -21,7 +22,7 @@ export default async function RemittancePage({
   const rows = sp.type ? allRows.filter((r) => r.type === sp.type) : allRows;
   const due = await remittanceTiming(ctx, rows);
   const done = new Set(allRows.map((r) => r.runId));
-  const ready = runs.filter((r) => ["LOCKED", "PAID"].includes(r.status) && !done.has(r.id));
+  const ready = runs.filter((r) => isRunFrom(r.status, "LOCKED") && !done.has(r.id));
   const manage = can(ctx.role, "payment.manage");
   const typesPresent = [...new Set(allRows.map((r) => r.type))];
   return (

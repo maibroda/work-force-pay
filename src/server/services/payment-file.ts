@@ -17,6 +17,7 @@ import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { assertNotDemo } from "./demo-guard";
 import { payingBankForFile } from "./paying-banks";
+import { isRunFrom } from "@/lib/run-status";
 
 // ─────────────────────────────── Bank codes ───────────────────────────────
 
@@ -83,7 +84,7 @@ async function loadRun(ctx: Ctx, runId: string) {
 export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { payingBankId?: string | null } = {}) {
   assertCan(ctx, "payment.manage");
   const run = await loadRun(ctx, runId);
-  if (!["LOCKED", "PAID"].includes(run.status)) throw new BusinessError("A bank payment file is made from a locked payroll.");
+  if (!isRunFrom(run.status, "LOCKED")) throw new BusinessError("A bank payment file is made from a locked payroll.");
   const allTxns = await db.paymentTransaction.findMany({ where: { batch: { runId }, organizationId: ctx.orgId }, include: { employee: { select: { employeeNumber: true, firstName: true, middleName: true, lastName: true } } }, orderBy: { employee: { employeeNumber: "asc" } } });
   if (!allTxns.length) throw new BusinessError("Create the payment batches for this payroll first.");
   // one payroll may be paid from several banks: each payment says which (fixed when the batches were made); an older one with none follows the default bank

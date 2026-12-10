@@ -49,6 +49,10 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch payroll-status-helper, no migration): step 0 of the payroll-governance plan
+
+- **One place now decides which payroll runs count as "calculated or later", "approved or later" and "posted (locked or later)".** About twenty-five places used to spell those lists out by hand (payslips, the portal, the ledger, billing, bank payment files, remittances, profitability, revenue split, the period close, subscription blockers). Behaviour is exactly as before: today's lists were copied into the helper and a test pins them. The point is the next step: when Reviewed, Reconciled and Archived are added, each goes into the helper in its place in the order, and every report that means "locked or later" picks it up, instead of silently dropping those runs. A test now fails the build if anyone writes a run-status list by hand again, and the code stops compiling if a new status is added to the database without being placed. A bug the guard found on its first run: the client-approval message in the portal tested "locked or paid" by hand; it uses the helper now. Lists about the pay period (which has its own status with Closed) are not run lists and are untouched.
+
 ## Not yet merged (branch d8-seal-json, no migration)
 
 - **The old and new numbers inside a change request are now sealed.** A request to change someone's bank, tax or pension details kept the old and the new number as plain values; they are now sealed like every other number (names of banks and accounts are not). The approver still sees the real numbers. Requests made before this stay as they are until the back-fill. Bulk-onboarding staging was checked: it holds no plain number, and people posted by 3b will be sealed by the same hook.
