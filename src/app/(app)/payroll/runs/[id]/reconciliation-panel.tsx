@@ -17,11 +17,11 @@ export function ReconciliationPanel({ ctx, view }: { ctx: Ctx; view: Reconciliat
   const canSign = can(ctx.role, "payroll.run") && run.status === "CALCULATED" && run.type === "REGULAR";
   return (
     <Section
-      title="Reconciliation to the previous payroll"
+      title="Compared with the previous payroll"
       description={
         prior
           ? `Walks ${prior.periodName} (run #${prior.runNumber}) to this payroll: who joined, who left, and what changed for everyone else.`
-          : "There is no earlier approved payroll to compare with, so there is nothing to reconcile to."
+          : "There is no earlier approved payroll to compare with, so there is nothing to compare with."
       }
       actions={
         run.reconciledAt ? (
@@ -110,9 +110,9 @@ export function ReconciliationPanel({ ctx, view }: { ctx: Ctx; view: Reconciliat
             <ActionButton
               action={signOffReconciliationAction.bind(null, run.id)}
               reason
-              reasonPlaceholder={bridge.hasPrior ? "Note for the record (say why, if anyone appears or drops out)" : "Say why there is nothing to reconcile to, e.g. first payroll"}
+              reasonPlaceholder={bridge.hasPrior ? "Note for the record (say why, if anyone appears or drops out)" : "Say why there is nothing to compare with, e.g. first payroll"}
             >
-              Sign off reconciliation
+              Sign off the comparison
             </ActionButton>
           </div>
         )
