@@ -14,7 +14,7 @@
  * It does not touch rows already in the database: those stay as they are until they are back-filled (a separate, backed-up step).
  */
 import type { HashKind } from "@/lib/field-crypto";
-import { relationsOf, SEALED_COLUMNS, type Place, type RelationMap } from "@/lib/sealed-read";
+import { relationsOf, SEALED_COLUMNS, SEALED_JSON, type Place, type RelationMap } from "@/lib/sealed-read";
 
 export class SealedWriteError extends Error {
   constructor(message: string) {
@@ -38,6 +38,8 @@ export const COMPANIONS: Readonly<Record<string, Readonly<Record<string, Compani
 export type Protected = { enc: string; hash: string; last4: string };
 export type Writer = {
   newId(): string;
+  /** A sealed value for a place, without a hash (for a number held inside a JSON column). */
+  seal(orgId: string, place: Place, plain: string): Promise<string>;
   /** The sealed value, its keyed hash and its last four; nothing for a blank. */
   protect(orgId: string, kind: HashKind, place: Place, plain: string): Promise<Protected | null>;
   /** The id and company of the row a unique `where` points at, or nothing if there is no such row. */
@@ -58,6 +60,27 @@ function valueOf(model: string, col: string, raw: unknown): string | null | unde
 }
 
 const touched = (model: string, data: Obj) => (SEALED_COLUMNS[model] ?? []).filter((c) => data[c] !== undefined);
+/** The JSON columns this write sets to something that HOLDS a number to seal. A value with none (for example the `{ removed: true }` that erasure leaves) needs nothing. */
+const touchedJson = (model: string, data: Obj) =>
+  Object.entries(SEALED_JSON[model] ?? {})
+    .filter(([c, keys]) => isObject(data[c]) && keys.some((k) => typeof (data[c] as Obj)[k] === "string" && ((data[c] as Obj)[k] as string).trim() !== ""))
+    .map(([c]) => c);
+
+/** Seals the numbers held inside a JSON column (a change request's old and new values), each bound to its own column, key and row. */
+async function sealJson(model: string, out: Obj, row: { id: string; orgId: string }, w: Writer) {
+  for (const col of touchedJson(model, out)) {
+    const json = out[col];
+    if (!isObject(json)) continue;
+    const copy: Obj = { ...json };
+    for (const k of SEALED_JSON[model][col]) {
+      const v = copy[k];
+      if (typeof v !== "string" || v.trim() === "") continue;
+      if (v.startsWith("enc:")) throw new SealedWriteError(`${model}.${col}.${k} was given a value that is already sealed. Open it first: a sealed value belongs to the row it was sealed for.`);
+      copy[k] = await w.seal(row.orgId, { table: model, column: `${col}.${k}`, rowId: row.id }, v.trim());
+    }
+    out[col] = copy;
+  }
+}
 
 function clear(model: string, col: string, out: Obj) {
   const c = COMPANIONS[model][col];
@@ -96,11 +119,12 @@ function orgOf(data: Obj): string | null {
 async function createNode(model: string, data: unknown, rel: RelationMap, w: Writer): Promise<Obj> {
   if (!isObject(data)) return data as Obj;
   const out: Obj = { ...data };
-  if (touched(model, out).length) {
+  if (touched(model, out).length || touchedJson(model, out).length) {
     const orgId = orgOf(out);
     if (!orgId) throw new SealedWriteError(`A ${model} with a sealed number was created without its company, so it cannot be sealed.`);
     const id = typeof out.id === "string" ? out.id : (out.id = w.newId());
     await sealColumns(model, out, { id: id as string, orgId }, w);
+    await sealJson(model, out, { id: id as string, orgId }, w);
   }
   await relations(model, out, rel, w);
   return out;
@@ -110,6 +134,7 @@ async function createNode(model: string, data: unknown, rel: RelationMap, w: Wri
 function clearOnly(model: string, data: unknown, where: string): Obj {
   if (!isObject(data)) return data as Obj;
   const out: Obj = { ...data };
+  if (touchedJson(model, out).length) throw new SealedWriteError(`${model}.${touchedJson(model, out)[0]} holds numbers that must be sealed row by row, so it cannot be set ${where}. Update the rows one at a time.`);
   for (const col of touched(model, out)) {
     const v = valueOf(model, col, out[col]);
     if (typeof v === "string") throw new SealedWriteError(`${model}.${col} cannot be set ${where}: each row needs its own seal. Update the rows one at a time.`);
@@ -122,11 +147,13 @@ async function updateNode(model: string, where: unknown, data: unknown, w: Write
   if (!isObject(data)) return data as Obj;
   const out: Obj = { ...data };
   const cols = touched(model, out);
-  if (!cols.length) return out;
-  if (cols.every((c) => valueOf(model, c, out[c]) === null)) return clearOnly(model, out, "here");
+  const jsonCols = touchedJson(model, out);
+  if (!cols.length && !jsonCols.length) return out;
+  if (!jsonCols.length && cols.every((c) => valueOf(model, c, out[c]) === null)) return clearOnly(model, out, "here");
   const row = await w.rowOf(model, where);
   if (!row) throw new SealedWriteError(`The ${model} to update was not found, so its number cannot be sealed.`);
   await sealColumns(model, out, { id: row.id, orgId: row.organizationId }, w);
+  await sealJson(model, out, { id: row.id, orgId: row.organizationId }, w);
   return out;
 }
 

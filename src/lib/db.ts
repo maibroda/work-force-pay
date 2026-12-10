@@ -18,6 +18,7 @@ function createClient() {
   const base = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const writer: Writer = {
     newId: () => randomUUID(),
+    seal: async (orgId, place, plain) => (await import("@/server/services/field-keys")).sealValue(orgId, place, plain),
     protect: async (orgId, kind, place, plain) => (await import("@/server/services/field-keys")).protectValue(orgId, kind, place, plain),
     rowOf: async (model, where) => {
       const delegate = (base as unknown as Record<string, { findUnique(a: unknown): Promise<{ id: string; organizationId: string } | null> }>)[model.charAt(0).toLowerCase() + model.slice(1)];
