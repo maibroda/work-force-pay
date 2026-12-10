@@ -976,6 +976,7 @@ model Organization {
   reconciliationRequired    Boolean                    @default(false)
   /// Whether a payroll must be reviewed by someone other than its preparer before it can be submitted for approval. Only the platform administrator changes it.
   payrollReviewRequired     Boolean                    @default(false)
+  tenantOwnerDesignations   TenantOwnerDesignation[]
   /// Payroll variance checks against the previous payroll: a change beyond these needs a written explanation before submission.
   varianceHeadcountPct      Decimal                    @default(5) @db.Decimal(5, 2)
   varianceEmployeePct       Decimal                    @default(20) @db.Decimal(5, 2)
@@ -2040,6 +2041,7 @@ model User {
   /// The last day this person can sign in (required for an external user). Null = no end.
   accessEndsOn  DateTime? @db.Date
   functionGrants UserFunctionGrant[]
+  tenantOwnerDesignations TenantOwnerDesignation[]
   policyGrants   UserPolicyGrant[]
   probationDeciderRows ProbationDecider[]
 
@@ -10727,4 +10729,31 @@ model SiteQuota {
 
   @@unique([beatId, categoryId, shift])
   @@index([organizationId])
+}
+
+/// The company's Tenant Owner (payroll governance step 3a): a DESIGNATION held by one named, active Company Administrator, not a role. It grants no payroll right of any kind.
+/// The owner is the person who may later request the sole-operator exception. One row per period of ownership; rows are never deleted or rewritten (a database trigger
+/// refuses it), only ended. The history is the record of who owned the company and who handed it over.
+model TenantOwnerDesignation {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id])
+  userId             String
+  user               User         @relation(fields: [userId], references: [id])
+  /// true while this is the company's owner, null once it has ended. Unique with the company, and nulls do not clash, so the database allows only one current owner per company.
+  current            Boolean?
+  designatedAt       DateTime     @default(now())
+  designatedBy       String
+  designatedByUserId String
+  /// What the person confirmed when designating or transferring (the evidence of the explicit confirmation).
+  confirmation       String
+  endedAt            DateTime?
+  endedBy            String?
+  endedByUserId      String?
+  /// TRANSFERRED (handed to another administrator), REASSIGNED (the owner had lost access) or REVOKED (no owner now).
+  endKind            String?
+  endReason          String?
+
+  @@unique([organizationId, current])
+  @@index([organizationId, designatedAt])
 }

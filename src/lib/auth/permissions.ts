@@ -66,6 +66,7 @@ export const PERMISSIONS = [
   "hr.investment.manage", // record HR spending (benefit costs) and manage HR initiatives (HR analytics A6): the HR administrator and the company administrators. It records figures and moves no money
   "settings.manage",
   "users.manage",
+  "tenant.owner.manage", // designate, transfer or revoke the company's Tenant Owner (Company Administrator and the platform administrator); the owner right itself grants no payroll permission
   "audit.view",
   "self.view",
   "self.security", // change own password, manage own 2FA, sign out of other sessions
