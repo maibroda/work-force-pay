@@ -14,6 +14,7 @@ import { recordSensitiveAccess } from "./sensitive-access";
 import { nextNumber } from "./numbering";
 import { seedOnboardingTasks } from "./hr";
 import { resolvePfa } from "./pfas";
+import { hashValue } from "./field-keys";
 
 import { applyPayRate } from "./pay-rates";
 import { recordProposal } from "./pay-rate-proposals";
@@ -262,6 +263,9 @@ export async function listEmployees(
     skip?: number;
   } = {},
 ) {
+  // A bank number may be sealed, so it cannot be searched by a piece of it: a full 10-digit number is found by its keyed hash, four digits by the last four kept beside it.
+  // (Rows from before sealing still match on any part of the plain number until they are back-filled.)
+  const accountHash = f.q && /^\d{10}$/.test(f.q.trim()) ? await hashValue(ctx.orgId, "BANK_ACCOUNT", f.q.trim()) : null;
   const where: Prisma.EmployeeWhereInput = {
     organizationId: ctx.orgId,
     ...(f.status ? { status: f.status as Prisma.EnumEmployeeStatusFilter["equals"] } : {}),
@@ -277,6 +281,8 @@ export async function listEmployees(
             { lastName: { contains: f.q, mode: "insensitive" } },
             { phone: { contains: f.q } },
             { accountNumber: { contains: f.q } },
+            ...(accountHash ? [{ accountNumberHash: accountHash }] : []),
+            ...(f.q && /^\d{4}$/.test(f.q.trim()) ? [{ accountNumberLast4: f.q.trim() }] : []),
           ],
         }
       : {}),
