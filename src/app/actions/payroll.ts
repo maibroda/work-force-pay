@@ -237,6 +237,26 @@ export async function approveRunAction(id: string) {
     ["/payroll"],
   );
 }
+export async function reviewRunAction(id: string) {
+  return act(
+    "payroll.review",
+    async (ctx) => {
+      await pr.reviewRun(ctx, id);
+      return { message: "Payroll reviewed. It can now be submitted for approval." };
+    },
+    ["/payroll"],
+  );
+}
+export async function withdrawReviewAction(id: string, reason?: string) {
+  return act(
+    "payroll.review",
+    async (ctx) => {
+      await pr.withdrawReview(ctx, id, reason ?? "");
+      return { message: "Review withdrawn; the payroll is back with the preparer." };
+    },
+    ["/payroll"],
+  );
+}
 export async function returnRunAction(id: string, reason?: string) {
   return act(
     "payroll.approve",

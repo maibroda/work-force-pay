@@ -35,7 +35,7 @@ import { activeRecurringDeductionRules } from "./deduction-rules";
 import { findDuplicates } from "./employees";
 import { recentBankChanges } from "./change-requests";
 import { CLIENT_MISMATCH, LOCATION_MISMATCH } from "./operations";
-import { submissionBlockers, varianceIssues } from "./payroll-controls";
+import { payrollReviewRequired, submissionBlockers, varianceIssues } from "./payroll-controls";
 import { loadSickPay, loadWithdrawnSickPay, sickDaysAlreadyPaid, allowanceDaysAlreadyPaid } from "./sick-pay";
 import { holidayPaidAndWorkedFinding, holidayPaidByDate, loadHolidayPay } from "./holiday-pay";
 import { escalatedAdjustments, loadAdjustmentPay, markAdjustmentsApplied } from "./holiday-adjustments";
@@ -829,6 +829,10 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
           reconciledByUserId: null,
           reconciledAt: null,
           reconciliationNote: null,
+          reviewedBy: null,
+          reviewedByUserId: null,
+          reviewedAt: null,
+          selfReviewed: false,
         },
       });
       await tx.payrollPeriod.update({ where: { id: period.id }, data: { status: "PENDING_VALIDATION" } });
@@ -1291,11 +1295,54 @@ export async function openCriticalCount(runId: string) {
   });
 }
 
+/**
+ * Review (payroll governance step 1): someone other than whoever prepared a calculated payroll checks it before it goes to approval.
+ * Needs the review permission (Payroll Administrator or Finance; administrators do not get it by being administrators). Whoever calculated
+ * or recalculated the figures is a preparer and cannot review them. Whether a company must review is its own setting; review is optional otherwise.
+ */
+export async function reviewRun(ctx: Ctx, runId: string) {
+  assertCan(ctx, "payroll.review");
+  const run = await getRun(ctx, runId);
+  if (run.status !== "CALCULATED") throw new BusinessError("Only a calculated payroll can be reviewed.");
+  if (run.preparedByUserIds.includes(ctx.userId)) throw new BusinessError("You prepared this payroll, so someone else has to review it.");
+  // The same things that would stop it being submitted stop it being reviewed: a Reviewed payroll is ready to submit, and explanations and the
+  // reconciliation sign-off can only be written while it is Calculated, so they have to be done before the review, not after.
+  const blockers = await submissionBlockers(ctx.orgId, run);
+  if (blockers.length) throw new BusinessError(`This payroll can't be reviewed yet. ${blockers.join(" ")}`);
+  await db.$transaction(async (tx) => {
+    await tx.payrollRun.update({
+      where: { id: runId },
+      data: { status: "REVIEWED", reviewedBy: ctx.name, reviewedByUserId: ctx.userId, reviewedAt: new Date(), selfReviewed: false },
+    });
+    await recordRunStatus(tx, ctx, { runId, from: run.status, to: "REVIEWED" });
+    await logAudit(ctx, { action: "PAYROLL_REVIEWED", entity: "PayrollRun", entityId: runId }, tx);
+  });
+}
+
+/** Takes a Reviewed payroll back to Calculated, with a reason, so it can be corrected or reviewed afresh. Anyone who holds the review permission may. */
+export async function withdrawReview(ctx: Ctx, runId: string, reason: string) {
+  assertCan(ctx, "payroll.review");
+  const why = reason.trim();
+  if (!why) throw new BusinessError("Give the reason for withdrawing the review.");
+  const run = await getRun(ctx, runId);
+  if (run.status !== "REVIEWED") throw new BusinessError("Only a reviewed payroll that has not been submitted can have its review withdrawn.");
+  await db.$transaction(async (tx) => {
+    await tx.payrollRun.update({
+      where: { id: runId },
+      data: { status: "CALCULATED", reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false },
+    });
+    await recordRunStatus(tx, ctx, { runId, from: run.status, to: "CALCULATED", reason: why });
+    await logAudit(ctx, { action: "PAYROLL_REVIEW_WITHDRAWN", entity: "PayrollRun", entityId: runId, reason: why }, tx);
+  });
+}
+
 export async function submitForApproval(ctx: Ctx, runId: string) {
   assertCan(ctx, "payroll.run");
   const run = await getRun(ctx, runId);
-  if (run.status !== "CALCULATED")
+  if (run.status !== "CALCULATED" && run.status !== "REVIEWED")
     throw new BusinessError("Only a calculated payroll can be submitted for approval.");
+  if (run.status === "CALCULATED" && (await payrollReviewRequired(ctx.orgId)))
+    throw new BusinessError("This company requires a payroll to be reviewed by someone else before it is submitted for approval.");
   await enforceVerifiedRules(ctx, run.period.endDate, "submit");
   await enforcePolicyGate(ctx, "submit", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   const blockers = await submissionBlockers(ctx.orgId, run);
@@ -1368,7 +1415,7 @@ export async function sendRunBack(ctx: Ctx, runId: string, reason: string, audit
   await db.$transaction(async (tx) => {
     await tx.payrollRun.update({
       where: { id: runId },
-      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null },
+      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null, reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false },
     });
     if (run.type === "REGULAR")
       await tx.payrollPeriod.update({

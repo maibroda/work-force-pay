@@ -32,17 +32,45 @@ describe("every payroll-run status is accounted for", () => {
   });
 });
 
-describe("today's sets are exactly the lists they replace (behaviour unchanged)", () => {
-  it("calculated or later", () => expect(runStatusesFrom("CALCULATED")).toEqual(["CALCULATED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID"]));
-  it("approved or later (payslips, portal, cost reports)", () => expect(runStatusesFrom("APPROVED")).toEqual(["APPROVED", "LOCKED", "PAID"]));
-  it("locked or later: the posted runs (ledger, billing, bank files, remittances, profitability)", () => expect(runStatusesFrom("LOCKED")).toEqual(["LOCKED", "PAID"]));
-  it("before locked: the runs still in preparation or awaiting lock", () => expect(runStatusesBefore("LOCKED")).toEqual(["DRAFT", "CALCULATED", "PENDING_APPROVAL", "APPROVED"]));
-  it("the order used to show a month's state", () => expect(RUN_LIFECYCLE.map(runStatusRank)).toEqual([0, 1, 2, 3, 4, 5]));
+/**
+ * CHANGED in payroll governance step 1, on purpose: Reviewed, Reconciled and Archived joined the order, each in its place, so the sets below now
+ * include them (the lists these replaced were calculated-or-later = 5 statuses, approved-or-later = 3, locked-or-later = 2, before-locked = 4).
+ * The block after this one pins the part that must NOT change: where the six statuses that existed before sit.
+ */
+describe("the sets, with Reviewed, Reconciled and Archived in their places", () => {
+  it("calculated or later", () => expect(runStatusesFrom("CALCULATED")).toEqual(["CALCULATED", "REVIEWED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID", "RECONCILED", "ARCHIVED"]));
+  it("approved or later (payslips, portal, cost reports)", () => expect(runStatusesFrom("APPROVED")).toEqual(["APPROVED", "LOCKED", "PAID", "RECONCILED", "ARCHIVED"]));
+  it("locked or later: the posted runs (ledger, billing, bank files, remittances, profitability)", () => expect(runStatusesFrom("LOCKED")).toEqual(["LOCKED", "PAID", "RECONCILED", "ARCHIVED"]));
+  it("before locked: the runs still in preparation or awaiting lock", () => expect(runStatusesBefore("LOCKED")).toEqual(["DRAFT", "CALCULATED", "REVIEWED", "PENDING_APPROVAL", "APPROVED"]));
+  it("the order used to show a month's state", () => expect(RUN_LIFECYCLE.map(runStatusRank)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]));
   it("isRunFrom agrees with the sets", () => {
     expect(isRunFrom("APPROVED", "APPROVED")).toBe(true);
     expect(isRunFrom("PENDING_APPROVAL", "APPROVED")).toBe(false);
     expect(isRunFrom("PAID", "LOCKED")).toBe(true);
     expect(isRunFrom("CALCULATED", "LOCKED")).toBe(false);
+  });
+});
+
+describe("the six statuses that existed before step 1 are in exactly the sets they were in", () => {
+  // The lists step 0 replaced, written out once more here as the record of what must not change for existing runs.
+  const before = {
+    CALCULATED: ["CALCULATED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID"],
+    APPROVED: ["APPROVED", "LOCKED", "PAID"],
+    LOCKED: ["LOCKED", "PAID"],
+  } as const;
+  const old = ["DRAFT", "CALCULATED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID"];
+  it.each(["CALCULATED", "APPROVED", "LOCKED"] as const)("membership of each old status in 'from %s' is unchanged", (m) => {
+    for (const s of old) expect(isRunFrom(s, m), `${s} in from ${m}`).toBe((before[m] as readonly string[]).includes(s));
+  });
+  it("the old statuses keep their relative order", () => {
+    const ranks = old.map(runStatusRank);
+    expect([...ranks].sort((a, b) => a - b)).toEqual(ranks);
+  });
+  it("a Reviewed run is not 'approved or later' and not posted; a Reconciled or Archived run still is", () => {
+    expect(isRunFrom("REVIEWED", "APPROVED")).toBe(false);
+    expect(isRunFrom("REVIEWED", "LOCKED")).toBe(false);
+    expect(isRunFrom("RECONCILED", "LOCKED")).toBe(true);
+    expect(isRunFrom("ARCHIVED", "APPROVED")).toBe(true);
   });
 });
 

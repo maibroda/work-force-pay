@@ -57,6 +57,8 @@ export const PERMISSIONS = [
   "payroll.approve",
   "payroll.lock",
   "payroll.override", // finance override of critical validation issues
+  "payroll.review", // checks a calculated payroll before it is submitted; never the preparer. Payroll Administrator and Finance only: NOT administrators
+  "payroll.review.setting", // platform administrator only: whether a company must review its payrolls (a company administrator cannot switch it off)
   "payment.manage",
   "reports.view",
   "analytics.view",
@@ -178,9 +180,9 @@ const READ_ALL: Permission[] = [
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
-  SUPER_ADMIN: ALL.filter((p) => p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  SUPER_ADMIN: ALL.filter((p) => p !== "payroll.review" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
-  COMPANY_ADMIN: ALL.filter((p) => p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  COMPANY_ADMIN: ALL.filter((p) => p !== "payroll.review" && p !== "payroll.review.setting" && p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [
     "metric.target.manage",
     "hr.investment.manage",
@@ -293,6 +295,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "payroll.run",
     "payroll.inputs",
     "payroll.inputs.approve",
+    "payroll.review",
     "payment.manage",
     "settlement.manage",
     "loan.manage",
@@ -321,6 +324,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "payroll.approve",
     "payroll.lock",
     "payroll.override",
+    "payroll.review",
     "payment.manage",
     "settlement.approve",
     "loan.approve",

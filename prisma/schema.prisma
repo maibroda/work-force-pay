@@ -455,10 +455,16 @@ enum RunType {
 enum RunStatus {
   DRAFT
   CALCULATED
+  /// Checked by someone other than the preparer, before the payroll is submitted for approval (payroll governance step 1).
+  REVIEWED
   PENDING_APPROVAL
   APPROVED
   LOCKED
   PAID
+  /// Tied out to the payslips, the ledger and the bank file. Not set by anything yet; a later step does it.
+  RECONCILED
+  /// Read-only after an authorised period close. Not set by anything yet; a later step does it.
+  ARCHIVED
   SUPERSEDED
 }
 
@@ -968,6 +974,8 @@ model Organization {
   billApprovalThreshold     Decimal                    @default(500000) @db.Decimal(16, 2)
   /// Whether a payroll must be reconciled to the previous one and signed off before it can be submitted for approval.
   reconciliationRequired    Boolean                    @default(false)
+  /// Whether a payroll must be reviewed by someone other than its preparer before it can be submitted for approval. Only the platform administrator changes it.
+  payrollReviewRequired     Boolean                    @default(false)
   /// Payroll variance checks against the previous payroll: a change beyond these needs a written explanation before submission.
   varianceHeadcountPct      Decimal                    @default(5) @db.Decimal(5, 2)
   varianceEmployeePct       Decimal                    @default(20) @db.Decimal(5, 2)
@@ -4003,6 +4011,12 @@ model PayrollRun {
   reconciledByUserId             String?
   reconciledAt                   DateTime?
   reconciliationNote             String?
+  /// Who reviewed the payroll and when (empty until reviewed). Cleared whenever the figures change or the payroll is sent back.
+  reviewedBy                     String?
+  reviewedByUserId               String?
+  reviewedAt                     DateTime?
+  /// The preparer reviewed their own run (small companies only; the rule that sets it comes in a later step).
+  selfReviewed                   Boolean       @default(false)
   createdAt                      DateTime      @default(now())
   updatedAt                      DateTime      @updatedAt
 

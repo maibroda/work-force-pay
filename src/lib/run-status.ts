@@ -14,13 +14,31 @@ import type { RunStatus } from "@prisma/client";
  *
  * This is about the payroll RUN. The pay PERIOD has its own status (with CLOSED) and is not touched here.
  */
-export const RUN_LIFECYCLE = ["DRAFT", "CALCULATED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID"] as const satisfies readonly RunStatus[];
+export const RUN_LIFECYCLE = ["DRAFT", "CALCULATED", "REVIEWED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID", "RECONCILED", "ARCHIVED"] as const satisfies readonly RunStatus[];
 export const RUN_OUTSIDE_LIFECYCLE = ["SUPERSEDED"] as const satisfies readonly RunStatus[];
 
 // If the RunStatus enum gains a value that is in neither list above, this line stops compiling: classify the new status.
 type Unclassified = Exclude<RunStatus, (typeof RUN_LIFECYCLE)[number] | (typeof RUN_OUTSIDE_LIFECYCLE)[number]>;
 const _everyStatusIsClassified: [Unclassified] extends [never] ? true : never = true;
 void _everyStatusIsClassified;
+
+/**
+ * What people see. Plain words, and never "Approved" before a named person approved: a payroll awaiting approval says so, and a locked one says it
+ * is approved and posted. Complete on purpose: a status added to the database without a label here does not compile.
+ */
+export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
+  DRAFT: "Draft",
+  CALCULATED: "Calculated",
+  REVIEWED: "Reviewed",
+  PENDING_APPROVAL: "Awaiting approval",
+  APPROVED: "Approved",
+  LOCKED: "Approved and posted",
+  PAID: "Paid",
+  RECONCILED: "Reconciled",
+  ARCHIVED: "Archived",
+  SUPERSEDED: "Superseded",
+};
+export const runStatusLabel = (status: string): string => (RUN_STATUS_LABEL as Record<string, string>)[status] ?? status.replace(/_/g, " ").toLowerCase();
 
 /** The points in the lifecycle that the app asks "is it at least this far?" about. */
 export type RunMilestone = "CALCULATED" | "APPROVED" | "LOCKED";
