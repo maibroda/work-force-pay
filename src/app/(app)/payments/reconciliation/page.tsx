@@ -22,7 +22,7 @@ export default async function ReconciliationPage() {
         description="Match the bank statement to payment transactions on account number + amount. Unmatched lines and outstanding transactions are reported."
       />
       {can(ctx.role, "payment.manage") && batches.length > 0 && (
-        <FormPanel title="Reconcile a batch against a bank statement" open>
+        <FormPanel title="Match a batch to a bank statement" open>
           <SmartForm
             columns={1}
             fields={[
@@ -45,11 +45,11 @@ export default async function ReconciliationPage() {
               },
             ]}
             action={reconcileAction}
-            submitLabel="Reconcile"
+            submitLabel="Match"
           />
         </FormPanel>
       )}
-      <Section title="Batch reconciliation status" flush>
+      <Section title="Bank matching status" flush>
         <Table>
           <THead>
             <TR>
@@ -57,7 +57,7 @@ export default async function ReconciliationPage() {
               <TH>Payroll</TH>
               <TH>Bank</TH>
               <TH className="text-right">Paid</TH>
-              <TH className="text-right">Reconciled</TH>
+              <TH className="text-right">Bank matched</TH>
               <TH className="text-right">Outstanding amount</TH>
               <TH>Status</TH>
             </TR>

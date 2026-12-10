@@ -104,8 +104,10 @@ export async function markBatchPaid(ctx: Ctx, batchId: string) {
     await tx.paymentBatch.update({ where: { id: batchId }, data: { status: "PAID", paidBy: ctx.name, paidByUserId: ctx.userId, paidAt: new Date() } });
     const unpaid = await tx.paymentBatch.count({ where: { runId: b.runId, status: { not: "PAID" } } });
     if (!unpaid) {
-      await tx.payrollRun.update({ where: { id: b.runId }, data: { status: "PAID" } });
-      await recordRunStatus(tx, ctx, { runId: b.runId, from: b.run.status, to: "PAID" });
+      // Only a payroll still at Locked moves on to Paid. One that has already been tied out (Reconciled) keeps that status: its payment state now reads Paid,
+      // and a payment must never take a payroll back a step.
+      const moved = await tx.payrollRun.updateMany({ where: { id: b.runId, status: "LOCKED" }, data: { status: "PAID" } });
+      if (moved.count === 1) await recordRunStatus(tx, ctx, { runId: b.runId, from: "LOCKED", to: "PAID" });
       if (b.run.type === "REGULAR")
         // A period Finance has already closed stays closed.
         await tx.payrollPeriod.updateMany({

@@ -24,6 +24,7 @@ import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
 import { listClients } from "./bureau";
 import { isRunFrom } from "@/lib/run-status";
+import { paymentStateOfRun } from "./payroll-tie-out";
 
 const KIND_SET = new Set<string>(INPUT_KINDS);
 
@@ -176,7 +177,8 @@ export async function milestonesFor(orgId: string, periodId: string, entry: Cale
     inputCutoff: items.every((i) => i.status !== "EXPECTED"),
     draftDue: !!run && isRunFrom(run.status, "CALCULATED"),
     approvalDue: !!run && isRunFrom(run.status, "APPROVED"),
-    payDate: !!run && run.status === "PAID",
+    // paid means every payment batch is paid: the payroll's own status can be further on (Reconciled) while it is not, or be Reconciled after it was
+    payDate: !!run && (run.status === "PAID" || (await paymentStateOfRun(orgId, run.id)) === "PAID"),
     remittanceDue: remits.length > 0 && remits.every((r) => r.status === "PAID"),
   };
   return MILESTONES.map((m) => ({ key: m.key, label: m.label, due: entry[m.key], done: done[m.key], state: milestoneState(entry[m.key], done[m.key], today), days: daysUntil(entry[m.key], today) }));

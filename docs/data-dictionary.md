@@ -2845,6 +2845,12 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | reviewedByUserId | String |  |  |
 | reviewedAt | DateTime |  |  |
 | selfReviewed | Boolean |  | The preparer reviewed their own run (small companies only; the rule that sets it comes in a later step). |
+| tieOutBy | String |  | The three-way tie-out (net pay on the payslips, net salaries payable in the ledger, net pay in the bank payments, equal to the kobo): who recorded it, when, and the three figures. Set only by the tie-out service, which also moves the payroll to Reconciled. NOT the older reconciledBy/reconciledAt, which is the comparison with the previous payroll. |
+| tieOutByUserId | String |  |  |
+| tieOutAt | DateTime |  |  |
+| tieOutPayslipTotal | Decimal |  |  |
+| tieOutLedgerTotal | Decimal |  |  |
+| tieOutBankTotal | Decimal |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 | records | → PayrollRecord[] |  |  |

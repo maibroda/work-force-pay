@@ -44,7 +44,7 @@ export default async function TransactionsPage({
               <TH className="text-right">Amount</TH>
               <TH>Bank ref.</TH>
               <TH>Status</TH>
-              <TH>Reconciled</TH>
+              <TH>Bank matched</TH>
             </TR>
           </THead>
           <TBody>

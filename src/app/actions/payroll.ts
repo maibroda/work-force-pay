@@ -5,6 +5,7 @@ import * as inp from "@/server/services/inputs";
 import * as pr from "@/server/services/payroll";
 import * as controls from "@/server/services/payroll-controls";
 import * as pay from "@/server/services/payments";
+import * as tieOut from "@/server/services/payroll-tie-out";
 import * as stat from "@/server/services/statutory";
 const act = actFor("payroll.ts");
 
@@ -295,6 +296,16 @@ export async function signOffReconciliationAction(id: string, note?: string) {
       return { message: "Reconciliation signed off." };
     },
     ["/payroll"],
+  );
+}
+export async function recordTieOutAction(id: string) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      await tieOut.recordTieOut(ctx, id);
+      return { message: "Tie-out recorded. The payroll is now Reconciled." };
+    },
+    ["/payroll", "/payments"],
   );
 }
 export async function setVariancePolicyAction(v: V) {
