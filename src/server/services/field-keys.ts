@@ -26,7 +26,11 @@ export class FieldKeyError extends Error {
 const CACHE_MS = 5 * 60_000;
 type Keys = { version: number; enc: Buffer; mac: Buffer };
 const cache = new Map<string, { at: number; keys: Keys }>();
-export const clearKeyCache = () => cache.clear();
+const inflight = new Map<string, Promise<Keys>>();
+export const clearKeyCache = () => {
+  cache.clear();
+  inflight.clear();
+};
 
 /** The master key of a version, from the environment. The message never contains the key. */
 export function masterKey(version: number): Buffer {
@@ -77,7 +81,16 @@ export async function dataKeys(orgId: string, version?: number): Promise<Keys> {
   const ck = `${orgId}:${version ?? "active"}`;
   const hit = cache.get(ck);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.keys;
+  // Thousands of values sealed at once (a payroll's records) all ask for the same keys before the first answer is in: they share one lookup instead of making one each.
+  let pending = inflight.get(ck);
+  if (!pending) {
+    pending = loadKeys(orgId, version, ck).finally(() => inflight.delete(ck));
+    inflight.set(ck, pending);
+  }
+  return pending;
+}
 
+async function loadKeys(orgId: string, version: number | undefined, ck: string): Promise<Keys> {
   let row = await db.organizationDataKey.findFirst({ where: version ? { organizationId: orgId, version } : { organizationId: orgId, status: "ACTIVE" } });
   if (!row && !version) {
     await make(orgId);

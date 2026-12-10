@@ -47,7 +47,7 @@ export function buildRelations(models: ReadonlyArray<{ name: string; fields: Rea
 }
 
 const entriesCache = new WeakMap<RelationMap, Map<string, Array<[string, string]>>>();
-function relationsOf(rel: RelationMap, model: string): Array<[string, string]> {
+export function relationsOf(rel: RelationMap, model: string): Array<[string, string]> {
   let m = entriesCache.get(rel);
   if (!m) entriesCache.set(rel, (m = new Map()));
   let e = m.get(model);

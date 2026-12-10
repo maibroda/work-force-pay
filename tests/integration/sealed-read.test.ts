@@ -7,7 +7,7 @@ import { DEFAULT_EARNINGS } from "@/lib/payroll/structure";
 import { addContractRate, createBeat, createClient, createContract } from "@/server/services/clients";
 import { createStructure } from "@/server/services/structures";
 import { createEmployee } from "@/server/services/employees";
-import { clearKeyCache, FieldKeyError, sealValue } from "@/server/services/field-keys";
+import { clearKeyCache, FieldKeyError } from "@/server/services/field-keys";
 import { deployEmployee, recordAttendance } from "@/server/services/operations";
 import { exportPaymentFile, paymentFilePreview } from "@/server/services/payment-file";
 import { createPaymentBatches } from "@/server/services/payments";
@@ -16,26 +16,22 @@ import { ctxFor, isolatedOrg, uid } from "../helpers";
 
 /**
  * D8-5 (docs/plans/d8-foundation.md): bank, tax and pension numbers that are SEALED in the database are opened wherever they are read, so payroll, the payment file and the payslip behave exactly as
- * they do with plain numbers; and a sealed value that cannot be opened stops the request instead of showing blank or sealed text. Writing sealed values is a later step: here they are sealed
- * directly in the database, the way the later step will leave them. Every number is invented.
+ * they do with plain numbers; and a sealed value that cannot be opened stops the request instead of showing blank or sealed text. Every write now seals (tests/integration/sealed-write.test.ts), so a
+ * row from BEFORE sealing is simulated here by writing the plain number straight into the table with SQL. Every number is invented.
  */
 const ACCT = "0123456789";
 const TIN = "TIN-90210";
 const PIN = "PEN100000099";
 
-const place = (table: string, column: string, rowId: string) => ({ table, column, rowId });
 const sealed = (s: string | null | undefined) => typeof s === "string" && s.startsWith("enc:v1:");
 const rawColumn = async (table: string, column: string, id: string) => (await db.$queryRawUnsafe<Array<Record<string, string | null>>>(`SELECT "${column}" AS v FROM "${table}" WHERE id = '${id}'`))[0].v;
 
-async function sealEmployee(orgId: string, id: string, v: { accountNumber?: string; taxId?: string; pensionPin?: string }) {
-  await db.employee.update({
-    where: { id },
-    data: {
-      ...(v.accountNumber ? { accountNumber: await sealValue(orgId, place("Employee", "accountNumber", id), v.accountNumber) } : {}),
-      ...(v.taxId ? { taxId: await sealValue(orgId, place("Employee", "taxId", id), v.taxId) } : {}),
-      ...(v.pensionPin ? { pensionPin: await sealValue(orgId, place("Employee", "pensionPin", id), v.pensionPin) } : {}),
-    },
-  });
+/** A row from before sealing existed: the plain number, written straight into the table. */
+async function putPlain(table: string, column: string, id: string, value: string) {
+  await db.$executeRawUnsafe(`UPDATE "${table}" SET "${column}" = '${value}' WHERE id = '${id}'`);
+}
+async function putPlainEmployee(id: string, v: { accountNumber?: string; taxId?: string; pensionPin?: string }) {
+  for (const [c, x] of Object.entries(v)) if (x) await putPlain("Employee", c, id, x);
 }
 
 async function withoutMasterKey<T>(fn: () => Promise<T>): Promise<T> {
@@ -63,7 +59,6 @@ async function oneEmployee() {
 describe("reading sealed numbers from the employee record", () => {
   it("gives back the real numbers from a top-level read, a list, a nested include and a nested select, while the database holds only sealed text", async () => {
     const { t, emp } = await oneEmployee();
-    await sealEmployee(t.org.id, emp.id, { accountNumber: ACCT, taxId: TIN, pensionPin: PIN });
     for (const c of ["accountNumber", "taxId", "pensionPin"]) expect(sealed(await rawColumn("Employee", c, emp.id)), `${c} is sealed in the database`).toBe(true);
     expect(JSON.stringify(await db.$queryRawUnsafe(`SELECT * FROM "Employee" WHERE id = '${emp.id}'`))).not.toContain(ACCT);
 
@@ -83,7 +78,6 @@ describe("reading sealed numbers from the employee record", () => {
 
   it("opens a value selected on its own, without its row id or company, and shows the caller only what they asked for", async () => {
     const { t, emp } = await oneEmployee();
-    await sealEmployee(t.org.id, emp.id, { accountNumber: ACCT });
     const r = await db.employee.findUniqueOrThrow({ where: { id: emp.id }, select: { accountNumber: true } });
     expect(r).toEqual({ accountNumber: ACCT });
     expect((await db.employee.findMany({ where: { organizationId: t.org.id }, select: { firstName: true, accountNumber: true } }))[0]).toEqual({ firstName: "Sealed", accountNumber: ACCT });
@@ -91,6 +85,7 @@ describe("reading sealed numbers from the employee record", () => {
 
   it("leaves an old, unsealed number exactly as it is", async () => {
     const { emp } = await oneEmployee();
+    await putPlainEmployee(emp.id, { accountNumber: ACCT, taxId: TIN, pensionPin: PIN });
     const e = await db.employee.findUniqueOrThrow({ where: { id: emp.id } });
     expect([e.accountNumber, e.taxId, e.pensionPin]).toEqual([ACCT, TIN, PIN]);
     expect(sealed(await rawColumn("Employee", "accountNumber", emp.id))).toBe(false);
@@ -101,7 +96,7 @@ describe("a sealed value that cannot be opened stops the request", () => {
   it("is refused when the master key is missing, while plain values still read without any key", async () => {
     const a = await oneEmployee();
     const b = await oneEmployee();
-    await sealEmployee(b.t.org.id, b.emp.id, { accountNumber: ACCT });
+    await putPlainEmployee(a.emp.id, { accountNumber: ACCT, taxId: TIN, pensionPin: PIN }); // a is a row from before sealing; b is sealed
     await withoutMasterKey(async () => {
       expect((await db.employee.findUniqueOrThrow({ where: { id: a.emp.id } })).accountNumber).toBe(ACCT); // nothing sealed: no key needed
       await expect(db.employee.findUniqueOrThrow({ where: { id: b.emp.id } })).rejects.toThrow(FieldKeyError);
@@ -113,8 +108,6 @@ describe("a sealed value that cannot be opened stops the request", () => {
     const a = await oneEmployee();
     const b = await oneEmployee();
     const c = await oneEmployee();
-    await sealEmployee(a.t.org.id, a.emp.id, { accountNumber: ACCT });
-    await sealEmployee(c.t.org.id, c.emp.id, { accountNumber: ACCT });
     const aSealed = (await rawColumn("Employee", "accountNumber", a.emp.id))!;
     const cSealed = (await rawColumn("Employee", "accountNumber", c.emp.id))!;
     // changed by one character
@@ -162,22 +155,23 @@ describe("payroll, the payment file and the payslip with sealed numbers", () => 
     const sealedAcct = `72${stamp}2`;
     const plainEmp = await hire("Plain", plainAcct);
     const sealedEmp = await hire("Sealed", sealedAcct);
-    await sealEmployee(admin.orgId, sealedEmp.id, { accountNumber: sealedAcct, taxId: `TIN-${stamp}6`, pensionPin: `PEN${stamp}6` });
+    await putPlainEmployee(plainEmp.id, { accountNumber: plainAcct }); // the first is a row from before sealing, the second was sealed when it was written
     expect(sealed(await rawColumn("Employee", "accountNumber", sealedEmp.id))).toBe(true);
+    expect(sealed(await rawColumn("Employee", "accountNumber", plainEmp.id))).toBe(false);
 
     const period = await createPeriod(payroll, year, month);
     const run = await runPayroll(payroll, period.id);
     const recs = await db.payrollRecord.findMany({ where: { runId: run.id, employeeId: { in: [plainEmp.id, sealedEmp.id] } } });
     const byEmp = new Map(recs.map((r) => [r.employeeId, r]));
     expect(byEmp.get(sealedEmp.id)!.accountNumber).toBe(sealedAcct); // the real number, not sealed text
-    expect(byEmp.get(sealedEmp.id)!.taxId).toBe(`TIN-${stamp}6`);
+    expect(byEmp.get(sealedEmp.id)!.taxId).toBe(`TIN-${stamp}${"Sealed".length}`);
     expect(byEmp.get(plainEmp.id)!.accountNumber).toBe(plainAcct);
     // the number passes the ten-digit check, so nothing blocks approval on its account
     const issues = await db.payrollValidationIssue.findMany({ where: { runId: run.id, employeeId: sealedEmp.id, category: "BANK" } });
     expect(issues.filter((i) => i.code === "BANK_INVALID" || i.code === "BANK_MISSING")).toEqual([]);
   });
 
-  it("makes the same bank file, and shows the same payslip, from sealed snapshots as from plain ones", async () => {
+  it("makes the same bank file, and shows the same payslip, from sealed snapshots as from the plain ones of before sealing", async () => {
     const t = await isolatedOrg();
     const hr = t.ctx("HR_ADMIN", null, 1);
     const fin = t.ctx("FINANCE", null, 1);
@@ -202,44 +196,46 @@ describe("payroll, the payment file and the payslip with sealed numbers", () => 
       const ws = wb.worksheets[0];
       return [2, 3].map((i) => (ws.getRow(i).values as unknown[]).slice(1)).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
     };
-    const plain = await exportPaymentFile(fin, run.id);
-    const plainRows = await read(plain.buffer);
-    const plainSlip = await getPayslip(fin, recIds[0]);
-
-    // now seal every copy of every number: the snapshots on the payroll records and the lines of the payment batches, as the later write step will leave them
-    for (const r of await db.payrollRecord.findMany({ where: { runId: run.id }, select: { id: true, accountNumber: true } }))
-      await db.payrollRecord.update({ where: { id: r.id }, data: { accountNumber: await sealValue(t.org.id, place("PayrollRecord", "accountNumber", r.id), r.accountNumber!) } });
-    for (const x of await db.paymentTransaction.findMany({ where: { batch: { runId: run.id } }, select: { id: true, accountNumber: true } }))
-      await db.paymentTransaction.update({ where: { id: x.id }, data: { accountNumber: await sealValue(t.org.id, place("PaymentTransaction", "accountNumber", x.id), x.accountNumber!) } });
+    // everything above was written through the hook, so every copy of every number is sealed
     expect(sealed(await rawColumn("PayrollRecord", "accountNumber", recIds[0]))).toBe(true);
     const txnId = (await db.paymentTransaction.findFirstOrThrow({ where: { batch: { runId: run.id } } })).id;
     expect(sealed(await rawColumn("PaymentTransaction", "accountNumber", txnId))).toBe(true);
+    const sealedFile = await exportPaymentFile(fin, run.id);
+    const sealedRows = await read(sealedFile.buffer);
+    const sealedSlip = await getPayslip(fin, recIds[0]);
+
+    // the same run as it would be held from BEFORE sealing: plain numbers straight in the tables. Nothing the bank file or the payslip shows may differ.
+    for (const r of await db.payrollRecord.findMany({ where: { runId: run.id }, select: { id: true, accountNumber: true } })) await putPlain("PayrollRecord", "accountNumber", r.id, r.accountNumber!);
+    for (const x of await db.paymentTransaction.findMany({ where: { batch: { runId: run.id } }, select: { id: true, accountNumber: true } })) await putPlain("PaymentTransaction", "accountNumber", x.id, x.accountNumber!);
+    expect(sealed(await rawColumn("PayrollRecord", "accountNumber", recIds[0]))).toBe(false);
+    const plainRows = await read((await exportPaymentFile(fin, run.id)).buffer);
+    const plainSlip = await getPayslip(fin, recIds[0]);
 
     const preview = await paymentFilePreview(fin, run.id);
     expect(preview.problems).toEqual([]); // sealed text would have been "not a valid account number"
-    const sealedRows = await read((await exportPaymentFile(fin, run.id)).buffer);
     expect(sealedRows).toEqual(plainRows);
     expect(sealedRows.map((r) => r[1]).sort()).toEqual(["0123456789", "2000000001"]);
-    const slip = await getPayslip(fin, recIds[0]);
-    expect(slip!.accountNumber).toBe(plainSlip!.accountNumber);
-    expect(slip!.accountNumber).toBe("0123456789");
-    expect(mask(slip!.accountNumber)).toBe("******6789"); // what the payslip prints: the last four only
+    expect(sealedSlip!.accountNumber).toBe(plainSlip!.accountNumber);
+    expect(sealedSlip!.accountNumber).toBe("0123456789");
+    expect(mask(sealedSlip!.accountNumber)).toBe("******6789"); // what the payslip prints: the last four only
   });
 });
 
 describe("reading many sealed rows", () => {
-  it("opens a payroll's worth of sealed snapshots in a reasonable time", async () => {
+  it("seals, and then opens, a payroll's worth of snapshots in a reasonable time", async () => {
     const t = await isolatedOrg();
     const N = 3000;
     await db.employee.createMany({ data: Array.from({ length: N }, (_, i) => ({ id: `bulkemp_${t.org.id}_${i}`, organizationId: t.org.id, employeeNumber: `B${i}`, firstName: "Bulk", lastName: `R${i}`, employmentDate: new Date("2025-01-01"), categoryId: t.guardId })) });
     const period = await db.payrollPeriod.create({ data: { organizationId: t.org.id, name: "P", year: 2026, month: 8, startDate: new Date("2026-08-01"), endDate: new Date("2026-08-31") } });
     const run = await db.payrollRun.create({ data: { organizationId: t.org.id, periodId: period.id, runNumber: 1 } });
     const rows = [];
-    for (let i = 0; i < N; i++) {
-      const id = `bulk_${t.org.id}_${i}`;
-      rows.push({ id, organizationId: t.org.id, runId: run.id, employeeId: `bulkemp_${t.org.id}_${i}`, employeeNumber: `B${i}`, employeeName: "Bulk", categoryName: "G", accountNumber: await sealValue(t.org.id, place("PayrollRecord", "accountNumber", id), String(1000000000 + i)), basisDays: 30, daysWorked: 30, monthlyGross: 1, earnedGross: 1, totalEarnings: 1, pensionBase: 0, employeePension: 0, employerPension: 0, taxableIncome: 1, paye: 0, totalDeductions: 0, netPay: 1, employerCost: 1, taxRuleVersion: "t", lines: [], locations: [] });
-    }
-    await db.payrollRecord.createMany({ data: rows });
+    for (let i = 0; i < N; i++)
+      rows.push({ organizationId: t.org.id, runId: run.id, employeeId: `bulkemp_${t.org.id}_${i}`, employeeNumber: `B${i}`, employeeName: "Bulk", categoryName: "G", accountNumber: String(1000000000 + i), basisDays: 30, daysWorked: 30, monthlyGross: 1, earnedGross: 1, totalEarnings: 1, pensionBase: 0, employeePension: 0, employerPension: 0, taxableIncome: 1, paye: 0, totalDeductions: 0, netPay: 1, employerCost: 1, taxRuleVersion: "t", lines: [], locations: [] });
+    const wrote = Date.now();
+    await db.payrollRecord.createMany({ data: rows }); // the hook seals each of the 3,000 numbers
+    const writeSeconds = (Date.now() - wrote) / 1000;
+    expect(writeSeconds, `sealing 3,000 numbers on write took ${writeSeconds.toFixed(2)} s`).toBeLessThan(10);
+    expect((await db.$queryRawUnsafe<Array<{ n: bigint }>>(`SELECT count(*) AS n FROM "PayrollRecord" WHERE "runId" = '${run.id}' AND "accountNumber" LIKE 'enc:v1:%'`))[0].n).toBe(BigInt(N));
     const started = Date.now();
     const got = await db.payrollRecord.findMany({ where: { runId: run.id }, orderBy: { employeeNumber: "asc" } });
     const seconds = (Date.now() - started) / 1000;

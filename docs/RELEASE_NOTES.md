@@ -53,6 +53,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 - **Sealed bank, tax and pension numbers can now be read (D8-5).** The one database client opens sealed account numbers, tax IDs and pension PINs wherever they are read (employee, payroll record, payment line), including through nested lookups, so payroll, the bank file and the payslip work the same whether a number is sealed or plain. A sealed value that cannot be opened (missing key, changed, or moved to another company or person) stops the request instead of showing blank or sealed text. **Nothing is sealed yet**: every screen and import still writes plain numbers; sealing on write, searching on a sealed column and back-fill come next, before bulk onboarding 3b may store a bank number. No migration.
 
+## Not yet merged (branch d8-seal-on-write, no migration, one CI environment change)
+
+- **Bank, tax and pension numbers are now sealed when they are written.** Every write of an account number, tax ID or pension PIN on an employee, a payroll record or a payment line is sealed (screens, payroll, payment batches, approved bank changes, the seed), with the keyed hash and last four kept beside an employee's numbers. A number that cannot be sealed (missing key) stops the write; it is never stored plain. Search by account number now finds a full number or the last four. Rows already in the database are untouched until they are back-filled. The old and proposed values inside change requests are still plain (next step).
+- **CI environment.** The CI workflow now has a CI-only placeholder master key, because the smoke-test step seeds a database outside the tests.
+- **A speed fix on the way:** sealing 3,000 values at once took 84 seconds because each asked for the company's key separately; they now share one lookup.
+
 ## Merged in #329 (branch fix-ki1-jobs-test, no migration, test only)
 
 - **A flaky test fixed (KI-1).** `entitlements-jobs.test.ts` timed out in long local runs because its "switch is OFF" test ran a real HR digest for every company the run had left in the test database (3,500 and growing). It now looks only at the two companies it made. Nothing in the product changed; see `docs/known-issues.md` for the measurements.

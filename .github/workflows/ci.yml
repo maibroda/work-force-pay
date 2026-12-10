@@ -28,6 +28,9 @@ jobs:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/workforcepay_test?schema=public
       # CI-only placeholder — never use this value outside CI.
       AUTH_SECRET: ci-only-secret-not-for-production-use-minimum-32-characters
+      # CI-only placeholder master key for field encryption (32 bytes, base64): seeds sealed bank numbers into the throwaway CI database. Never use this value outside CI.
+      FIELD_MASTER_KEY_V1: dGVzdC1maWVsZC1tYXN0ZXIta2V5LTAxMjM0NTY3ODk=
+      FIELD_MASTER_KEY_CURRENT: "1"
     steps:
       - uses: actions/checkout@v4
 

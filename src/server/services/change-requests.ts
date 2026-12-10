@@ -11,6 +11,7 @@
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { can } from "@/lib/auth/permissions";
+import { hashValue } from "./field-keys";
 import {
   FIELD_LABELS,
   KIND_AUDIT,
@@ -105,8 +106,15 @@ async function conflictFor(orgId: string, employeeId: string, kind: ChangeKindNa
   const field = kind === "BANK" ? "accountNumber" : kind === "TAX" ? "taxId" : "pensionPin";
   const value = proposed[field];
   if (!value) return null;
+  // a sealed number is found by its keyed hash; a row from before sealing still holds the plain number, so both are checked until those rows are back-filled
+  const hash = await hashValue(orgId, kind === "BANK" ? "BANK_ACCOUNT" : kind === "TAX" ? "TAX_ID" : "PENSION_PIN", String(value));
   return db.employee.findFirst({
-    where: { organizationId: orgId, id: { not: employeeId }, status: { notIn: GONE as never }, [field]: String(value) },
+    where: {
+      organizationId: orgId,
+      id: { not: employeeId },
+      status: { notIn: GONE as never },
+      OR: [{ [field]: String(value) }, ...(hash ? [{ [`${field}Hash`]: hash }] : [])],
+    },
     select: { employeeNumber: true, firstName: true, lastName: true },
   });
 }
