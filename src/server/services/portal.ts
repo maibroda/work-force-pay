@@ -18,6 +18,7 @@ import { requestChangeCore } from "./change-requests";
 import { sendRunBack } from "./payroll";
 import { sendInvitation } from "./security";
 import { isRunFrom } from "@/lib/run-status";
+import { trackingEligibility } from "./payroll-staff";
 
 export const CLIENT_ROLES = ["CLIENT_APPROVER", "CLIENT_HR"] as const;
 
@@ -40,7 +41,8 @@ export async function inviteClientUser(ctx: Ctx, raw: z.input<typeof inviteSchem
   const org = await db.organization.findUniqueOrThrow({ where: { id: ctx.orgId }, select: { name: true, bureauOrganizationId: true } });
   if (!org.bureauOrganizationId) throw new BusinessError("Portal accounts are for the clients of a payroll bureau.");
   if (await db.user.findUnique({ where: { email: v.email } })) throw new BusinessError("A user with this email already exists.");
-  const user = await db.user.create({ data: { organizationId: ctx.orgId, name: v.name, email: v.email, role: v.role, passwordHash: await bcrypt.hash(randomBytes(32).toString("hex"), 10) } });
+  const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
+  const user = await trackingEligibility(ctx, "client user invited", () => db.user.create({ data: { organizationId: ctx.orgId, name: v.name, email: v.email, role: v.role, passwordHash } }));
   await sendInvitation(user, org.name, ctx.name);
   await logAudit(ctx, { action: "CLIENT_USER_INVITE", entity: "User", entityId: user.id, newValue: { email: user.email, role: user.role } });
   return user;

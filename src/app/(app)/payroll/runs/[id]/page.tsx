@@ -10,6 +10,7 @@ import { StatutoryNotice } from "@/components/statutory-notice";
 import { ReconciliationPanel } from "./reconciliation-panel";
 import { TieOutPanel } from "./tie-out-panel";
 import { paymentStateOfRun, tieOutFigures } from "@/server/services/payroll-tie-out";
+import { mayReviewOwnPayroll } from "@/server/services/payroll-staff";
 import { PayslipDelivery } from "./payslip-delivery";
 import { ClientApprovalPanel } from "./client-approval-panel";
 import { SmartForm } from "@/components/smart-form";
@@ -74,6 +75,8 @@ export default async function RunPage({
   const mine = run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId;
   const preparedHere = run.preparedByUserIds.includes(ctx.userId);
   const reviewRequired = await payrollReviewRequired(ctx.orgId);
+  // the preparer may review their own payroll only in a small company (the server checks this again)
+  const mayReview = !preparedHere || (await mayReviewOwnPayroll(ctx.orgId, ctx.userId));
   const open = run.issues.filter((i) => !i.resolved && !i.overridden);
   const crit = open.filter((i) => i.severity === "CRITICAL");
   const warn = open.filter((i) => i.severity === "WARNING");
@@ -104,7 +107,7 @@ export default async function RunPage({
                 Recalculate
               </ActionButton>
             )}
-            {run.status === "CALCULATED" && can(ctx.role, "payroll.review") && !preparedHere && (
+            {run.status === "CALCULATED" && can(ctx.role, "payroll.review") && mayReview && (
               <ActionButton action={reviewRunAction.bind(null, run.id)} variant="outline">
                 Review payroll
               </ActionButton>
@@ -169,11 +172,11 @@ export default async function RunPage({
       )}
       <p className="text-xs text-muted-foreground">
         Prepared by {run.calculatedBy ?? "—"}
-        {run.reviewedBy ? ` · reviewed by ${run.reviewedBy}${run.reviewedAt ? ` on ${fmtDate(run.reviewedAt)}` : ""}` : ""}
+        {run.reviewedBy ? ` · reviewed by ${run.reviewedBy}${run.reviewedAt ? ` on ${fmtDate(run.reviewedAt)}` : ""}${run.selfReviewed ? " (the preparer reviewed their own payroll, which this small company is allowed to do; someone else must approve it)" : ""}` : ""}
         {run.submittedBy ? ` · submitted by ${run.submittedBy} on ${fmtDate(run.submittedAt)}` : ""}
         {run.approvedBy ? ` · approved by ${run.approvedBy}${run.approvedAt ? ` on ${fmtDate(run.approvedAt)}` : ""}` : ""}
         {run.status === "PENDING_APPROVAL" && mine ? " · you prepared or submitted this payroll, so someone else has to approve it" : ""}
-        {run.status === "CALCULATED" && reviewRequired ? " · this company requires someone other than the preparer to review the payroll before it is submitted" : ""}
+        {run.status === "CALCULATED" && reviewRequired ? " · this company requires the payroll to be reviewed before it is submitted (by someone other than the preparer, unless the company is small enough for the preparer to do it)" : ""}
       </p>
       <StatGrid cols={6}>
         <Stat

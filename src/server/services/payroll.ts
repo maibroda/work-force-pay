@@ -36,6 +36,7 @@ import { findDuplicates } from "./employees";
 import { recentBankChanges } from "./change-requests";
 import { CLIENT_MISMATCH, LOCATION_MISMATCH } from "./operations";
 import { payrollReviewRequired, submissionBlockers, varianceIssues } from "./payroll-controls";
+import { mayReviewOwnPayroll } from "./payroll-staff";
 import { loadSickPay, loadWithdrawnSickPay, sickDaysAlreadyPaid, allowanceDaysAlreadyPaid } from "./sick-pay";
 import { holidayPaidAndWorkedFinding, holidayPaidByDate, loadHolidayPay } from "./holiday-pay";
 import { escalatedAdjustments, loadAdjustmentPay, markAdjustmentsApplied } from "./holiday-adjustments";
@@ -1304,7 +1305,10 @@ export async function reviewRun(ctx: Ctx, runId: string) {
   assertCan(ctx, "payroll.review");
   const run = await getRun(ctx, runId);
   if (run.status !== "CALCULATED") throw new BusinessError("Only a calculated payroll can be reviewed.");
-  if (run.preparedByUserIds.includes(ctx.userId)) throw new BusinessError("You prepared this payroll, so someone else has to review it.");
+  // The preparer may review their own payroll only in a small company (two or fewer active payroll-control users) and only if they are one of those users. The payroll is then
+  // marked self-reviewed, and someone else must approve it (approveRun). In any larger company someone else has to review it.
+  const preparer = run.preparedByUserIds.includes(ctx.userId);
+  if (preparer && !(await mayReviewOwnPayroll(ctx.orgId, ctx.userId))) throw new BusinessError("You prepared this payroll, so someone else has to review it.");
   // The same things that would stop it being submitted stop it being reviewed: a Reviewed payroll is ready to submit, and explanations and the
   // reconciliation sign-off can only be written while it is Calculated, so they have to be done before the review, not after.
   const blockers = await submissionBlockers(ctx.orgId, run);
@@ -1312,10 +1316,10 @@ export async function reviewRun(ctx: Ctx, runId: string) {
   await db.$transaction(async (tx) => {
     await tx.payrollRun.update({
       where: { id: runId },
-      data: { status: "REVIEWED", reviewedBy: ctx.name, reviewedByUserId: ctx.userId, reviewedAt: new Date(), selfReviewed: false },
+      data: { status: "REVIEWED", reviewedBy: ctx.name, reviewedByUserId: ctx.userId, reviewedAt: new Date(), selfReviewed: preparer },
     });
     await recordRunStatus(tx, ctx, { runId, from: run.status, to: "REVIEWED" });
-    await logAudit(ctx, { action: "PAYROLL_REVIEWED", entity: "PayrollRun", entityId: runId }, tx);
+    await logAudit(ctx, { action: "PAYROLL_REVIEWED", entity: "PayrollRun", entityId: runId, newValue: { selfReviewed: preparer } }, tx);
   });
 }
 
@@ -1370,6 +1374,9 @@ export async function approveRun(ctx: Ctx, runId: string) {
     throw new BusinessError("Payroll must be submitted for approval first.");
   if (run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId)
     throw new BusinessError("You prepared or submitted this payroll, so someone else has to approve it.");
+  // a payroll its preparer reviewed themselves (small companies only) is approved by someone else, even if the list of preparers no longer names them
+  if (run.selfReviewed && run.reviewedByUserId === ctx.userId)
+    throw new BusinessError("You reviewed this payroll yourself, so someone else has to approve it.");
   await enforceVerifiedRules(ctx, run.period.endDate, "approve");
   await enforcePolicyGate(ctx, "approve", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   await enforceAttendanceApproved(ctx.orgId, run.period); // attendance approval (audit gap G1): a hard stop, no override; only when the company has switched approval on

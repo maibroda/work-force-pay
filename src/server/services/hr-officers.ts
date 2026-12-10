@@ -14,6 +14,7 @@ import { HR_FUNCTIONS, liveFunctions, permissionsOf, unheldFunctions, type HrFun
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
 import { todayUtc } from "./hr-policy";
+import { trackingEligibility } from "./payroll-staff";
 
 const todayIso = () => iso(todayUtc());
 const NOT_FOUND = "User not found.";
@@ -53,11 +54,11 @@ export async function appointOfficer(ctx: Ctx, userId: string, raw: { external?:
   if (["SUPER_ADMIN", "COMPANY_ADMIN", "HR_ADMIN"].includes(u.role)) throw new BusinessError("An administrator cannot be made an officer: they already hold their own role.");
   if (v.external && !v.accessEndsOn) throw new BusinessError("An external officer needs an end date: the last day they can sign in.");
   if (v.accessEndsOn && v.accessEndsOn < todayIso()) throw new BusinessError("The end date cannot be in the past.");
-  const updated = await db.user.update({
+  const updated = await trackingEligibility(ctx, "user appointed as HR officer", () => db.user.update({
     where: { id: u.id },
     // the session version is bumped so any session open under the old role ends and the new role starts clean
     data: { role: "HR_OFFICER", external: !!v.external, accessEndsOn: v.accessEndsOn ? d(v.accessEndsOn) : null, active: true, sessionVersion: { increment: 1 } },
-  });
+  }));
   await logAudit(ctx, { action: "HR_OFFICER_APPOINT", entity: "User", entityId: u.id, newValue: { external: !!v.external } });
   return updated;
 }
