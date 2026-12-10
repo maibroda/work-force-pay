@@ -733,6 +733,7 @@ model Organization {
   employerCostRules         EmployerCostRule[]
   paymentBatches            PaymentBatch[]
   runStatusEvents           RunStatusEvent[]
+  dataKeys                  OrganizationDataKey[]
   paymentTxns               PaymentTransaction[]
   remittances               StatutoryRemittance[]
   auditLogs                 AuditLog[]
@@ -2235,6 +2236,14 @@ model Employee {
   accountName        String?
   taxId              String?
   pensionPin         String?
+  /// D8: the national ID number, sealed (enc:v1:...); the keyed hashes of the sealed numbers (exact matching only); the last four characters kept for display. See docs/plans/d8-foundation.md.
+  ninEnc             String?
+  ninHash            String?
+  ninLast4           String?
+  accountNumberHash  String?
+  accountNumberLast4 String?
+  taxIdHash          String?
+  pensionPinHash     String?
   pfa                String?
   annualRent         Decimal?             @db.Decimal(14, 2) // declared rent for NTA 2025 rent relief
   currentClientId    String?
@@ -2314,6 +2323,8 @@ model Employee {
 
   @@unique([organizationId, employeeNumber])
   @@index([organizationId, status])
+  @@index([organizationId, ninHash])
+  @@index([organizationId, accountNumberHash])
 }
 
 // ─────────────────────────── HR / HRIS RECORDS ───────────────────────────
@@ -8220,6 +8231,31 @@ model SubscriptionEvent {
 }
 
 /// A company administrator's request for a module (People Suite step S2). It changes nothing by itself: platform staff (or a bureau for its own client) approve it, and approving adds the module through the subscription service, which records the history. Only one request per module can wait at a time (a partial unique index in the migration).
+enum DataKeyStatus {
+  ACTIVE
+  RETIRED
+  DESTROYED
+}
+
+/// D8: a company's own data keys (one to seal values, one to hash them), each wrapped by the master key that lives OUTSIDE the database. One ACTIVE row per company; never deleted; wrapped keys never
+/// rewritten except to destroy them. The id is made before the row is, because the wrapped keys are bound to it.
+model OrganizationDataKey {
+  id             String        @id
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id])
+  version        Int
+  wrappedEnc     String
+  wrappedMac     String
+  status         DataKeyStatus @default(ACTIVE)
+  createdBy      String
+  createdAt      DateTime      @default(now())
+  retiredAt      DateTime?
+  destroyedAt    DateTime?
+
+  @@unique([organizationId, version])
+  @@index([organizationId, status])
+}
+
 /// Payroll controls A1: every status a payroll run has passed through, who moved it and why. Append-only (a database trigger refuses any change or removal).
 model RunStatusEvent {
   id             String       @id @default(cuid())
