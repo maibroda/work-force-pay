@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/page";
 import { Payslip } from "@/components/payslip";
 import { PrintButton } from "@/components/print-button";
+import { isRunFrom } from "@/lib/run-status";
 
 export default async function PayslipPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requirePage();
@@ -14,7 +15,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
   const rec = await getPayslip(ctx, id);
   if (!rec) notFound();
   if (ctx.role === "SUPERVISOR") notFound();
-  if (ctx.role === "EMPLOYEE" && !["APPROVED", "LOCKED", "PAID"].includes(rec.run.status)) notFound();
+  if (ctx.role === "EMPLOYEE" && !isRunFrom(rec.run.status, "APPROVED")) notFound();
   await recordSensitiveAccess(ctx, { kind: "PAYSLIP", employeeId: rec.employeeId });
   const org = await db.organization.findUniqueOrThrow({ where: { id: ctx.orgId } });
   return (

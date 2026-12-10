@@ -30,6 +30,7 @@ import {
   runPayrollAction,
   submitRunAction,
 } from "@/app/actions/payroll";
+import { isRunFrom } from "@/lib/run-status";
 
 const CATS = [
   "POPULATION",
@@ -207,7 +208,7 @@ export default async function RunPage({
 
       {recon && <ReconciliationPanel ctx={ctx} view={recon} />}
       {run.type === "REGULAR" && <ClientApprovalPanel ctx={ctx} runId={run.id} />}
-      {["APPROVED", "LOCKED", "PAID"].includes(run.status) && can(ctx.role, "payslip.distribute") && <PayslipDelivery ctx={ctx} runId={run.id} />}
+      {isRunFrom(run.status, "APPROVED") && can(ctx.role, "payslip.distribute") && <PayslipDelivery ctx={ctx} runId={run.id} />}
 
       <Section
         title="Validation categories"

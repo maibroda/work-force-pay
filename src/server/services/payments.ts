@@ -9,6 +9,7 @@ import { recordRunStatus } from "./run-status";
 import { assertNotDemo } from "./demo-guard";
 import { nextNumber } from "./numbering";
 import { EMPLOYER_COST_FIELDS, type EmployerCostField } from "./reports";
+import { isRunFrom } from "@/lib/run-status";
 
 /** The payee of the employee NHF line (it shares the NHF / Medical type with the employer's share); also how that line is recognised for its due date. */
 export const NHF_EMPLOYEE_PAYEE = "Federal Mortgage Bank of Nigeria (employee NHF)";
@@ -190,7 +191,7 @@ export async function generateRemittances(ctx: Ctx, runId: string) {
   await assertNotDemo(ctx.orgId, "a statutory remittance");
   const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId } });
   if (!run) throw new BusinessError("Payroll run not found.");
-  if (!["LOCKED", "PAID"].includes(run.status))
+  if (!isRunFrom(run.status, "LOCKED"))
     throw new BusinessError("Remittances can only be generated from a locked payroll.");
   const existing = await db.statutoryRemittance.count({ where: { runId } });
   if (existing) throw new BusinessError("Remittances already generated for this run.");

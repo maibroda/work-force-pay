@@ -42,6 +42,7 @@
 import { round2, num } from "@/lib/money";
 import { DIMENSIONS } from "@/lib/dimensions";
 import { db } from "./_base";
+import { runStatusesFrom } from "@/lib/run-status";
 
 export type Severity = "ERROR" | "WARN";
 
@@ -173,7 +174,7 @@ export async function checkLedgerIntegrity(orgId: string): Promise<IntegrityRepo
 
       // Every locked payroll run should have posted.
       const posted = new Set(journals.map((j) => j.runId).filter(Boolean));
-      const runs = await tx.payrollRun.findMany({ where: { organizationId: orgId, status: { in: ["LOCKED", "PAID"] } }, select: { id: true, runNumber: true } });
+      const runs = await tx.payrollRun.findMany({ where: { organizationId: orgId, status: { in: runStatusesFrom("LOCKED") } }, select: { id: true, runNumber: true } });
       for (const r of runs) if (!posted.has(r.id)) add("PAYROLL_UNPOSTED", "ERROR", `A locked payroll run has no journal.`, `run ${r.runNumber}`);
 
       // A closed financial year has its income and expense accounts at nil.

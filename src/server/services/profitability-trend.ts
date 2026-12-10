@@ -3,6 +3,7 @@ import { MoneyError, asKobo, koboOrZero, pctToRate, sumKobo, type Kobo, type Rat
 import { addMonths, addProfitLines, isUnprofitable, monthKey, monthRange, profitLine, type CostParts, type ProfitLine } from "@/lib/profitability";
 import { BusinessError, db } from "./_base";
 import { payrollRuleFor } from "./statutory";
+import { runStatusesFrom } from "@/lib/run-status";
 
 /**
  * PROFITABILITY BY MONTH, SITE AND TREND (G6 of the core workflow audit). READ ONLY: it writes nothing, not even an audit entry, and it changes no pay.
@@ -106,7 +107,7 @@ function monthsOf(from: string, to: string): string[] {
  */
 export async function defaultTrendRange(ctx: Ctx, today: Date = new Date()): Promise<{ from: string; to: string }> {
   const latest = await db.payrollRun.findFirst({
-    where: { organizationId: ctx.orgId, status: { in: ["LOCKED", "PAID"] } },
+    where: { organizationId: ctx.orgId, status: { in: runStatusesFrom("LOCKED") } },
     orderBy: [{ period: { year: "desc" } }, { period: { month: "desc" } }],
     select: { period: { select: { year: true, month: true } } },
   });
@@ -126,7 +127,7 @@ export async function profitabilityTrend(ctx: Ctx, opts: TrendOptions): Promise<
   const years = months.map((m) => Number(m.slice(0, 4)));
   const runs = (
     await db.payrollRun.findMany({
-      where: { organizationId: ctx.orgId, status: { in: ["LOCKED", "PAID"] }, period: { year: { gte: Math.min(...years), lte: Math.max(...years) } } },
+      where: { organizationId: ctx.orgId, status: { in: runStatusesFrom("LOCKED") }, period: { year: { gte: Math.min(...years), lte: Math.max(...years) } } },
       select: { id: true, period: { select: { year: true, month: true, endDate: true } } },
     })
   ).filter((r) => wanted.has(monthKey(r.period.year, r.period.month)));

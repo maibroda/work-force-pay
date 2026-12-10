@@ -21,6 +21,7 @@ import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { checkLedgerIntegrity } from "./ledger-integrity";
 import { clientStatement } from "./receipts";
+import { runStatusesFrom } from "@/lib/run-status";
 
 type PeriodFacts = { id: string; name: string; startDate: Date; endDate: Date };
 
@@ -120,7 +121,7 @@ export async function evaluateClose(ctx: Ctx, period: PeriodFacts): Promise<{ ch
     db.clientRefund.count({ where: { organizationId: org, status: "PENDING", refundDate: range } }),
     db.recurringJournal.count({ where: { organizationId: org, active: true, nextRunDate: { lte: period.endDate } } }),
     db.journalDocument.count({ where: { organizationId: org, status: { in: ["DRAFT", "REJECTED"] }, postingDate: range } }),
-    db.payrollRun.findMany({ where: { organizationId: org, status: { in: ["LOCKED", "PAID"] }, period: { endDate: range } }, select: { id: true } }),
+    db.payrollRun.findMany({ where: { organizationId: org, status: { in: runStatusesFrom("LOCKED") }, period: { endDate: range } }, select: { id: true } }),
     db.organization.findUniqueOrThrow({ where: { id: org }, select: { closeChecklistRequired: true } }),
     db.closeChecklistItem.findMany({ where: { periodId: period.id } }),
   ]);

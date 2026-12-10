@@ -8,12 +8,13 @@ import { Empty, FilterBar, FilterField, PageHeader, Section } from "@/components
 import { PrintButton } from "@/components/print-button";
 import { Select } from "@/components/ui/input";
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
+import { runStatusesFrom } from "@/lib/run-status";
 
 export default async function ProformaPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const ctx = await requirePage("client.view");
   const sp = await searchParams;
   const runs = await db.payrollRun.findMany({
-    where: { organizationId: ctx.orgId, status: { in: ["CALCULATED", "PENDING_APPROVAL", "APPROVED", "LOCKED", "PAID"] } },
+    where: { organizationId: ctx.orgId, status: { in: runStatusesFrom("CALCULATED") } },
     include: { period: { select: { name: true, year: true, month: true } } },
     orderBy: [{ period: { year: "desc" } }, { period: { month: "desc" } }, { runNumber: "desc" }],
     take: 40,

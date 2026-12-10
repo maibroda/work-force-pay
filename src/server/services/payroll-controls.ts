@@ -16,6 +16,7 @@ import {
 } from "@/lib/payroll/variance";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { runStatusesFrom } from "@/lib/run-status";
 
 const EXITED = ["TERMINATED", "RESIGNED", "EXITED"];
 
@@ -70,7 +71,7 @@ async function priorRunPeople(client: Tx | typeof db, orgId: string, period: { y
     where: {
       organizationId: orgId,
       type: "REGULAR",
-      status: { in: ["APPROVED", "LOCKED", "PAID"] },
+      status: { in: runStatusesFrom("APPROVED") },
       period: { OR: [{ year: { lt: period.year } }, { year: period.year, month: { lt: period.month } }] },
     },
     orderBy: [{ period: { year: "desc" } }, { period: { month: "desc" } }, { runNumber: "desc" }],

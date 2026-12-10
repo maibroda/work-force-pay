@@ -10,6 +10,7 @@
  */
 import { MODULE_KEYS, MODULES, type ModuleKey } from "@/lib/entitlements/catalogue";
 import { db, type Tx } from "./_base";
+import { runStatusesBefore } from "@/lib/run-status";
 
 export interface Blocker {
   module: ModuleKey;
@@ -35,7 +36,7 @@ interface Spec {
 }
 
 const SPECS: Spec[] = [
-  { module: "payroll", kind: "HARD", model: "payrollRun", where: (organizationId) => ({ organizationId, status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL", "APPROVED"] } }), text: (n) => `${n} ${pl(n, "pay run")} ${be(n)} still in progress (not yet locked or paid). Finish or cancel ${it(n)} first.` },
+  { module: "payroll", kind: "HARD", model: "payrollRun", where: (organizationId) => ({ organizationId, status: { in: runStatusesBefore("LOCKED") } }), text: (n) => `${n} ${pl(n, "pay run")} ${be(n)} still in progress (not yet locked or paid). Finish or cancel ${it(n)} first.` },
   { module: "payroll", kind: "HARD", model: "paymentBatch", where: (organizationId) => ({ organizationId, status: "PENDING" }), text: (n) => `${n} ${pl(n, "payment batch", "payment batches")} ${be(n)} still awaiting confirmation. Confirm or cancel ${it(n)} first.` },
   // a final settlement is a leaver's last pay: hard while it waits for approval or release, soft while it is only being prepared (the HR cycle ends here, in Payroll)
   { module: "payroll", kind: "HARD", model: "exitSettlement", where: (organizationId) => ({ organizationId, status: { in: ["PENDING_APPROVAL", "APPROVED"] } }), text: (n) => `${n} final ${pl(n, "settlement")} ${be(n)} awaiting approval or release. Approve and release, or cancel, ${it(n)} first.` },

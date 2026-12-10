@@ -47,6 +47,7 @@ import { enforceVerifiedRules } from "./statutory-verification";
 import { carryOverFollowUp } from "@/lib/compliance-findings";
 import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "./policy-gate";
 import { enforceAttendanceApproved } from "./attendance-approval";
+import { isRunFrom, runStatusesFrom } from "@/lib/run-status";
 
 const FROZEN_STATUSES = ["APPROVED", "LOCKED", "PAID", "CLOSED"] as const;
 const EXITED = ["TERMINATED", "RESIGNED", "EXITED"];
@@ -1458,7 +1459,7 @@ export async function overrideIssue(ctx: Ctx, issueId: string, reason: string) {
     include: { run: true },
   });
   if (!issue) throw new BusinessError("Validation issue not found.");
-  if (["APPROVED", "LOCKED", "PAID"].includes(issue.run.status))
+  if (isRunFrom(issue.run.status, "APPROVED"))
     throw new BusinessError("Payroll is already approved.");
   if (issue.run.preparedByUserIds.includes(ctx.userId))
     throw new BusinessError("You prepared this payroll, so someone else has to override its validation errors.");
@@ -1801,7 +1802,7 @@ export async function getPayslip(ctx: Ctx, recordId: string) {
 export async function employeePayslips(ctx: Ctx, employeeId: string) {
   if (ctx.role === "EMPLOYEE" && ctx.employeeId !== employeeId) return [];
   return db.payrollRecord.findMany({
-    where: { organizationId: ctx.orgId, employeeId, run: { status: { in: ["APPROVED", "LOCKED", "PAID"] } } },
+    where: { organizationId: ctx.orgId, employeeId, run: { status: { in: runStatusesFrom("APPROVED") } } },
     include: { run: { include: { period: true } } },
     orderBy: { createdAt: "desc" },
   });
