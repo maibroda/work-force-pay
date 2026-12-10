@@ -49,6 +49,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch payroll-controls-a1, one migration: 20270205090000_run_status_events, NOT applied to the dev database)
+
+- **Payroll controls A1: who did each step.** Every change of a payroll's status (calculated, submitted, sent back with its reason, approved, locked, paid) now adds one line to a history that nobody can edit or delete, with the person's user id, their name as it was, and the time. Whoever releases a payment batch is stored the same way (user id, name, time) on the batch. Nothing about pay, tax, deductions, who may approve, or the existing statuses changes: this only records. Batches paid before this change show no releaser, and the history starts from this change.
+- Not in A1 yet: the new status names (Reviewed, Reconciled, Archived) and the screen that shows the history. They wait on the founder's answers to plan questions 1, 3 and 4.
+- Migration is additive (one table with a database trigger that refuses changes and deletions, three nullable columns on PaymentBatch) with a `down.sql`. Tested on the test database only.
+
 ## Not yet merged (branch survey-group-order, no migration)
 
 - **Survey results no longer depend on the order the database returns people in.** A survey broken down by site (or role, department or state) could occasionally show the wrong group: the combined answers of the groups too small to show were attached to whichever small group came first, and if that was the "No group" bucket (ten or more people) it looked large enough to show and carried other groups' figures under its own name. **No threshold changed:** a group still needs ten invited and five answers, applied before anything is displayed. Groups now have a fixed order (by name, "No group" last), and the combined answers ride on a group that is itself too small to show. Found from a CI failure of `survey-engagement-a2`; see `docs/known-issues.md` KI-2.

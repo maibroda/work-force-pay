@@ -5,6 +5,7 @@ import { remittanceDueInfo, type DueInfo, type PayeTiming } from "@/lib/paye-dat
 import { totalOf } from "@/lib/payroll/pay-inputs";
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
+import { recordRunStatus } from "./run-status";
 import { assertNotDemo } from "./demo-guard";
 import { nextNumber } from "./numbering";
 import { EMPLOYER_COST_FIELDS, type EmployerCostField } from "./reports";
@@ -99,10 +100,11 @@ export async function markBatchPaid(ctx: Ctx, batchId: string) {
         where: { id: t.id },
         data: { status: "PAID", bankReference: `${b.batchNumber}-${t.id.slice(-6).toUpperCase()}` },
       });
-    await tx.paymentBatch.update({ where: { id: batchId }, data: { status: "PAID" } });
+    await tx.paymentBatch.update({ where: { id: batchId }, data: { status: "PAID", paidBy: ctx.name, paidByUserId: ctx.userId, paidAt: new Date() } });
     const unpaid = await tx.paymentBatch.count({ where: { runId: b.runId, status: { not: "PAID" } } });
     if (!unpaid) {
       await tx.payrollRun.update({ where: { id: b.runId }, data: { status: "PAID" } });
+      await recordRunStatus(tx, ctx, { runId: b.runId, from: b.run.status, to: "PAID" });
       if (b.run.type === "REGULAR")
         // A period Finance has already closed stays closed.
         await tx.payrollPeriod.updateMany({

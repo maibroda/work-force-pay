@@ -1,0 +1,59 @@
+# D8 foundation: field encryption, per-client hashes, masked display
+
+Status: **plan for the founder's "go". Nothing built.** Written 2026-12-10. It narrows `docs/field-encryption-plan.md` (the full proposal) to the part the founder ordered FIRST on 2026-12-09: key handling, an encrypt/decrypt helper, per-client HMAC hash columns and masked display. Key rotation, back-filling the old values and masking the audit log can follow. Bulk onboarding 3b (the staff) is built on top and must not store a NIN or a bank number in plain text.
+
+## 1. Task restated
+
+Make it possible to store a sensitive personal value (NIN, bank account number, later tax ID, pension PIN and ID-document numbers) so that a stolen database dump or backup cannot read it, while the application can still (a) show it masked, (b) check two people do not share one value, and (c) pay from it. Existing data is not touched in this step.
+
+## 2. What exists (read, not changed)
+
+- `docs/field-encryption-plan.md`: the full proposal and its four open decisions (key host, key per client, scope, account search).
+- `src/lib/document-crypto.ts`: AES-256-GCM for stored files with a 32-byte key from the environment (`DOCUMENT_ENCRYPTION_KEY`). The same pattern (key from the environment, never in the repository, fails closed when missing) is reused here, but the document key is NOT reused for fields.
+- `src/server/services/sensitive-access.ts`: the record of who looked at sensitive values (audit action `SENSITIVE_VIEW`). Reuse it for "reveal needs a role and a reason".
+- Plain-text today: `Employee.accountNumber`, `taxId`, `pensionPin`; the same three on `PayrollRecord`; `PaymentTransaction.accountNumber`; `User.totpSecret`. There is NO NIN column on `Employee`. The staged onboarding file already holds NINs encrypted with the document key.
+- The database client is a single `PrismaClient` in `src/lib/db.ts` (driver adapter), so a Prisma client extension is possible but untried here.
+- The founder's D8 decision (2026-12-04): AES-256-GCM envelope encryption, a data key per client wrapped by a master key, a fresh nonce per value, key version stored with the value, HMAC-SHA-256 with a per-client key for exact matching, last four kept for display, no partial search, masked by default, reveal needs a role and a reason.
+
+## 3. Proposed slices (each stops for "go"; slices 1, 3 and 4 are code only, slice 2 has a migration)
+
+**D8-1. The pure library (no database, no migration).** `src/lib/field-crypto.ts`.
+- Value format `enc:v1:<keyVersion>:<nonce>:<tag>:<ciphertext>` in the existing text column. A value without `enc:` is plain (old) and is returned as it is.
+- Bound to its place: the company id and the column name (for example `org123|Employee.nin`) are mixed in as associated data, so a copied ciphertext fails in another company or column. I recommend NOT binding the row id: a batch insert would need every id known first, and the company and column already stop the useful swaps. Say if you want the row id too.
+- `hashFor(orgKey, kind, value)`: HMAC-SHA-256 of the value after it is tidied (spaces, dashes, case), with a different derived key per company AND per kind, so one company's hash of a number says nothing about another's and a NIN hash is never comparable with a bank-account hash. `last4(value)` and `maskLast4(value)` for display.
+- Tests first: round trip; one changed bit fails; wrong key fails; wrong company fails; wrong column fails; plain values pass through; an old key version still reads after a new one is added; the same number in two companies gives different hashes; spaces and dashes do not change the hash; the key never appears in an error message.
+
+**D8-2. Key handling (one additive migration with `down.sql`, your separate go to apply).**
+- `KeyProvider` with one implementation now: the master key from the environment (`FIELD_MASTER_KEY`, base64, 32 bytes, with a version). A cloud key service can replace it later without touching callers. This is your decision 1 below.
+- Table `OrganizationDataKey` (company, key version, the encryption key and the hash key, each wrapped by the master key, status ACTIVE / RETIRED / DESTROYED, created, who). One ACTIVE row per company, made on first use. Destroying a company's keys is the "crypto-shredding" exit.
+- Fails closed: if the master key is missing or wrong, anything that needs it errors loudly and is logged; it never writes plain text as a fallback and never returns blank.
+- Tests: first use creates one key set; two concurrent first uses still give one; a rotated master key version still unwraps old keys; a retired key still reads; a destroyed key refuses; a company cannot read another's key rows.
+
+**D8-3. Per-client hash and last-four columns (additive migration, can ride with D8-2).** Nullable columns on `Employee`: `ninEnc`, `ninHash`, `ninLast4`, `accountNumberHash`, `accountNumberLast4`, `taxIdHash`, `pensionPinHash`, with an index on (company, hash). Nothing existing is altered; old rows stay empty until a later back-fill. "Exact duplicate" and "possible duplicate" checks for onboarding and the ghost-worker check of the payroll-controls plan compare hashes, never plain values.
+
+**D8-4. Masked display and reveal.** One display helper (`••••••1234`) used by the onboarding preview and batch screens first. Reveal reuses `sensitive-access.ts`: a permission, a reason of at least a sentence, and the audit entry. No partial search, no search by part of a number.
+
+**Deliberately NOT in the foundation:** turning on encryption for the existing columns; the Prisma extension that decrypts on read everywhere; the back-fill; key rotation job; masking the old audit entries; TOTP secrets. These follow as D8-5 onward.
+
+## 4. The problem that decides how 3b can store a bank number
+
+Payroll copies the bank account number from `Employee` into every `PayrollRecord` and `PaymentTransaction`, and the bank file reads it from there (about 143 uses in 31 files). If 3b wrote an encrypted value into `Employee.accountNumber` before everything that reads it can decrypt, the next payment file would contain ciphertext. Two safe orders:
+
+- **A (recommended).** Build D8-1 to D8-4, then a small D8-5: the Prisma extension that decrypts those three models' values on read (tolerant of plain), switched on and proven by a test that runs a whole payroll, bank file and payslip with an encrypted account number. Only then does 3b write encrypted bank numbers. The NIN has no existing readers, so 3b can store it in the new encrypted column at once.
+- **B.** 3b stores the NIN encrypted and holds the bank details in the encrypted staging file until D8-5 exists; staff are then posted without a bank account and the account is added by the normal, approved bank-detail change. Slower for the user, no extension needed first.
+
+Risk to prove early: I have not yet shown that a Prisma result extension also decrypts values loaded through nested `include`s. A one-hour spike with a test comes first in D8-5; if it fails, the decrypt moves into the few services that read these fields.
+
+## 5. Migrations, security impact, risks
+
+- D8-2/D8-3: additive only (one table, nullable columns, indexes), reversible by `down.sql`; tested on the test database; applied to development only on your go.
+- Security: closes plain-text storage for new values; no new permission; reveal is permissioned and logged. It does NOT protect against someone who can run the application, only against a stolen dump or backup.
+- **Losing the master key loses the data for good.** Before any real data is encrypted: the key is stored in two places you control, and the restore check is rehearsed with the key. Development and test keys are generated per environment and never committed.
+- Synthetic data only in every test and fixture.
+
+## 6. Questions for the founder
+
+1. **Where does the master key live for now?** Recommended: an environment variable on whichever server runs it, behind the `KeyProvider` interface, moving to a cloud key service when a host is chosen. This is decision 1 of `field-encryption-plan.md` and it is still open.
+2. Bind the ciphertext to the company and column only (recommended) or also to the row?
+3. Order A or B for the bank number in 3b?
+4. Is D8-1 to D8-4 (library, keys, hash columns, masking) the slice you want first, with the existing columns left for D8-5?
