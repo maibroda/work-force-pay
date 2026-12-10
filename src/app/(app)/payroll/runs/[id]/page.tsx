@@ -9,6 +9,8 @@ import { attendanceWaiting } from "@/server/services/attendance-approval";
 import { StatutoryNotice } from "@/components/statutory-notice";
 import { ReconciliationPanel } from "./reconciliation-panel";
 import { TieOutPanel } from "./tie-out-panel";
+import { ExceptionPanel } from "./exception-panel";
+import { liveExceptionForRun, soleOperatorEligibility } from "@/server/services/sole-operator";
 import { paymentStateOfRun, tieOutFigures } from "@/server/services/payroll-tie-out";
 import { mayReviewOwnPayroll } from "@/server/services/payroll-staff";
 import { PayslipDelivery } from "./payslip-delivery";
@@ -72,6 +74,8 @@ export default async function RunPage({
   const posted = isRunFrom(run.status, "LOCKED");
   const tieFigures = posted ? await tieOutFigures(ctx.orgId, id) : null;
   const payState = posted ? await paymentStateOfRun(ctx.orgId, id) : null;
+  const soleException = await liveExceptionForRun(ctx.orgId, id);
+  const soleEligibility = can(ctx.role, "payroll.exception.request") ? await soleOperatorEligibility(ctx.orgId, ctx.userId) : { eligible: false, problems: [] as string[] };
   const mine = run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId;
   const preparedHere = run.preparedByUserIds.includes(ctx.userId);
   const reviewRequired = await payrollReviewRequired(ctx.orgId);
@@ -176,6 +180,7 @@ export default async function RunPage({
         {run.submittedBy ? ` · submitted by ${run.submittedBy} on ${fmtDate(run.submittedAt)}` : ""}
         {run.approvedBy ? ` · approved by ${run.approvedBy}${run.approvedAt ? ` on ${fmtDate(run.approvedAt)}` : ""}` : ""}
         {run.status === "PENDING_APPROVAL" && mine ? " · you prepared or submitted this payroll, so someone else has to approve it" : ""}
+        {run.selfApprovedException ? " · approved by the person who prepared it under the sole-operator exception: an independent review must follow" : ""}
         {run.status === "CALCULATED" && reviewRequired ? " · this company requires the payroll to be reviewed before it is submitted (by someone other than the preparer, unless the company is small enough for the preparer to do it)" : ""}
       </p>
       <StatGrid cols={6}>
@@ -231,6 +236,7 @@ export default async function RunPage({
       )}
 
       {recon && <ReconciliationPanel ctx={ctx} view={recon} />}
+      <ExceptionPanel ctx={ctx} run={run} exception={soleException} eligible={soleEligibility.eligible} problems={soleEligibility.problems} today={new Date().toISOString().slice(0, 10)} />
       {tieFigures && payState && <TieOutPanel ctx={ctx} run={run} figures={tieFigures} paymentState={payState} />}
       {run.type === "REGULAR" && <ClientApprovalPanel ctx={ctx} runId={run.id} />}
       {isRunFrom(run.status, "APPROVED") && can(ctx.role, "payslip.distribute") && <PayslipDelivery ctx={ctx} runId={run.id} />}

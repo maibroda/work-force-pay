@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-320 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+321 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -329,6 +329,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | reconciliationRequired | Boolean |  | Whether a payroll must be reconciled to the previous one and signed off before it can be submitted for approval. |
 | payrollReviewRequired | Boolean |  | Whether a payroll must be reviewed by someone other than its preparer before it can be submitted for approval. Only the platform administrator changes it. |
 | tenantOwnerDesignations | → TenantOwnerDesignation[] |  |  |
+| approvalExceptions | → ApprovalException[] |  |  |
 | varianceHeadcountPct | Decimal |  | Payroll variance checks against the previous payroll: a change beyond these needs a written explanation before submission. |
 | varianceEmployeePct | Decimal |  |  |
 | varianceTotalPct | Decimal |  |  |
@@ -2847,6 +2848,8 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | reviewedByUserId | String |  |  |
 | reviewedAt | DateTime |  |  |
 | selfReviewed | Boolean |  | The preparer reviewed their own run (small companies only; the rule that sets it comes in a later step). |
+| selfApprovedException | Boolean |  | Approved by the person who prepared it under the sole-operator exception (one payroll user only). An independent review must follow: see ApprovalException. |
+| approvalExceptions | → ApprovalException[] |  |  |
 | tieOutBy | String |  | The three-way tie-out (net pay on the payslips, net salaries payable in the ledger, net pay in the bank payments, equal to the kobo): who recorded it, when, and the three figures. Set only by the tie-out service, which also moves the payroll to Reconciled. NOT the older reconciledBy/reconciledAt, which is the comparison with the previous payroll. |
 | tieOutByUserId | String |  |  |
 | tieOutAt | DateTime |  |  |
@@ -7994,6 +7997,39 @@ The company's Tenant Owner (payroll governance step 3a): a DESIGNATION held by o
 | endedByUserId | String |  |  |
 | endKind | String |  | TRANSFERRED (handed to another administrator), REASSIGNED (the owner had lost access) or REVOKED (no owner now). |
 | endReason | String |  |  |
+
+### ApprovalException
+
+The sole-operator exception (payroll governance step 3b): approval authority over ONE payroll run for the Tenant Owner of a company with exactly one person who can run payroll. It changes no permanent permission and is not counted as a payroll user. ACTIVE until used or revoked; USED once the payroll was approved under it, when an independent review falls due within five working days. Rows are never deleted; a database trigger refuses it and any rewriting of who asked, when, why and what they acknowledged.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| runId | String | yes |  |
+| run | → PayrollRun |  |  |
+| requestedByUserId | String | yes |  |
+| requestedBy | String | yes |  |
+| requestedAt | DateTime |  |  |
+| reason | String | yes |  |
+| acknowledgement | String | yes | The words the owner acknowledged. |
+| controlUserCount | Int | yes | How many people could run payroll when it was granted (always 1). |
+| calculationCount | Int | yes | The run's calculation count when granted: figures calculated afterwards are not covered. |
+| status | String | yes | ACTIVE \| USED \| REVOKED |
+| live | Boolean |  | true while ACTIVE, or USED and the approval still stands; null once revoked or the approval was withdrawn. Unique with the run: one live exception per payroll. |
+| usedAt | DateTime |  |  |
+| revokedAt | DateTime |  |  |
+| revokedBy | String |  |  |
+| revokedByUserId | String |  |  |
+| revokeReason | String |  |  |
+| reviewStatus | String |  | OUTSTANDING \| COMPLETED \| CANCELLED (the approval was withdrawn). Set when the exception is used. |
+| reviewDueOn | String |  | The last day for the independent review (YYYY-MM-DD): five working days after the approval. |
+| reviewedAt | DateTime |  |  |
+| reviewedBy | String |  |  |
+| reviewedByUserId | String |  |  |
+| reviewOutcome | String |  | CONFIRMED \| CONCERNS |
+| reviewNotes | String |  |  |
 
 ## Fixed sets of values
 

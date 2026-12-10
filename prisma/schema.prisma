@@ -977,6 +977,7 @@ model Organization {
   /// Whether a payroll must be reviewed by someone other than its preparer before it can be submitted for approval. Only the platform administrator changes it.
   payrollReviewRequired     Boolean                    @default(false)
   tenantOwnerDesignations   TenantOwnerDesignation[]
+  approvalExceptions        ApprovalException[]
   /// Payroll variance checks against the previous payroll: a change beyond these needs a written explanation before submission.
   varianceHeadcountPct      Decimal                    @default(5) @db.Decimal(5, 2)
   varianceEmployeePct       Decimal                    @default(20) @db.Decimal(5, 2)
@@ -4019,6 +4020,9 @@ model PayrollRun {
   reviewedAt                     DateTime?
   /// The preparer reviewed their own run (small companies only; the rule that sets it comes in a later step).
   selfReviewed                   Boolean       @default(false)
+  /// Approved by the person who prepared it under the sole-operator exception (one payroll user only). An independent review must follow: see ApprovalException.
+  selfApprovedException          Boolean       @default(false)
+  approvalExceptions             ApprovalException[]
   /// The three-way tie-out (net pay on the payslips, net salaries payable in the ledger, net pay in the bank payments, equal to the kobo): who recorded it, when, and the three figures.
   /// Set only by the tie-out service, which also moves the payroll to Reconciled. NOT the older reconciledBy/reconciledAt, which is the comparison with the previous payroll.
   tieOutBy                       String?
@@ -10756,4 +10760,47 @@ model TenantOwnerDesignation {
 
   @@unique([organizationId, current])
   @@index([organizationId, designatedAt])
+}
+
+/// The sole-operator exception (payroll governance step 3b): approval authority over ONE payroll run for the Tenant Owner of a company with exactly one person who can run payroll.
+/// It changes no permanent permission and is not counted as a payroll user. ACTIVE until used or revoked; USED once the payroll was approved under it, when an independent review
+/// falls due within five working days. Rows are never deleted; a database trigger refuses it and any rewriting of who asked, when, why and what they acknowledged.
+model ApprovalException {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  runId             String
+  run               PayrollRun   @relation(fields: [runId], references: [id])
+  requestedByUserId String
+  requestedBy       String
+  requestedAt       DateTime     @default(now())
+  reason            String
+  /// The words the owner acknowledged.
+  acknowledgement   String
+  /// How many people could run payroll when it was granted (always 1).
+  controlUserCount  Int
+  /// The run's calculation count when granted: figures calculated afterwards are not covered.
+  calculationCount  Int
+  /// ACTIVE | USED | REVOKED
+  status            String
+  /// true while ACTIVE, or USED and the approval still stands; null once revoked or the approval was withdrawn. Unique with the run: one live exception per payroll.
+  live              Boolean?
+  usedAt            DateTime?
+  revokedAt         DateTime?
+  revokedBy         String?
+  revokedByUserId   String?
+  revokeReason      String?
+  /// OUTSTANDING | COMPLETED | CANCELLED (the approval was withdrawn). Set when the exception is used.
+  reviewStatus      String?
+  /// The last day for the independent review (YYYY-MM-DD): five working days after the approval.
+  reviewDueOn       String?
+  reviewedAt        DateTime?
+  reviewedBy        String?
+  reviewedByUserId  String?
+  /// CONFIRMED | CONCERNS
+  reviewOutcome     String?
+  reviewNotes       String?
+
+  @@unique([runId, live])
+  @@index([organizationId, reviewStatus])
 }
