@@ -70,7 +70,7 @@ beforeAll(async () => {
   await enableBureau(staff.founder);
   const dss = await db.organization.findUniqueOrThrow({ where: { code: "DSS" } });
   await db.$transaction((tx) => copyStatutoryRules(tx, dss.id, bureauId));
-  demo = await buildDemoClient(staff, { name: `Policy Gate Facilities ${uid()}`, code: `PG${uid()}${uid()}` });
+  demo = await buildDemoClient(staff, { name: `Policy Gate Facilities ${uid()}`, code: `PG${uid()}` });
   await finishDemoMonth(demo);
   // The client's payroll rules are copies of the shared demonstration company's, and other tests leave far-future versions of their own there (leave pay 10%, another averaging method). The values a review approves are compared with EVERY
   // version in force today or later, so keep only what is in force today: this test is about the gate, not about what other tests left behind (found in CI, where those versions are present).

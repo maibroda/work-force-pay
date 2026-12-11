@@ -47,7 +47,7 @@ async function world() {
   const otherAdmin = await person(other.org.id, "COMPANY_ADMIN", "rival");
   await enableBureau(otherAdmin);
   const onboard = (name = `Client ${uid()}`, over: Record<string, unknown> = {}) =>
-    onboardClient(admin, { name, code: `C${uid()}${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12, perEmployeeRate: 1500, monthlyMinimum: 50000, onboardingFee: 100000, ...over } as never);
+    onboardClient(admin, { name, code: `C${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12, perEmployeeRate: 1500, monthlyMinimum: 50000, onboardingFee: 100000, ...over } as never);
   return { t, admin, officer, auditor, hr, rule, other, otherAdmin, onboard };
 }
 

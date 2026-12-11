@@ -27,7 +27,7 @@ async function world() {
   const founder = await person(t.org.id, "COMPANY_ADMIN", "founder");
   const finance = await person(t.org.id, "FINANCE", "finance");
   await enableBureau(founder);
-  const { client } = await onboardClient(founder, { name: "Acme Ltd", code: `P${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
+  const { client } = await onboardClient(founder, { name: "Acme Ltd", code: `P${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
   const inClient = (c: Ctx): Ctx => ({ ...c, orgId: client.id, homeOrgId: t.org.id });
   const admin = inClient(founder);
   const fin = inClient(finance);
@@ -82,7 +82,7 @@ describe("inviting the client's people", () => {
     const t = await isolatedOrg();
     const founder = await person(t.org.id, "COMPANY_ADMIN", "founder");
     await enableBureau(founder);
-    const { client } = await onboardClient(founder, { name: "Beta", code: `Q${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
+    const { client } = await onboardClient(founder, { name: "Beta", code: `Q${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
     const admin: Ctx = { ...founder, orgId: client.id, homeOrgId: t.org.id };
     await expect(setClientApprovalRequired(admin, true)).rejects.toThrow(/Invite the client's approver first/);
     await inviteClientUser(admin, { name: "Approver", email: `a.${uid()}@beta.test`, role: "CLIENT_APPROVER" });
@@ -102,7 +102,7 @@ describe("what the client's people can reach", () => {
     expect(can("CLIENT_HR", "portal.approve")).toBe(false);
     expect(can("CLIENT_HR", "portal.view")).toBe(true);
     // not into the bureau, not into another client
-    const other = await onboardClient(w.founder, { name: "Other", code: `O${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
+    const other = await onboardClient(w.founder, { name: "Other", code: `O${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
     const me = { id: w.approver.userId, organizationId: w.client.id, role: w.approver.role };
     expect(await mayWorkIn(me, w.client.id)).toBe(true);
     expect(await mayWorkIn(me, w.t.org.id)).toBe(false);

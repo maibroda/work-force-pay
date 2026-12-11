@@ -153,7 +153,7 @@ describe("what is due across clients", () => {
     const founder = await person(t.org.id, "COMPANY_ADMIN", "founder");
     const officer = await person(t.org.id, "PAYROLL_ADMIN", "officer");
     await enableBureau(founder);
-    const mk = async (name: string) => (await onboardClient(founder, { name, code: `D${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never)).client;
+    const mk = async (name: string) => (await onboardClient(founder, { name, code: `D${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never)).client;
     const a = await mk("Alpha");
     const b = await mk("Beta");
     const fmt = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
