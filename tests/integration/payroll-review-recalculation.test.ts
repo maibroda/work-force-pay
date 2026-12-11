@@ -45,8 +45,16 @@ describe("recalculating a reviewed payroll", () => {
     await reviewRun(reviewer, run.id);
     expect(await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({ status: "REVIEWED", reviewedByUserId: reviewer.userId });
 
+    // a sole-operator exception asked for on these figures (written straight into the table: this company has many payroll users, so the service would refuse it)
+    const reviewed = await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
+    await db.approvalException.create({
+      data: { organizationId: reviewed.organizationId, runId: run.id, requestedByUserId: payroll.userId, requestedBy: payroll.name, reason: "Test", acknowledgement: "Test", controlUserCount: 1, calculationCount: reviewed.calculationCount, status: "ACTIVE", live: true },
+    });
+
     await runPayroll(payroll, period.id); // the figures are calculated again
     const after = await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
+    // ... which ends the exception: it covered the old figures only
+    expect(await db.approvalException.findFirstOrThrow({ where: { runId: run.id } })).toMatchObject({ status: "REVOKED", live: null });
     expect(after).toMatchObject({ status: "CALCULATED", reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false });
     const events = await db.runStatusEvent.findMany({ where: { runId: run.id }, orderBy: { createdAt: "asc" } });
     expect(events.slice(-3).map((e) => `${e.fromStatus ?? "-"}>${e.toStatus}`)).toEqual(["DRAFT>CALCULATED", "CALCULATED>REVIEWED", "REVIEWED>CALCULATED"]);

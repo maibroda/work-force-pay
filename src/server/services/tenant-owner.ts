@@ -11,6 +11,7 @@
 import type { Ctx } from "@/lib/auth/context";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { revokeActiveExceptions } from "./approval-exception-store";
 
 export type OwnerStatus = "NONE" | "OK" | "NEEDS_REASSIGNING";
 
@@ -54,6 +55,7 @@ export async function designateOwner(ctx: Ctx, userId: string, confirmed: boolea
         where: { id: cur.owner.id },
         data: { current: null, endedAt: new Date(), endedBy: ctx.name, endedByUserId: ctx.userId, endKind: "REASSIGNED", endReason: "The owner no longer held active Company Administrator access." },
       });
+      await revokeActiveExceptions(ctx, "The Tenant Owner changed, so exceptions asked for by the previous owner no longer apply.", { tx });
     }
     await tx.tenantOwnerDesignation.create({
       data: {
@@ -87,6 +89,7 @@ export async function transferOwnership(ctx: Ctx, toUserId: string, confirmed: b
   const next = await eligibleAdmin(ctx.orgId, toUserId);
   await db.$transaction(async (tx) => {
     await tx.tenantOwnerDesignation.update({ where: { id: owner.id }, data: { current: null, endedAt: new Date(), endedBy: ctx.name, endedByUserId: ctx.userId, endKind: "TRANSFERRED", endReason: why } });
+    await revokeActiveExceptions(ctx, "The Tenant Owner changed, so exceptions asked for by the previous owner no longer apply.", { tx });
     await tx.tenantOwnerDesignation.create({
       data: {
         organizationId: ctx.orgId,
@@ -110,6 +113,7 @@ export async function revokeOwnership(ctx: Ctx, reason: string) {
   if (ctx.userId !== cur.owner.userId && ctx.role !== "SUPER_ADMIN") throw new BusinessError("Only the current owner can end the company's ownership.");
   await db.$transaction(async (tx) => {
     await tx.tenantOwnerDesignation.update({ where: { id: cur.owner!.id }, data: { current: null, endedAt: new Date(), endedBy: ctx.name, endedByUserId: ctx.userId, endKind: "REVOKED", endReason: why } });
+    await revokeActiveExceptions(ctx, "The company has no Tenant Owner now, so exceptions no longer apply.", { tx });
     await logAudit(ctx, { action: "TENANT_OWNER_REVOKED", entity: "Organization", entityId: ctx.orgId, oldValue: { ownerUserId: cur.owner!.userId }, reason: why }, tx);
   });
 }

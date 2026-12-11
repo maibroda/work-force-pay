@@ -8,6 +8,7 @@ import { ROLE_PERMISSIONS } from "@/lib/auth/permissions";
 import { holdsPayrollControl, smallCompanyStatus, type SmallCompanyStatus } from "@/lib/payroll/small-company";
 import { db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { revokeActiveExceptions } from "./approval-exception-store";
 
 const CONTROL_ROLES = (Object.keys(ROLE_PERMISSIONS) as Role[]).filter((r) => holdsPayrollControl(r));
 
@@ -44,6 +45,10 @@ export async function trackingEligibility<T>(ctx: Ctx, cause: string, change: ()
   const after = smallCompanyStatus((await payrollControlStaff(ctx.orgId)).length);
   if (before.count !== after.count) {
     await logAudit(ctx, { action: "PAYROLL_SMALL_COMPANY_CHANGED", entity: "Organization", entityId: ctx.orgId, oldValue: { ...brief(before) }, newValue: { before: brief(before), after: brief(after), cause } });
+    // The sole-operator exception needs exactly ONE person who can run payroll. The moment that stops being true, every exception not yet used ends; approvals already given stand.
+    if (after.count !== 1) {
+      await revokeActiveExceptions(ctx, after.count > 1 ? "A second person who can run payroll became active, so the sole-operator exception no longer applies." : "Nobody can run payroll now, so the sole-operator exception no longer applies.");
+    }
   }
   return result;
 }

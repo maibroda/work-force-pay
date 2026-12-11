@@ -6,6 +6,7 @@ import * as pr from "@/server/services/payroll";
 import * as controls from "@/server/services/payroll-controls";
 import * as pay from "@/server/services/payments";
 import * as tieOut from "@/server/services/payroll-tie-out";
+import * as soleOp from "@/server/services/sole-operator";
 import * as stat from "@/server/services/statutory";
 const act = actFor("payroll.ts");
 
@@ -307,6 +308,25 @@ export async function recordTieOutAction(id: string) {
     },
     ["/payroll", "/payments"],
   );
+}
+const ticked = (x: unknown) => x === true || x === "on" || x === "true";
+export async function requestExceptionAction(runId: string, v: V) {
+  return act("payroll.exception.request", async (ctx) => {
+    await soleOp.requestException(ctx, runId, ticked(v.acknowledged), String(v.reason ?? ""));
+    return { message: "Exception granted for this payroll only. You can now submit and approve it; an independent review must follow within five working days." };
+  }, ["/payroll"]);
+}
+export async function cancelExceptionAction(exceptionId: string, reason?: string) {
+  return act("payroll.exception.request", async (ctx) => {
+    await soleOp.cancelException(ctx, exceptionId, reason ?? "");
+    return { message: "Exception cancelled." };
+  }, ["/payroll"]);
+}
+export async function completeExceptionReviewAction(exceptionId: string, v: V) {
+  return act("payroll.review", async (ctx) => {
+    await soleOp.completeIndependentReview(ctx, exceptionId, v.outcome === "CONCERNS" ? "CONCERNS" : "CONFIRMED", String(v.notes ?? ""));
+    return { message: "Independent review recorded." };
+  }, ["/payroll"]);
 }
 export async function setVariancePolicyAction(v: V) {
   return act(

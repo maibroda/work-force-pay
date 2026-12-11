@@ -37,6 +37,8 @@ import { recentBankChanges } from "./change-requests";
 import { CLIENT_MISMATCH, LOCATION_MISMATCH } from "./operations";
 import { payrollReviewRequired, submissionBlockers, varianceIssues } from "./payroll-controls";
 import { mayReviewOwnPayroll } from "./payroll-staff";
+import { markExceptionUsed, selfApprovalAuthority } from "./sole-operator";
+import { withdrawExceptionsForRun } from "./approval-exception-store";
 import { loadSickPay, loadWithdrawnSickPay, sickDaysAlreadyPaid, allowanceDaysAlreadyPaid } from "./sick-pay";
 import { holidayPaidAndWorkedFinding, holidayPaidByDate, loadHolidayPay } from "./holiday-pay";
 import { escalatedAdjustments, loadAdjustmentPay, markAdjustmentsApplied } from "./holiday-adjustments";
@@ -834,8 +836,11 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
           reviewedByUserId: null,
           reviewedAt: null,
           selfReviewed: false,
+          selfApprovedException: false,
         },
       });
+      // figures calculated again: an exception asked for on the old ones no longer applies, and an approval given under one is withdrawn
+      if (isRecalc) await withdrawExceptionsForRun(ctx, runId, "The payroll was recalculated, so the figures the owner acknowledged no longer stand.", tx);
       await tx.payrollPeriod.update({ where: { id: period.id }, data: { status: "PENDING_VALIDATION" } });
       if (!isRecalc) await recordRunStatus(tx, ctx, { runId, from: null, to: "DRAFT" });
       await recordRunStatus(tx, ctx, { runId, from: isRecalc ? statusBefore : "DRAFT", to: "CALCULATED", reason: isRecalc ? "Recalculated" : null });
@@ -1345,7 +1350,8 @@ export async function submitForApproval(ctx: Ctx, runId: string) {
   const run = await getRun(ctx, runId);
   if (run.status !== "CALCULATED" && run.status !== "REVIEWED")
     throw new BusinessError("Only a calculated payroll can be submitted for approval.");
-  if (run.status === "CALCULATED" && (await payrollReviewRequired(ctx.orgId)))
+  // The sole-operator exception stands in for the review nobody else can do: the owner, the company's one payroll user, with a live exception for this payroll's current figures.
+  if (run.status === "CALCULATED" && (await payrollReviewRequired(ctx.orgId)) && !(await selfApprovalAuthority(ctx, run)))
     throw new BusinessError("This company requires a payroll to be reviewed by someone else before it is submitted for approval.");
   await enforceVerifiedRules(ctx, run.period.endDate, "submit");
   await enforcePolicyGate(ctx, "submit", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
@@ -1372,11 +1378,15 @@ export async function approveRun(ctx: Ctx, runId: string) {
   const run = await getRun(ctx, runId);
   if (run.status !== "PENDING_APPROVAL")
     throw new BusinessError("Payroll must be submitted for approval first.");
-  if (run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId)
-    throw new BusinessError("You prepared or submitted this payroll, so someone else has to approve it.");
+  const bound = run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId;
   // a payroll its preparer reviewed themselves (small companies only) is approved by someone else, even if the list of preparers no longer names them
-  if (run.selfReviewed && run.reviewedByUserId === ctx.userId)
-    throw new BusinessError("You reviewed this payroll yourself, so someone else has to approve it.");
+  const selfReviewer = run.selfReviewed && run.reviewedByUserId === ctx.userId;
+  // The ONE way through: the sole-operator exception (the owner, the company's only payroll user, with a live exception for this payroll's current figures, checked again now).
+  const exception = bound || selfReviewer ? await selfApprovalAuthority(ctx, run) : null;
+  if (!exception) {
+    if (bound) throw new BusinessError("You prepared or submitted this payroll, so someone else has to approve it.");
+    if (selfReviewer) throw new BusinessError("You reviewed this payroll yourself, so someone else has to approve it.");
+  }
   await enforceVerifiedRules(ctx, run.period.endDate, "approve");
   await enforcePolicyGate(ctx, "approve", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   await enforceAttendanceApproved(ctx.orgId, run.period); // attendance approval (audit gap G1): a hard stop, no override; only when the company has switched approval on
@@ -1388,8 +1398,9 @@ export async function approveRun(ctx: Ctx, runId: string) {
   await db.$transaction(async (tx) => {
     await tx.payrollRun.update({
       where: { id: runId },
-      data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, approvedAt: new Date() },
+      data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, approvedAt: new Date(), ...(exception ? { selfApprovedException: true } : {}) },
     });
+    if (exception) await markExceptionUsed(ctx, exception.id, runId, tx);
     if (run.type === "REGULAR")
       await tx.payrollPeriod.update({
         where: { id: run.periodId },
@@ -1422,8 +1433,9 @@ export async function sendRunBack(ctx: Ctx, runId: string, reason: string, audit
   await db.$transaction(async (tx) => {
     await tx.payrollRun.update({
       where: { id: runId },
-      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null, reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false },
+      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null, reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false, selfApprovedException: false },
     });
+    await withdrawExceptionsForRun(ctx, runId, "The payroll was returned for correction.", tx);
     if (run.type === "REGULAR")
       await tx.payrollPeriod.update({
         where: { id: run.periodId },
