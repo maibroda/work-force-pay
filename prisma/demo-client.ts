@@ -131,7 +131,7 @@ export async function finishDemoMonth(d: Awaited<ReturnType<typeof buildDemoClie
   await signOffReconciliation(d.officer, d.run.id, "First payroll for this client; opening run");
   await reviewRun(d.reviewer, d.run.id); // a client onboarded by the bureau requires review: the reviewer checks the officer's payroll before it is submitted
   await submitForApproval(d.officer, d.run.id);
-  await approveRun(d.reviewer, d.run.id);
+  await approveRun(d.founder, d.run.id); // the reviewer cannot also approve (separation of duties, 2026-12-11): the bureau founder approves
   await clientApproveRun(d.approver, d.run.id, "Figures checked against our records.");
   await lockRun(d.reviewer, d.run.id);
   const batches = await createPaymentBatches(d.reviewer, d.run.id);

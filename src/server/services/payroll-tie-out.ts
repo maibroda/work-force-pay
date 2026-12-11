@@ -20,6 +20,8 @@ import { logAudit } from "./audit";
 import { recordRunStatus } from "./run-status";
 import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
 import { completeWaiverFollowUps } from "./reconciliation-follow-up";
+import { payrollReviewRequired } from "./payroll-controls";
+import { payrollControlStaff } from "./payroll-staff";
 
 const NOT_FOUND = "Payroll run not found.";
 const naira = (k: Kobo) => `₦${koboToString(k)}`;
@@ -108,6 +110,18 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
   // an open critical finding (suspected fraud, a duplicate payment...) blocks reconciliation, even when the three figures agree
   await assertNoOpenCriticalFindings(ctx.orgId, runId);
 
+  // Separation of duties (the founder's decision of 2026-12-11): whoever released a payment of this payroll cannot certify its reconciliation. Where payroll controls are on. The one
+  // exception is the company's only eligible payroll user, who has nobody else to ask: allowed, and recorded as certified by the releaser.
+  let releaserCertified = false;
+  if (await payrollReviewRequired(ctx.orgId)) {
+    const released = await db.paymentBatch.count({ where: { runId, organizationId: ctx.orgId, paidByUserId: ctx.userId } });
+    if (released) {
+      const staff = await payrollControlStaff(ctx.orgId);
+      if (!(staff.length === 1 && staff[0].id === ctx.userId)) throw new BusinessError("You released a payment on this payroll, so someone else has to certify its reconciliation.");
+      releaserCertified = true;
+    }
+  }
+
   const first = await tieOutFigures(ctx.orgId, runId);
   if (first.problems.length) {
     await logAudit(ctx, {
@@ -143,7 +157,7 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
     await completeWaiverFollowUps(ctx, runId, tx);
     await logAudit(
       ctx,
-      { action: "PAYROLL_TIED_OUT", entity: "PayrollRun", entityId: runId, newValue: { payslips: koboToString(f.payslips), ledger: koboToString(f.ledger), bank: koboToString(f.bank) } },
+      { action: "PAYROLL_TIED_OUT", entity: "PayrollRun", entityId: runId, newValue: { payslips: koboToString(f.payslips), ledger: koboToString(f.ledger), bank: koboToString(f.bank), ...(releaserCertified ? { releaserCertified: true } : {}) } },
       tx,
     );
   });

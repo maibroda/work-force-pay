@@ -49,6 +49,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch controls-p1-separation, NO migration): payroll controls phase 2, piece P1 (reviewer and releaser separation)
+
+- The person who **reviewed** a payroll can no longer **approve** it (where payroll controls are on). Preparing, reviewing and approving are three people.
+- A company with exactly **two** payroll people uses the small-company route: the preparer reviews their own payroll and the second person approves after writing down what they examined (at least 20 characters). The approval is recorded as a **compensating control, not independent review**.
+- The person who **released a payment** cannot certify the payroll's reconciliation (tie-out). A company's only payroll person may, and it is recorded.
+- Changing an approved payroll already restarted review and approval; now pinned by a test.
+- The demo client seed now has the bureau founder approve (the reviewer no longer can). Explain-back: docs/plans/payroll-separation-p1-explain-back.md.
+
 ## Not yet merged (branch payroll-archiving, one migration: 20270212090000_payroll_archiving; NOT applied to the dev database): step 4b of the payroll-governance plan
 
 - **Archiving at the authorised close of a period.** When someone with the approve permission closes an accounting period (never the person who soft closed it), every posted payroll whose pay period ends in it that qualifies is **archived** in the same step: it has no open critical finding, it is Reconciled **or** has a waiver approved by a second person, and **every payment batch is paid**. Who closed, when and which period are recorded on the payroll, in its status history and in the audit log; one that does not qualify is left as it was and the reason goes into the audit entry of the close. Nothing archives by itself, by a button or by a soft close, and nothing is deleted.

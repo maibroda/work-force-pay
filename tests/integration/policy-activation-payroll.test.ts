@@ -9,7 +9,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
-import { enableBureau } from "@/server/services/bureau";
+import { enableBureau, grantAccess } from "@/server/services/bureau";
 import { approveOtherEarning, createOtherEarning } from "@/server/services/inputs";
 import { approveRun, createPeriod, createSupplementaryRun, lockRun, reviewRun, runPayroll, submitForApproval } from "@/server/services/payroll";
 import { explainIssue, signOffReconciliation } from "@/server/services/payroll-controls";
@@ -58,6 +58,8 @@ const readyToSubmit = async (runId: string) => {
 
 const policyFindings = (runId: string) => db.payrollValidationIssue.count({ where: { runId, code: "POLICY_NOT_APPROVED" } });
 
+let approver: Ctx;
+
 beforeAll(async () => {
   const t = await isolatedOrg();
   bureauId = t.org.id;
@@ -71,6 +73,10 @@ beforeAll(async () => {
   const dss = await db.organization.findUniqueOrThrow({ where: { code: "DSS" } });
   await db.$transaction((tx) => copyStatutoryRules(tx, dss.id, bureauId));
   demo = await buildDemoClient(staff, { name: `Policy Gate Facilities ${uid()}`, code: `PG${uid()}${uid()}` });
+  // the reviewer cannot also approve (separation of duties, 2026-12-11): a third person approves
+  const third = await person(bureauId, "FINANCE", "approver");
+  await grantAccess(staff.founder, third.userId, demo.client.id);
+  approver = { ...third, orgId: demo.client.id, homeOrgId: bureauId };
   await finishDemoMonth(demo);
   // The client's payroll rules are copies of the shared demonstration company's, and other tests leave far-future versions of their own there (leave pay 10%, another averaging method). The values a review approves are compared with EVERY
   // version in force today or later, so keep only what is in force today: this test is about the gate, not about what other tests left behind (found in CI, where those versions are present).
@@ -91,7 +97,7 @@ describe("a production client with hourly pay on and every legal review outstand
     await readyToSubmit(run.id);
     await reviewRun(demo.reviewer, run.id); // a client onboarded by the bureau requires review (founder decision, 2026-12-10)
     await submitForApproval(demo.founder, run.id);
-    await approveRun(demo.reviewer, run.id);
+    await approveRun(approver, run.id);
     await clientApproveRun(demo.approver, run.id, "Figures checked against our records.");
     await lockRun(demo.reviewer, run.id);
     expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("LOCKED");
@@ -111,7 +117,7 @@ describe("a production client with hourly pay on and every legal review outstand
     expect(await policyFindings(supp.id)).toBe(0);
     await reviewRun(demo.reviewer, supp.id); // a client onboarded by the bureau requires review (founder decision, 2026-12-10)
     await submitForApproval(demo.founder, supp.id);
-    await approveRun(demo.reviewer, supp.id);
+    await approveRun(approver, supp.id);
     await lockRun(demo.reviewer, supp.id);
     expect((await db.payrollRun.findUniqueOrThrow({ where: { id: supp.id } })).status).toBe("LOCKED");
     expect(await db.auditLog.count({ where: { organizationId: demo.client.id, action: "PAYROLL_BLOCKED_UNAPPROVED_POLICY" } })).toBe(0);

@@ -36,7 +36,7 @@ import { findDuplicates } from "./employees";
 import { recentBankChanges } from "./change-requests";
 import { CLIENT_MISMATCH, LOCATION_MISMATCH } from "./operations";
 import { payrollReviewRequired, submissionBlockers, varianceIssues } from "./payroll-controls";
-import { mayReviewOwnPayroll } from "./payroll-staff";
+import { mayReviewOwnPayroll, smallCompanyFor } from "./payroll-staff";
 import { markExceptionUsed, selfApprovalAuthority } from "./sole-operator";
 import { withdrawExceptionsForRun } from "./approval-exception-store";
 import { loadSickPay, loadWithdrawnSickPay, sickDaysAlreadyPaid, allowanceDaysAlreadyPaid } from "./sick-pay";
@@ -1372,8 +1372,18 @@ export async function submitForApproval(ctx: Ctx, runId: string) {
   });
 }
 
-/** Finance approval. Blocked while any CRITICAL issue is neither resolved nor overridden. */
-export async function approveRun(ctx: Ctx, runId: string) {
+/** The fewest characters a written examination of the payroll evidence may have: a few words are not an examination. */
+export const MIN_EXAMINATION_LENGTH = 20;
+
+/**
+ * Finance approval. Blocked while any CRITICAL issue is neither resolved nor overridden.
+ *
+ * Separation of duties (the founder's decisions of 2026-12-11): the preparer and the submitter cannot approve; where payroll controls are on, the person who REVIEWED the payroll
+ * cannot approve it either. In a company with exactly two payroll people the small-company route applies: the preparer reviews their own payroll (self-certifies) and the second
+ * person examines the payroll evidence and approves. That is a COMPENSATING CONTROL, not independent review, so the approver must record what they examined, and the approval is
+ * recorded as such.
+ */
+export async function approveRun(ctx: Ctx, runId: string, opts: { examination?: string } = {}) {
   assertCan(ctx, "payroll.approve");
   const run = await getRun(ctx, runId);
   if (run.status !== "PENDING_APPROVAL")
@@ -1386,7 +1396,21 @@ export async function approveRun(ctx: Ctx, runId: string) {
   if (!exception) {
     if (bound) throw new BusinessError("You prepared or submitted this payroll, so someone else has to approve it.");
     if (selfReviewer) throw new BusinessError("You reviewed this payroll yourself, so someone else has to approve it.");
+    // an independent reviewer cannot also approve (where payroll controls are on): review and approval are two different people
+    if (run.reviewedByUserId === ctx.userId && (await payrollReviewRequired(ctx.orgId))) {
+      const small = (await smallCompanyFor(ctx.orgId)).eligible;
+      throw new BusinessError(
+        small
+          ? "You reviewed this payroll, so you cannot also approve it. In a company with two payroll users, send it back and use the small-company route: the preparer reviews their own payroll and you approve it after examining the evidence."
+          : "You reviewed this payroll, so someone else has to approve it.",
+      );
+    }
   }
+  // the preparer reviewed their own payroll (small company): the approver is the compensating control and must say what they examined
+  const examination = (opts.examination ?? "").trim();
+  const compensating = run.selfReviewed && !exception;
+  if (compensating && examination.length < MIN_EXAMINATION_LENGTH)
+    throw new BusinessError(`The preparer reviewed this payroll themselves, so your approval is the compensating control. Record what you examined (the register, the variance explanations, the net pay list), at least ${MIN_EXAMINATION_LENGTH} characters, before approving.`);
   await enforceVerifiedRules(ctx, run.period.endDate, "approve");
   await enforcePolicyGate(ctx, "approve", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   await enforceAttendanceApproved(ctx.orgId, run.period); // attendance approval (audit gap G1): a hard stop, no override; only when the company has switched approval on
@@ -1412,7 +1436,13 @@ export async function approveRun(ctx: Ctx, runId: string) {
         action: "PAYROLL_APPROVAL",
         entity: "PayrollRun",
         entityId: runId,
-        newValue: { period: run.period.name, net: num(run.totalNet) },
+        newValue: {
+          period: run.period.name,
+          net: num(run.totalNet),
+          // how the payroll was checked before approval: never call a self-review independent
+          reviewKind: exception ? "SOLE_OPERATOR_EXCEPTION" : !run.reviewedByUserId ? "NONE" : run.selfReviewed ? "COMPENSATING_CONTROL" : "INDEPENDENT",
+          ...(compensating ? { compensatingControl: true, examination, note: "The preparer reviewed their own payroll; the approver examined the evidence. A compensating control, not independent review." } : {}),
+        },
       },
       tx,
     );

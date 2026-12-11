@@ -6,7 +6,7 @@ import ExcelJS from "exceljs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
-import { enableBureau } from "@/server/services/bureau";
+import { enableBureau, grantAccess } from "@/server/services/bureau";
 import { approveRun, createPeriod, reviewRun, runPayroll, submitForApproval } from "@/server/services/payroll";
 import { explainIssue, signOffReconciliation } from "@/server/services/payroll-controls";
 import { createOtherEarning } from "@/server/services/inputs";
@@ -62,7 +62,7 @@ describe("1. One fictional client with 30 employees across 3 sites runs a full m
 
   it("collected its inputs against the calendar, calculated, reconciled, submitted, approved by someone else, and locked", async () => {
     const run = await db.payrollRun.findUniqueOrThrow({ where: { id: demo.run.id } });
-    expect(run).toMatchObject({ status: "LOCKED", employeeCount: 30, reconciledBy: demo.officer.name, approvedBy: demo.reviewer.name, submittedBy: demo.officer.name });
+    expect(run).toMatchObject({ status: "LOCKED", employeeCount: 30, reconciledBy: demo.officer.name, approvedBy: demo.founder.name, submittedBy: demo.officer.name });
     expect(run.preparedByUserIds).toContain(staff.officer.userId);
     expect(run.preparedByUserIds).not.toContain(staff.reviewer.userId);
     expect(await db.payrollValidationIssue.count({ where: { runId: run.id, severity: "CRITICAL" } })).toBe(0);
@@ -106,8 +106,13 @@ describe("2. The preparer cannot approve their own payroll", () => {
     await expect(approveRun(demo.founder, run.id)).rejects.toThrow(/prepared or submitted this payroll/);
     // the database refuses it as well, whatever the application does
     await expect(db.payrollRun.update({ where: { id: run.id }, data: { status: "APPROVED", approvedByUserId: staff.founder.userId } })).rejects.toThrow(/prepared or submitted/);
-    await approveRun(demo.reviewer, run.id);
-    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).approvedBy).toBe(demo.reviewer.name);
+    // the person who reviewed it cannot approve it either (separation of duties, 2026-12-11): a third person does
+    await expect(approveRun(demo.reviewer, run.id)).rejects.toThrow(/reviewed this payroll/);
+    const third = await person(bureauId, "FINANCE", "approver");
+    await grantAccess(staff.founder, third.userId, demo.client.id);
+    const approver: Ctx = { ...third, orgId: demo.client.id, homeOrgId: bureauId };
+    await approveRun(approver, run.id);
+    expect((await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).approvedBy).toBe(third.name);
   });
 });
 
