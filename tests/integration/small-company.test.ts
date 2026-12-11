@@ -7,7 +7,7 @@ import type { Ctx } from "@/lib/auth/context";
 import { enableBureau, onboardClient } from "@/server/services/bureau";
 import { approveRun, reviewRun, submitForApproval } from "@/server/services/payroll";
 import { createUser, setUserActive } from "@/server/services/users";
-import { payrollControlStaff, smallCompanyFor } from "@/server/services/payroll-staff";
+import { mayReviewOwnPayroll, payrollControlPeople, payrollControlStaff, smallCompanyFor } from "@/server/services/payroll-staff";
 import { isolatedOrg, uid } from "../helpers";
 
 /**
@@ -161,5 +161,50 @@ describe("review required by default for new companies", () => {
     await enableBureau(founder);
     const { client } = await onboardClient(founder, { name: "Acme Ltd", code: `P${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
     expect((await db.organization.findUniqueOrThrow({ where: { id: client.id } })).payrollReviewRequired).toBe(true);
+  });
+});
+
+/**
+ * The founder's decision of 2026-12-11: the platform administrator and genuinely external people do not count towards a company's payroll-control users. Only active, internal
+ * people of THIS company whose role holds a payroll-control permission do.
+ */
+describe("who is left out of the count", () => {
+  it("does not count the platform administrator, so they cannot make a small company look large", async () => {
+    const t = await isolatedOrg();
+    await person(t.org.id, "PAYROLL_ADMIN", "a");
+    await person(t.org.id, "FINANCE", "b");
+    await person(t.org.id, "SUPER_ADMIN", "platform");
+    expect(await smallCompanyFor(t.org.id)).toMatchObject({ count: 2, eligible: true });
+  });
+
+  it("does not count an external accountant or consultant, even one who holds the Finance role", async () => {
+    const t = await isolatedOrg();
+    await person(t.org.id, "PAYROLL_ADMIN", "a");
+    await db.user.create({ data: { organizationId: t.org.id, email: `acct.${uid()}@small.test`, name: "Outsourced accountant", role: "FINANCE", passwordHash: "x", external: true, accessEndsOn: day("2099-01-01") } });
+    const s = await smallCompanyFor(t.org.id);
+    expect(s).toMatchObject({ count: 1, eligible: true });
+    expect(s.staff.map((p) => p.name)).not.toContain("Outsourced accountant");
+  });
+
+  it("does not let an external person or the platform administrator review their own payroll, and a payroll user who is internal still can in a small company", async () => {
+    const t = await isolatedOrg();
+    const internal = await person(t.org.id, "PAYROLL_ADMIN", "a");
+    const platform = await person(t.org.id, "SUPER_ADMIN", "platform");
+    const outsider = await db.user.create({ data: { organizationId: t.org.id, email: `acct.${uid()}@small.test`, name: "Outsourced accountant", role: "FINANCE", passwordHash: "x", external: true, accessEndsOn: day("2099-01-01") } });
+    expect(await mayReviewOwnPayroll(t.org.id, internal.userId)).toBe(true);
+    expect(await mayReviewOwnPayroll(t.org.id, platform.userId)).toBe(false);
+    expect(await mayReviewOwnPayroll(t.org.id, outsider.id)).toBe(false);
+  });
+
+  it("lists everyone who holds a payroll-control role with the reason they are left out, so the owner can see them", async () => {
+    const t = await isolatedOrg();
+    await person(t.org.id, "PAYROLL_ADMIN", "a");
+    await person(t.org.id, "SUPER_ADMIN", "platform");
+    await db.user.create({ data: { organizationId: t.org.id, email: `acct.${uid()}@small.test`, name: "Outsourced accountant", role: "FINANCE", passwordHash: "x", external: true, accessEndsOn: day("2099-01-01") } });
+    await person(t.org.id, "FINANCE", "off", { active: false });
+    const all = await payrollControlPeople(t.org.id);
+    expect(all.map((p) => [p.role, p.counted]).sort()).toEqual([["FINANCE", false], ["PAYROLL_ADMIN", true], ["SUPER_ADMIN", false]]);
+    expect(all.find((p) => p.role === "SUPER_ADMIN")?.reason).toMatch(/platform/i);
+    expect(all.find((p) => p.name === "Outsourced accountant")?.reason).toMatch(/external/i);
   });
 });
