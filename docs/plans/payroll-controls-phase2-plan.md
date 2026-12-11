@@ -84,6 +84,16 @@ Proposal (to confirm in D5): keep `RECONCILED` as the existing end state and mak
 - **D7. Payment outcomes.** Which evidence marks a transaction PAID, FAILED or REJECTED? Recommended: the bank statement upload that already exists (`reconcileBatch`), extended with a status column, plus a manual mark with a reason by the releaser's colleague. Confirm.
 - **D8. Reconciliation permission.** Do you want a separate `payroll.reconcile` permission (held by Finance and not by the person who releases payment)? Recommended: yes.
 
+## 5a. Decisions recorded (founder, 2026-12-11)
+
+- **D1: yes.** Remove the platform administrator's ability to calculate, approve, lock and pay out tenant payrolls (all routine tenant payroll transaction permissions). Platform administrators are not counted as company payroll users (done in #344). Platform-level administration and technical support functions are kept.
+- **D2: option 1.** Read-only break-glass access: company-specific; named data areas and an explicit reason; default 4 hours, maximum 24; authorised by the company's Company Administrator; requester, authoriser, scope, start and end times and every access are logged. It never permits payroll preparation, review, approval, payment or reconciliation. **This approves the design only. The new table (migration) needs a separate explicit go before it is written or run.**
+- **D3: yes, with a limited exception.** Reviewer and approver are separate people for companies with three or more eligible payroll users. For exactly two, the small-company route is allowed: the preparer self-certifies (self-review), and the second person independently examines the payroll evidence and approves. That is recorded as a **compensating control, not independent review**, is identified in the governance report, and is never presented as three-way segregation of duties. The second person must record that they examined the evidence before approving.
+- **D5: yes.** Two columns on the payroll run: `pre_payment_reconciled_by` and `pre_payment_reconciled_at`. Payment release is blocked until that certification exists. `RECONCILED` remains the final post-payment state and is assigned only after actual payment evidence has been checked. (Migration: separate go.)
+- **D4, D6, D7, D8:** not yet answered; my recommendations in section 5 stand until you say otherwise.
+
+Standing condition: no database migration or destructive operation is run without a separate explicit approval. P1 (separation of duties, no migration) and P2 (platform administrator rights, no migration) are the pieces that can proceed without one.
+
 ## 6. Not in this plan
 
 Reversal runs (waiting on answers 11 to 20 of `payroll-controls-plan.md`); a back-fill of historic payrolls; tenant materiality limits; public holidays in working-day counts; anything that supersedes a payroll.
