@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-321 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+324 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -330,6 +330,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | payrollReviewRequired | Boolean |  | Whether a payroll must be reviewed by someone other than its preparer before it can be submitted for approval. Only the platform administrator changes it. |
 | tenantOwnerDesignations | → TenantOwnerDesignation[] |  |  |
 | approvalExceptions | → ApprovalException[] |  |  |
+| reconciliationWaivers | → ReconciliationWaiver[] |  |  |
+| reconciliationFindings | → ReconciliationFinding[] |  |  |
 | varianceHeadcountPct | Decimal |  | Payroll variance checks against the previous payroll: a change beyond these needs a written explanation before submission. |
 | varianceEmployeePct | Decimal |  |  |
 | varianceTotalPct | Decimal |  |  |
@@ -2850,6 +2852,8 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | selfReviewed | Boolean |  | The preparer reviewed their own run (small companies only; the rule that sets it comes in a later step). |
 | selfApprovedException | Boolean |  | Approved by the person who prepared it under the sole-operator exception (one payroll user only). An independent review must follow: see ApprovalException. |
 | approvalExceptions | → ApprovalException[] |  |  |
+| reconciliationWaivers | → ReconciliationWaiver[] |  |  |
+| reconciliationFindings | → ReconciliationFinding[] |  |  |
 | tieOutBy | String |  | The three-way tie-out (net pay on the payslips, net salaries payable in the ledger, net pay in the bank payments, equal to the kobo): who recorded it, when, and the three figures. Set only by the tie-out service, which also moves the payroll to Reconciled. NOT the older reconciledBy/reconciledAt, which is the comparison with the previous payroll. |
 | tieOutByUserId | String |  |  |
 | tieOutAt | DateTime |  |  |
@@ -8030,6 +8034,76 @@ The sole-operator exception (payroll governance step 3b): approval authority ove
 | reviewedByUserId | String |  |  |
 | reviewOutcome | String |  | CONFIRMED \| CONCERNS |
 | reviewNotes | String |  |  |
+
+### ReconciliationWaiver
+
+A reconciliation waiver (payroll governance step 4a): a controlled exception to the three-way tie-out of a posted payroll. It is an INDICATOR beside the payroll's status and NEVER makes the payroll Reconciled. The real tie-out result at the time of the request is kept as it was. Asked for with a reason and the outstanding items, decided by a DIFFERENT person (a database check says so too). Rows are never deleted; a database trigger refuses it and any rewriting of what was asked.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| runId | String | yes |  |
+| run | → PayrollRun |  |  |
+| status | String | yes | REQUESTED \| APPROVED \| REJECTED \| WITHDRAWN |
+| live | Boolean |  | true while REQUESTED or APPROVED and the payroll is not yet tied out; null once it ends. Unique with the payroll: one live waiver per payroll. |
+| requestedBy | String | yes |  |
+| requestedByUserId | String | yes |  |
+| requestedAt | DateTime |  |  |
+| reason | String | yes |  |
+| investigation | String |  | What was investigated and found. Required when the difference is material. |
+| payslipTotal | Decimal | yes | The tie-out result as it stood when the waiver was asked for, kept as it was. |
+| ledgerTotal | Decimal |  |  |
+| bankTotal | Decimal |  |  |
+| differenceTotal | Decimal | yes | The widest distance between the figures that exist. |
+| missingFigures | String[] |  | "ledger" and/or "bank" when that figure did not exist yet. |
+| materialityThreshold | Decimal | yes | The materiality threshold used (the greater of N10,000 or 0.1% of net payroll) and the part of the difference the items do not explain. |
+| unexplained | Decimal | yes |  |
+| decidedBy | String |  |  |
+| decidedByUserId | String |  |  |
+| decidedAt | DateTime |  |  |
+| decisionNote | String |  |  |
+| followUpDueOn | String |  | The follow-up task: bring the payroll to a real reconciliation. OPEN until the payroll is tied out, then DONE. |
+| followUpStatus | String |  |  |
+| followUpDoneAt | DateTime |  |  |
+| items | → ReconciliationWaiverItem[] |  |  |
+
+### ReconciliationWaiverItem
+
+One outstanding item on a waiver (a payment in transit, a returned payment, a bank charge...). Never changed or removed.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| waiverId | String | yes |  |
+| waiver | → ReconciliationWaiver |  |  |
+| category | String | yes |  |
+| amount | Decimal | yes |  |
+| note | String |  |  |
+
+### ReconciliationFinding
+
+A critical finding on a payroll (payroll governance step 4a): suspected fraud, a duplicate payment, an unauthorised banking change, an unexplained payment discrepancy or payroll data manipulation (a list fixed centrally, here and in the database). While one is OPEN it blocks the payroll's waiver, its tie-out and its archiving. Resolved only with a written resolution, by a different person. Never deleted or rewritten.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| runId | String | yes |  |
+| run | → PayrollRun |  |  |
+| category | String | yes |  |
+| description | String | yes |  |
+| amount | Decimal |  |  |
+| status | String | yes | OPEN \| RESOLVED |
+| raisedBy | String | yes |  |
+| raisedByUserId | String | yes |  |
+| raisedAt | DateTime |  |  |
+| resolvedBy | String |  |  |
+| resolvedByUserId | String |  |  |
+| resolvedAt | DateTime |  |  |
+| resolution | String |  |  |
 
 ## Fixed sets of values
 
