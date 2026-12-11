@@ -29,7 +29,7 @@ async function world(opts: { contactEmail?: string | null } = {}) {
   await person(t.org.id, "PAYROLL_ADMIN", "notgranted");
   await enableBureau(founder);
   const { client } = await onboardClient(founder, {
-    name: "Acme Ltd", code: `M${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12,
+    name: "Acme Ltd", code: `M${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12,
     contactName: "Mrs Bello", contactEmail: opts.contactEmail === undefined ? "hr@acme.test" : (opts.contactEmail ?? ""),
   } as never);
   await grantAccess(founder, officer.userId, client.id);

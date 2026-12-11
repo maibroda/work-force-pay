@@ -71,7 +71,7 @@ describe("filing dates through the bureau's rule library", () => {
     await db.pensionRule.create({ data: { organizationId: t.org.id, version: "v1", employeeRate: 8, employerRate: 10, pensionableCodes: ["BASIC"], effectiveFrom: d("2020-01-01") } });
     await db.payrollRule.create({ data: { organizationId: t.org.id, version: "v1", effectiveFrom: d("2020-01-01") } });
     await db.employerCostRule.create({ data: { organizationId: t.org.id, version: "v1", effectiveFrom: d("2020-01-01") } });
-    const client = (await onboardClient(founder, { name: "Timing Client", code: `T${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
+    const client = (await onboardClient(founder, { name: "Timing Client", code: `T${uid()}`, package: "ENTERPRISE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
     return { t, founder, officer, hr, finance, client };
   }
 

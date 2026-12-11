@@ -47,7 +47,7 @@ beforeAll(async () => {
   // the bureau's master statutory tables: the demo company's, which are the app's NTA 2025 set
   const dss = await db.organization.findUniqueOrThrow({ where: { code: "DSS" } });
   await db.$transaction((tx) => copyStatutoryRules(tx, dss.id, bureauId));
-  demo = await buildDemoClient(staff, { name: `Acme Facilities ${uid()}`, code: `AC${uid()}${uid()}` });
+  demo = await buildDemoClient(staff, { name: `Acme Facilities ${uid()}`, code: `AC${uid()}` });
   finished = await finishDemoMonth(demo);
 }, 240_000);
 

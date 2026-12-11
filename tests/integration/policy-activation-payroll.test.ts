@@ -72,7 +72,7 @@ beforeAll(async () => {
   await enableBureau(staff.founder);
   const dss = await db.organization.findUniqueOrThrow({ where: { code: "DSS" } });
   await db.$transaction((tx) => copyStatutoryRules(tx, dss.id, bureauId));
-  demo = await buildDemoClient(staff, { name: `Policy Gate Facilities ${uid()}`, code: `PG${uid()}${uid()}` });
+  demo = await buildDemoClient(staff, { name: `Policy Gate Facilities ${uid()}`, code: `PG${uid()}` });
   // the reviewer cannot also approve (separation of duties, 2026-12-11): a third person approves
   const third = await person(bureauId, "FINANCE", "approver");
   await grantAccess(staff.founder, third.userId, demo.client.id);
