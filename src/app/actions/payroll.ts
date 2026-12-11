@@ -6,6 +6,9 @@ import * as pr from "@/server/services/payroll";
 import * as controls from "@/server/services/payroll-controls";
 import * as pay from "@/server/services/payments";
 import * as tieOut from "@/server/services/payroll-tie-out";
+import * as soleOp from "@/server/services/sole-operator";
+import * as waivers from "@/server/services/reconciliation-waiver";
+import * as findings from "@/server/services/reconciliation-findings";
 import * as stat from "@/server/services/statutory";
 const act = actFor("payroll.ts");
 
@@ -307,6 +310,65 @@ export async function recordTieOutAction(id: string) {
     },
     ["/payroll", "/payments"],
   );
+}
+const ticked = (x: unknown) => x === true || x === "on" || x === "true";
+export async function requestExceptionAction(runId: string, v: V) {
+  return act("payroll.exception.request", async (ctx) => {
+    await soleOp.requestException(ctx, runId, ticked(v.acknowledged), String(v.reason ?? ""));
+    return { message: "Exception granted for this payroll only. You can now submit and approve it; an independent review must follow within five working days." };
+  }, ["/payroll"]);
+}
+export async function cancelExceptionAction(exceptionId: string, reason?: string) {
+  return act("payroll.exception.request", async (ctx) => {
+    await soleOp.cancelException(ctx, exceptionId, reason ?? "");
+    return { message: "Exception cancelled." };
+  }, ["/payroll"]);
+}
+export async function completeExceptionReviewAction(exceptionId: string, v: V) {
+  return act("payroll.review", async (ctx) => {
+    await soleOp.completeIndependentReview(ctx, exceptionId, v.outcome === "CONCERNS" ? "CONCERNS" : "CONFIRMED", String(v.notes ?? ""));
+    return { message: "Independent review recorded." };
+  }, ["/payroll"]);
+}
+export async function requestWaiverAction(runId: string, v: V) {
+  return act("reconciliation.waiver", async (ctx) => {
+    // up to three outstanding items; a row left empty is skipped
+    const items = [1, 2, 3]
+      .map((n) => ({ category: String(v[`item${n}Category`] ?? ""), amount: String(v[`item${n}Amount`] ?? ""), note: String(v[`item${n}Note`] ?? "") }))
+      .filter((i) => i.category.trim() || i.amount.trim() || i.note.trim());
+    await waivers.requestWaiver(ctx, runId, { reason: String(v.reason ?? ""), investigation: String(v.investigation ?? ""), items });
+    return { message: "Waiver asked for. Someone else has to approve it; the payroll is not Reconciled." };
+  }, ["/payroll"]);
+}
+export async function approveWaiverAction(waiverId: string) {
+  return act("reconciliation.waiver", async (ctx) => {
+    await waivers.approveWaiver(ctx, waiverId, "");
+    return { message: "Waiver approved. The payroll is not Reconciled: the follow-up stays open until it is tied out." };
+  }, ["/payroll"]);
+}
+export async function rejectWaiverAction(waiverId: string, reason?: string) {
+  return act("reconciliation.waiver", async (ctx) => {
+    await waivers.rejectWaiver(ctx, waiverId, reason ?? "");
+    return { message: "Waiver rejected." };
+  }, ["/payroll"]);
+}
+export async function withdrawWaiverAction(waiverId: string) {
+  return act("reconciliation.waiver", async (ctx) => {
+    await waivers.withdrawWaiver(ctx, waiverId);
+    return { message: "Waiver withdrawn." };
+  }, ["/payroll"]);
+}
+export async function raiseFindingAction(runId: string, v: V) {
+  return act("reconciliation.finding.raise", async (ctx) => {
+    await findings.raiseFinding(ctx, runId, String(v.category ?? ""), String(v.description ?? ""), v.amount ? String(v.amount) : null);
+    return { message: "Critical finding raised. It blocks this payroll's waiver and tie-out until it is resolved." };
+  }, ["/payroll"]);
+}
+export async function resolveFindingAction(findingId: string, resolution?: string) {
+  return act("reconciliation.waiver", async (ctx) => {
+    await findings.resolveFinding(ctx, findingId, resolution ?? "");
+    return { message: "Critical finding resolved." };
+  }, ["/payroll"]);
 }
 export async function setVariancePolicyAction(v: V) {
   return act(

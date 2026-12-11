@@ -66,6 +66,9 @@ export const PERMISSIONS = [
   "hr.investment.manage", // record HR spending (benefit costs) and manage HR initiatives (HR analytics A6): the HR administrator and the company administrators. It records figures and moves no money
   "settings.manage",
   "users.manage",
+  "payroll.exception.request", // the Tenant Owner asks for approval authority over ONE payroll run in a company with exactly one payroll user (sole-operator exception). Company Administrator only: not the platform administrator
+  "reconciliation.waiver", // asks for, approves or rejects a reconciliation waiver and resolves a critical finding, always with a different person from whoever asked or raised it. Company Administrator, Finance and Payroll Administrator: NOT the platform administrator
+  "reconciliation.finding.raise", // raises a critical finding on a payroll (suspected fraud, duplicate payment...), which blocks its waiver and its tie-out until resolved. Raising only ever blocks
   "tenant.owner.manage", // designate, transfer or revoke the company's Tenant Owner (Company Administrator and the platform administrator); the owner right itself grants no payroll permission
   "audit.view",
   "self.view",
@@ -181,7 +184,7 @@ const READ_ALL: Permission[] = [
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
-  SUPER_ADMIN: ALL.filter((p) => p !== "payroll.review" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  SUPER_ADMIN: ALL.filter((p) => p !== "payroll.review" && p !== "payroll.exception.request" && p !== "reconciliation.waiver" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
   COMPANY_ADMIN: ALL.filter((p) => p !== "payroll.review" && p !== "payroll.review.setting" && p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [
@@ -297,6 +300,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "payroll.inputs",
     "payroll.inputs.approve",
     "payroll.review",
+    "reconciliation.waiver",
+    "reconciliation.finding.raise",
     "payment.manage",
     "settlement.manage",
     "loan.manage",
@@ -326,6 +331,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "payroll.lock",
     "payroll.override",
     "payroll.review",
+    "reconciliation.waiver",
+    "reconciliation.finding.raise",
     "payment.manage",
     "settlement.approve",
     "loan.approve",

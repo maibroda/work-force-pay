@@ -127,13 +127,27 @@ export async function transitionPeriod(ctx: Ctx, periodId: string, action: Perio
       if (soft && soft.actorUserId === ctx.userId) throw new BusinessError("You soft closed this period, so someone else has to close it.");
     }
 
+    // the payroll checks again, inside the transaction: a payroll cannot slip through between the check and the close
+    if (action === "CLOSE") {
+      const { payrollChecksForClose } = await import("./payroll-archive");
+      const stop = (await import("@/lib/period-close")).closeBlockers(await payrollChecksForClose(ctx.orgId, p, tx));
+      if (stop.length) throw new BusinessError(`${p.name} can't be closed yet: ${stop.map((c) => `${c.label.toLowerCase()} (${c.detail.replace(/\.$/, "")})`).join("; ")}.`);
+    }
     const updated = await tx.accountingPeriod.update({ where: { id: periodId }, data: { status: to } });
-    if (action === "CLOSE" && prepared) await (await import("./period-close")).writeSnapshot(ctx, tx, p, prepared);
-    if (action === "REOPEN" && p.status === "CLOSED") await (await import("./period-close")).supersedeSnapshots(ctx, tx, periodId);
+    let archive: import("./payroll-archive").ArchiveOutcome | null = null;
+    if (action === "CLOSE" && prepared) {
+      await (await import("./period-close")).writeSnapshot(ctx, tx, p, prepared);
+      // the authorised close archives every payroll of the period that qualifies, in this same transaction; the others are left as they are
+      archive = await (await import("./payroll-archive")).archiveEligibleRuns(ctx, tx, p);
+    }
+    if (action === "REOPEN" && p.status === "CLOSED") {
+      await (await import("./period-close")).supersedeSnapshots(ctx, tx, periodId);
+      await (await import("./payroll-archive")).reopenArchivedRuns(ctx, tx, p, reason ?? "");
+    }
     await tx.accountingPeriodEvent.create({
       data: { organizationId: ctx.orgId, periodId, action, fromStatus: p.status, toStatus: to, actor: ctx.name, actorUserId: ctx.userId, reason: reason?.trim() || null },
     });
-    await logAudit(ctx, { action: `PERIOD_${action}`, entity: "AccountingPeriod", entityId: periodId, oldValue: { status: p.status }, newValue: { status: to, period: p.name }, reason }, tx);
+    await logAudit(ctx, { action: `PERIOD_${action}`, entity: "AccountingPeriod", entityId: periodId, oldValue: { status: p.status }, newValue: { status: to, period: p.name, ...(archive ? { payrollsArchived: archive.archived.length, payrollsLeft: archive.left } : {}) }, reason }, tx);
     return updated;
   });
 }

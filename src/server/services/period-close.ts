@@ -143,6 +143,8 @@ export async function evaluateClose(ctx: Ctx, period: PeriodFacts): Promise<{ ch
     pending("PENDING_NOTES", "Credit and debit notes awaiting approval", notes, "credit or debit note(s) waiting for approval"),
     pending("PENDING_REFUNDS", "Client refunds awaiting approval", refunds, "client refund(s) waiting for approval"),
   );
+  // payroll: posted payrolls reconciled or waived (a hard check for a company with the payroll controls on), and no critical finding open
+  checks.push(...(await (await import("./payroll-archive")).payrollChecksForClose(org, period)));
   // sign-offs: compulsory only where the organization says so
   const done = new Map(items.map((i) => [i.code, i]));
   for (const s of STANDARD_SIGNOFFS) {

@@ -977,6 +977,9 @@ model Organization {
   /// Whether a payroll must be reviewed by someone other than its preparer before it can be submitted for approval. Only the platform administrator changes it.
   payrollReviewRequired     Boolean                    @default(false)
   tenantOwnerDesignations   TenantOwnerDesignation[]
+  approvalExceptions        ApprovalException[]
+  reconciliationWaivers     ReconciliationWaiver[]
+  reconciliationFindings    ReconciliationFinding[]
   /// Payroll variance checks against the previous payroll: a change beyond these needs a written explanation before submission.
   varianceHeadcountPct      Decimal                    @default(5) @db.Decimal(5, 2)
   varianceEmployeePct       Decimal                    @default(20) @db.Decimal(5, 2)
@@ -4019,6 +4022,11 @@ model PayrollRun {
   reviewedAt                     DateTime?
   /// The preparer reviewed their own run (small companies only; the rule that sets it comes in a later step).
   selfReviewed                   Boolean       @default(false)
+  /// Approved by the person who prepared it under the sole-operator exception (one payroll user only). An independent review must follow: see ApprovalException.
+  selfApprovedException          Boolean       @default(false)
+  approvalExceptions             ApprovalException[]
+  reconciliationWaivers          ReconciliationWaiver[]
+  reconciliationFindings         ReconciliationFinding[]
   /// The three-way tie-out (net pay on the payslips, net salaries payable in the ledger, net pay in the bank payments, equal to the kobo): who recorded it, when, and the three figures.
   /// Set only by the tie-out service, which also moves the payroll to Reconciled. NOT the older reconciledBy/reconciledAt, which is the comparison with the previous payroll.
   tieOutBy                       String?
@@ -4027,6 +4035,16 @@ model PayrollRun {
   tieOutPayslipTotal             Decimal?      @db.Decimal(16, 2)
   tieOutLedgerTotal              Decimal?      @db.Decimal(16, 2)
   tieOutBankTotal                Decimal?      @db.Decimal(16, 2)
+  /// Archived when the accounting period this payroll ended in was closed by an authorised person (step 4b): when, by whom, and which accounting period (its id, kept without a
+  /// foreign key so closing never depends on it). Set only by the archiving service, cleared only when that period is reopened. All four are set together with status ARCHIVED.
+  archivedAt                     DateTime?
+  archivedBy                     String?
+  archivedByUserId               String?
+  archivedPeriodId               String?
+  /// The payroll that replaced this one when it was superseded. Set once, with status SUPERSEDED, and never changed. (No code supersedes a payroll yet.)
+  supersededByRunId              String?
+  supersededBy                   PayrollRun?   @relation("RunSuperseded", fields: [supersededByRunId], references: [id], onDelete: Restrict)
+  supersedes                     PayrollRun[]  @relation("RunSuperseded")
   createdAt                      DateTime      @default(now())
   updatedAt                      DateTime      @updatedAt
 
@@ -4040,6 +4058,8 @@ model PayrollRun {
   invoices       ClientInvoice[]
 
   @@unique([periodId, runNumber])
+  @@index([archivedPeriodId])
+  @@index([supersededByRunId])
 }
 
 model PayrollRecord {
@@ -10756,4 +10776,128 @@ model TenantOwnerDesignation {
 
   @@unique([organizationId, current])
   @@index([organizationId, designatedAt])
+}
+
+/// The sole-operator exception (payroll governance step 3b): approval authority over ONE payroll run for the Tenant Owner of a company with exactly one person who can run payroll.
+/// It changes no permanent permission and is not counted as a payroll user. ACTIVE until used or revoked; USED once the payroll was approved under it, when an independent review
+/// falls due within five working days. Rows are never deleted; a database trigger refuses it and any rewriting of who asked, when, why and what they acknowledged.
+model ApprovalException {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  runId             String
+  run               PayrollRun   @relation(fields: [runId], references: [id])
+  requestedByUserId String
+  requestedBy       String
+  requestedAt       DateTime     @default(now())
+  reason            String
+  /// The words the owner acknowledged.
+  acknowledgement   String
+  /// How many people could run payroll when it was granted (always 1).
+  controlUserCount  Int
+  /// The run's calculation count when granted: figures calculated afterwards are not covered.
+  calculationCount  Int
+  /// ACTIVE | USED | REVOKED
+  status            String
+  /// true while ACTIVE, or USED and the approval still stands; null once revoked or the approval was withdrawn. Unique with the run: one live exception per payroll.
+  live              Boolean?
+  usedAt            DateTime?
+  revokedAt         DateTime?
+  revokedBy         String?
+  revokedByUserId   String?
+  revokeReason      String?
+  /// OUTSTANDING | COMPLETED | CANCELLED (the approval was withdrawn). Set when the exception is used.
+  reviewStatus      String?
+  /// The last day for the independent review (YYYY-MM-DD): five working days after the approval.
+  reviewDueOn       String?
+  reviewedAt        DateTime?
+  reviewedBy        String?
+  reviewedByUserId  String?
+  /// CONFIRMED | CONCERNS
+  reviewOutcome     String?
+  reviewNotes       String?
+
+  @@unique([runId, live])
+  @@index([organizationId, reviewStatus])
+}
+
+/// A reconciliation waiver (payroll governance step 4a): a controlled exception to the three-way tie-out of a posted payroll. It is an INDICATOR beside the payroll's status and
+/// NEVER makes the payroll Reconciled. The real tie-out result at the time of the request is kept as it was. Asked for with a reason and the outstanding items, decided by a
+/// DIFFERENT person (a database check says so too). Rows are never deleted; a database trigger refuses it and any rewriting of what was asked.
+model ReconciliationWaiver {
+  id                   String                    @id @default(cuid())
+  organizationId       String
+  organization         Organization              @relation(fields: [organizationId], references: [id])
+  runId                String
+  run                  PayrollRun                @relation(fields: [runId], references: [id])
+  /// REQUESTED | APPROVED | REJECTED | WITHDRAWN
+  status               String
+  /// true while REQUESTED or APPROVED and the payroll is not yet tied out; null once it ends. Unique with the payroll: one live waiver per payroll.
+  live                 Boolean?
+  requestedBy          String
+  requestedByUserId    String
+  requestedAt          DateTime                  @default(now())
+  reason               String
+  /// What was investigated and found. Required when the difference is material.
+  investigation        String?
+  /// The tie-out result as it stood when the waiver was asked for, kept as it was.
+  payslipTotal         Decimal                   @db.Decimal(16, 2)
+  ledgerTotal          Decimal?                  @db.Decimal(16, 2)
+  bankTotal            Decimal?                  @db.Decimal(16, 2)
+  /// The widest distance between the figures that exist.
+  differenceTotal      Decimal                   @db.Decimal(16, 2)
+  /// "ledger" and/or "bank" when that figure did not exist yet.
+  missingFigures       String[]                  @default([])
+  /// The materiality threshold used (the greater of N10,000 or 0.1% of net payroll) and the part of the difference the items do not explain.
+  materialityThreshold Decimal                   @db.Decimal(16, 2)
+  unexplained          Decimal                   @db.Decimal(16, 2)
+  decidedBy            String?
+  decidedByUserId      String?
+  decidedAt            DateTime?
+  decisionNote         String?
+  /// The follow-up task: bring the payroll to a real reconciliation. OPEN until the payroll is tied out, then DONE.
+  followUpDueOn        String?
+  followUpStatus       String?
+  followUpDoneAt       DateTime?
+  items                ReconciliationWaiverItem[]
+
+  @@unique([runId, live])
+  @@index([organizationId, followUpStatus])
+}
+
+/// One outstanding item on a waiver (a payment in transit, a returned payment, a bank charge...). Never changed or removed.
+model ReconciliationWaiverItem {
+  id       String               @id @default(cuid())
+  waiverId String
+  waiver   ReconciliationWaiver @relation(fields: [waiverId], references: [id])
+  category String
+  amount   Decimal              @db.Decimal(16, 2)
+  note     String?
+
+  @@index([waiverId])
+}
+
+/// A critical finding on a payroll (payroll governance step 4a): suspected fraud, a duplicate payment, an unauthorised banking change, an unexplained payment discrepancy or payroll
+/// data manipulation (a list fixed centrally, here and in the database). While one is OPEN it blocks the payroll's waiver, its tie-out and its archiving. Resolved only with a written
+/// resolution, by a different person. Never deleted or rewritten.
+model ReconciliationFinding {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  runId            String
+  run              PayrollRun   @relation(fields: [runId], references: [id])
+  category         String
+  description      String
+  amount           Decimal?     @db.Decimal(16, 2)
+  /// OPEN | RESOLVED
+  status           String
+  raisedBy         String
+  raisedByUserId   String
+  raisedAt         DateTime     @default(now())
+  resolvedBy       String?
+  resolvedByUserId String?
+  resolvedAt       DateTime?
+  resolution       String?
+
+  @@index([organizationId, runId, status])
 }

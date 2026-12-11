@@ -18,6 +18,8 @@ import { isRunFrom, runStatusRank } from "@/lib/run-status";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { recordRunStatus } from "./run-status";
+import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
+import { completeWaiverFollowUps } from "./reconciliation-follow-up";
 
 const NOT_FOUND = "Payroll run not found.";
 const naira = (k: Kobo) => `₦${koboToString(k)}`;
@@ -32,6 +34,8 @@ export type TieOutFigureSet = {
   result: TieOutResult;
   /** Everything that stops the tie-out being recorded, in plain words. Empty when it can be recorded. */
   problems: string[];
+  /** The part of `problems` that is damaged data (batch totals that do not equal the payments inside them) rather than a difference between the figures: it cannot be waived. */
+  structural: string[];
 };
 
 /** The three figures for one payroll of this company, read now. Nothing is stored. */
@@ -43,6 +47,7 @@ export async function tieOutFigures(orgId: string, runId: string, client: Tx | t
   const payslips = sumKobo(records.map((r) => toKobo(r.netPay)));
 
   const problems: string[] = [];
+  const structural: string[] = [];
 
   // The ledger: net salaries payable (head NET_PAY) on the journal posted for this payroll. A reversed journal no longer carries it.
   const journal = await client.journalEntry.findFirst({
@@ -64,12 +69,16 @@ export async function tieOutFigures(orgId: string, runId: string, client: Tx | t
   else {
     bank = sumKobo(batches.flatMap((b) => b.transactions.map((t) => toKobo(t.amount))));
     const headers = sumKobo(batches.map((b) => toKobo(b.totalAmount)));
-    if (headers !== bank) problems.push(`The payment batch totals (${naira(headers)}) do not equal the payments inside them (${naira(bank)}).`);
+    if (headers !== bank) {
+      const damaged = `The payment batch totals (${naira(headers)}) do not equal the payments inside them (${naira(bank)}).`;
+      problems.push(damaged);
+      structural.push(damaged);
+    }
   }
 
   const result = compareTieOut({ payslips, ledger, bank });
   for (const d of result.differences) problems.push(`The ${d.between} differ by ${naira(Math.abs(d.amount) as Kobo)}.`);
-  return { runId, status: run.status, payslips, ledger, bank, result, problems };
+  return { runId, status: run.status, payslips, ledger, bank, result, problems, structural };
 }
 
 /** Whether a bank payment file has been made for the payroll, and the state of its batches. */
@@ -91,9 +100,13 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
   assertCan(ctx, "payment.manage");
   const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, select: { id: true, status: true } });
   if (!run) throw new BusinessError(NOT_FOUND);
+  if (runStatusRank(run.status) > runStatusRank("RECONCILED")) throw new BusinessError("This payroll is archived. Reopen the accounting period it was closed in, with a reason, to change it.");
   if (runStatusRank(run.status) >= runStatusRank("RECONCILED")) throw new BusinessError("This payroll has already been tied out.");
   // not yet tied out (checked above) and posted: that is Locked or Paid, whichever the payment has reached
   if (!isRunFrom(run.status, "LOCKED")) throw new BusinessError("Only a posted payroll (approved and locked) can be tied out.");
+
+  // an open critical finding (suspected fraud, a duplicate payment...) blocks reconciliation, even when the three figures agree
+  await assertNoOpenCriticalFindings(ctx.orgId, runId);
 
   const first = await tieOutFigures(ctx.orgId, runId);
   if (first.problems.length) {
@@ -109,6 +122,7 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
 
   await db.$transaction(async (tx) => {
     // read again inside the transaction, so what is recorded is what was found equal at the moment of recording
+    await assertNoOpenCriticalFindings(ctx.orgId, runId, tx);
     const f = await tieOutFigures(ctx.orgId, runId, tx);
     if (f.problems.length || f.ledger === null || f.bank === null) throw new BusinessError(`The figures changed while the payroll was being tied out. ${f.problems.join(" ")}`.trim());
     const moved = await tx.payrollRun.updateMany({
@@ -125,6 +139,8 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
     });
     if (moved.count !== 1) throw new BusinessError("The payroll changed while it was being tied out. Open it again.");
     await recordRunStatus(tx, ctx, { runId, from: run.status, to: "RECONCILED" });
+    // a waiver for this payroll has done its job: its follow-up is complete and nothing is left to waive
+    await completeWaiverFollowUps(ctx, runId, tx);
     await logAudit(
       ctx,
       { action: "PAYROLL_TIED_OUT", entity: "PayrollRun", entityId: runId, newValue: { payslips: koboToString(f.payslips), ledger: koboToString(f.ledger), bank: koboToString(f.bank) } },
