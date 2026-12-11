@@ -10,6 +10,10 @@ import { StatutoryNotice } from "@/components/statutory-notice";
 import { ReconciliationPanel } from "./reconciliation-panel";
 import { TieOutPanel } from "./tie-out-panel";
 import { ExceptionPanel } from "./exception-panel";
+import { WaiverPanel } from "./waiver-panel";
+import { liveWaiverForRun } from "@/server/services/reconciliation-waiver";
+import { findingsForRun } from "@/server/services/reconciliation-findings";
+import { materialityThreshold, tieOutGap } from "@/lib/payroll/reconciliation-waiver";
 import { liveExceptionForRun, soleOperatorEligibility } from "@/server/services/sole-operator";
 import { paymentStateOfRun, tieOutFigures } from "@/server/services/payroll-tie-out";
 import { mayReviewOwnPayroll } from "@/server/services/payroll-staff";
@@ -75,6 +79,8 @@ export default async function RunPage({
   const tieFigures = posted ? await tieOutFigures(ctx.orgId, id) : null;
   const payState = posted ? await paymentStateOfRun(ctx.orgId, id) : null;
   const soleException = await liveExceptionForRun(ctx.orgId, id);
+  const runWaiver = posted ? await liveWaiverForRun(ctx.orgId, id) : null;
+  const runFindings = await findingsForRun(ctx.orgId, id);
   const soleEligibility = can(ctx.role, "payroll.exception.request") ? await soleOperatorEligibility(ctx.orgId, ctx.userId) : { eligible: false, problems: [] as string[] };
   const mine = run.preparedByUserIds.includes(ctx.userId) || run.submittedByUserId === ctx.userId;
   const preparedHere = run.preparedByUserIds.includes(ctx.userId);
@@ -238,6 +244,16 @@ export default async function RunPage({
       {recon && <ReconciliationPanel ctx={ctx} view={recon} />}
       <ExceptionPanel ctx={ctx} run={run} exception={soleException} eligible={soleEligibility.eligible} problems={soleEligibility.problems} today={new Date().toISOString().slice(0, 10)} />
       {tieFigures && payState && <TieOutPanel ctx={ctx} run={run} figures={tieFigures} paymentState={payState} />}
+      {tieFigures && (
+        <WaiverPanel
+          ctx={ctx}
+          run={run}
+          figures={{ problems: tieFigures.problems, structural: tieFigures.structural, gap: tieOutGap(tieFigures), threshold: materialityThreshold(tieFigures.payslips) }}
+          waiver={runWaiver}
+          findings={runFindings}
+          today={new Date().toISOString().slice(0, 10)}
+        />
+      )}
       {run.type === "REGULAR" && <ClientApprovalPanel ctx={ctx} runId={run.id} />}
       {isRunFrom(run.status, "APPROVED") && can(ctx.role, "payslip.distribute") && <PayslipDelivery ctx={ctx} runId={run.id} />}
 

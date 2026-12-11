@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { listRuns } from "@/server/services/payroll";
 import { exceptionReviewTracking } from "@/server/services/sole-operator";
+import { waiverFollowUpTracking } from "@/server/services/reconciliation-waiver";
 import { naira } from "@/lib/money";
 import { PageHeader, Section } from "@/components/page";
 import { RunStatusBadge, StatusBadge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ export default async function RunsPage({
   const sp = await searchParams;
   const runs = (await listRuns(ctx)).filter((r) => !sp.status || r.status === sp.status);
   const exceptions = await exceptionReviewTracking(ctx.orgId);
+  const waived = await waiverFollowUpTracking(ctx.orgId);
   return (
     <>
       <PageHeader
@@ -26,6 +28,12 @@ export default async function RunsPage({
         <p className={`mb-3 rounded border px-3 py-2 text-sm ${exceptions.overdue > 0 ? "border-red-300 bg-red-50 text-red-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
           {exceptions.outstanding} payroll(s) approved under the sole-operator exception still need an independent review
           {exceptions.overdue > 0 ? `, ${exceptions.overdue} of them overdue` : ""}. Open the payroll to see who can do it and by when.
+        </p>
+      )}
+      {waived.open > 0 && (
+        <p className={`mb-3 rounded border px-3 py-2 text-sm ${waived.overdue > 0 ? "border-red-300 bg-red-50 text-red-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+          {waived.open} payroll(s) have a reconciliation waiver and still have to be tied out for real
+          {waived.overdue > 0 ? `, ${waived.overdue} of them overdue` : ""}. A waiver never makes a payroll Reconciled.
         </p>
       )}
       <nav aria-label="Filter runs by step" className="no-print mb-3 flex flex-wrap gap-2 text-sm">
