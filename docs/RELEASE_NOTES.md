@@ -49,6 +49,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch test-uid-collision-proof, no migration, tests only): a flaky test helper fixed
+
+- **What went wrong.** On 2026-12-10 the automatic check for pull request #340 failed once with "Unique constraint failed on the fields: (email)" in `survey-engagement-a2.test.ts`, on a branch that had not touched that test. The cause was the tag generator the tests use to make unique emails, client codes and contract numbers (`uid()` in `tests/helpers.ts`): it was a random 5-character tag (about 60 million values, sometimes shorter than 5 characters), and hundreds of tests draw from it against one shared test database, so two tests could get the same tag. Measured on the old code: 76 repeats in 100,000 calls.
+- **The fix.** `uid()` now returns 8 upper-case letters and digits: 4 characters that are chosen once per test file (from the operating system's random source, mixed with the process and worker ids) followed by 4 characters from a counter that goes up by one on every call. Two calls in the same test file can never return the same tag (if a file ever asked for more than 1,679,616 tags it would stop with an error instead of repeating). Two different test files can only clash if their 4-character parts match (about 1 in 1.7 million) and their counters match too, which is thousands of times less likely than before; it is a probability, not a guarantee.
+- **Where it lives.** The generator is now in `tests/uid.ts` (it needs no database) and `tests/helpers.ts` re-exports it, so the 155 test files that import it are unchanged.
+- **New test.** `tests/unit/test-uid.test.ts` proves 100,000 calls give no duplicate, every tag matches `/^[A-Z0-9]{5,8}$/`, joined tags (`${uid()}${uid()}`) stay unique, the counter uses every one of its values once and then refuses to repeat.
+- **Nothing in the product changed:** no screen, no calculation, no migration. No test was weakened or removed. Tags are 3 characters longer; the tightest length limits found in the services that tests call are 20 characters on a few code fields (accounting and dimensions) and 24 on proposal codes, and the longest code any test builds from tags is 18 characters (a two-letter prefix and two tags).
+
 ## Not yet merged (branch tenant-owner, one migration: 20270209090000_tenant_owner; NOT applied to the dev database): step 3a of the payroll-governance plan
 
 - **Tenant Owner.** A company can now name its owner: one active **Company Administrator**, designated under Settings, Users. It is a designation, not a role, and **it grants no payroll right of any kind** (no review, approval or release of payment); an owner who prepared a payroll is bound by the same separation of duties as anyone else. The owner is the person who may later ask for the sole-operator exception (next step).
