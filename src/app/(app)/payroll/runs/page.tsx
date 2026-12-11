@@ -15,7 +15,10 @@ export default async function RunsPage({
 }) {
   const ctx = await requirePage("payroll.view");
   const sp = await searchParams;
-  const runs = (await listRuns(ctx)).filter((r) => !sp.status || r.status === sp.status);
+  const all = await listRuns(ctx);
+  // archived payrolls are read-only history: hidden from the working list, one click away
+  const runs = all.filter((r) => (sp.status ? r.status === sp.status : r.status !== "ARCHIVED"));
+  const hidden = sp.status ? 0 : all.length - runs.length;
   const exceptions = await exceptionReviewTracking(ctx.orgId);
   const waived = await waiverFollowUpTracking(ctx.orgId);
   return (
@@ -41,6 +44,7 @@ export default async function RunsPage({
           { status: undefined, label: "All runs" },
           { status: "PENDING_APPROVAL", label: "Awaiting approval" },
           { status: "APPROVED", label: "Approved, ready to lock" },
+          { status: "ARCHIVED", label: "Archived" },
         ].map((f) => (
           <Link
             key={f.label}
@@ -52,6 +56,11 @@ export default async function RunsPage({
           </Link>
         ))}
       </nav>
+      {hidden > 0 && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          {hidden} archived payroll(s) are hidden from this list. They are read-only and nothing in them was deleted: see them under Archived.
+        </p>
+      )}
       <Section title={`${runs.length} run(s)`} flush>
         <Table>
           <THead>

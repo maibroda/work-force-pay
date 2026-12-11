@@ -2860,6 +2860,13 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | tieOutPayslipTotal | Decimal |  |  |
 | tieOutLedgerTotal | Decimal |  |  |
 | tieOutBankTotal | Decimal |  |  |
+| archivedAt | DateTime |  | Archived when the accounting period this payroll ended in was closed by an authorised person (step 4b): when, by whom, and which accounting period (its id, kept without a foreign key so closing never depends on it). Set only by the archiving service, cleared only when that period is reopened. All four are set together with status ARCHIVED. |
+| archivedBy | String |  |  |
+| archivedByUserId | String |  |  |
+| archivedPeriodId | String |  |  |
+| supersededByRunId | String |  | The payroll that replaced this one when it was superseded. Set once, with status SUPERSEDED, and never changed. (No code supersedes a payroll yet.) |
+| supersededBy | → PayrollRun |  |  |
+| supersedes | → PayrollRun[] |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 | records | → PayrollRecord[] |  |  |

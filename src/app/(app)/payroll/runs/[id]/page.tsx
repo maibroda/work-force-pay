@@ -243,6 +243,13 @@ export default async function RunPage({
 
       {recon && <ReconciliationPanel ctx={ctx} view={recon} />}
       <ExceptionPanel ctx={ctx} run={run} exception={soleException} eligible={soleEligibility.eligible} problems={soleEligibility.problems} today={new Date().toISOString().slice(0, 10)} />
+      {run.status === "ARCHIVED" && (
+        <p className="mb-3 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900">
+          Archived by <b>{run.archivedBy}</b>
+          {run.archivedAt ? ` on ${run.archivedAt.toLocaleString("en-GB")}` : ""}, when the accounting period it ended in was closed. It is read-only, and nothing in it has been deleted. To change it, someone authorised has to reopen
+          that accounting period, with a reason: it then goes back to the status it had. A correction after that is a separate payroll run, never an edit of this one.
+        </p>
+      )}
       {tieFigures && payState && <TieOutPanel ctx={ctx} run={run} figures={tieFigures} paymentState={payState} />}
       {tieFigures && (
         <WaiverPanel

@@ -100,6 +100,7 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
   assertCan(ctx, "payment.manage");
   const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, select: { id: true, status: true } });
   if (!run) throw new BusinessError(NOT_FOUND);
+  if (runStatusRank(run.status) > runStatusRank("RECONCILED")) throw new BusinessError("This payroll is archived. Reopen the accounting period it was closed in, with a reason, to change it.");
   if (runStatusRank(run.status) >= runStatusRank("RECONCILED")) throw new BusinessError("This payroll has already been tied out.");
   // not yet tied out (checked above) and posted: that is Locked or Paid, whichever the payment has reached
   if (!isRunFrom(run.status, "LOCKED")) throw new BusinessError("Only a posted payroll (approved and locked) can be tied out.");

@@ -4035,6 +4035,16 @@ model PayrollRun {
   tieOutPayslipTotal             Decimal?      @db.Decimal(16, 2)
   tieOutLedgerTotal              Decimal?      @db.Decimal(16, 2)
   tieOutBankTotal                Decimal?      @db.Decimal(16, 2)
+  /// Archived when the accounting period this payroll ended in was closed by an authorised person (step 4b): when, by whom, and which accounting period (its id, kept without a
+  /// foreign key so closing never depends on it). Set only by the archiving service, cleared only when that period is reopened. All four are set together with status ARCHIVED.
+  archivedAt                     DateTime?
+  archivedBy                     String?
+  archivedByUserId               String?
+  archivedPeriodId               String?
+  /// The payroll that replaced this one when it was superseded. Set once, with status SUPERSEDED, and never changed. (No code supersedes a payroll yet.)
+  supersededByRunId              String?
+  supersededBy                   PayrollRun?   @relation("RunSuperseded", fields: [supersededByRunId], references: [id], onDelete: Restrict)
+  supersedes                     PayrollRun[]  @relation("RunSuperseded")
   createdAt                      DateTime      @default(now())
   updatedAt                      DateTime      @updatedAt
 
@@ -4048,6 +4058,8 @@ model PayrollRun {
   invoices       ClientInvoice[]
 
   @@unique([periodId, runNumber])
+  @@index([archivedPeriodId])
+  @@index([supersededByRunId])
 }
 
 model PayrollRecord {
