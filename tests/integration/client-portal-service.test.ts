@@ -27,7 +27,7 @@ async function world() {
   const officer = await person(t.org.id, "PAYROLL_ADMIN", "officer");
   const finance = await person(t.org.id, "FINANCE", "finance");
   await enableBureau(founder);
-  const mk = async (name: string) => (await onboardClient(founder, { name, code: `S${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never)).client;
+  const mk = async (name: string) => (await onboardClient(founder, { name, code: `S${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never)).client;
   const client = await mk("Acme Ltd");
   const other = await mk("Other Ltd");
   await grantAccess(founder, officer.userId, client.id);

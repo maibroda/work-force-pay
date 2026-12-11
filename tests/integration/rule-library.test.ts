@@ -42,7 +42,7 @@ async function world() {
   await db.pensionRule.create({ data: { organizationId: t.org.id, version: "v1", employeeRate: 8, employerRate: 10, pensionableCodes: ["BASIC"], effectiveFrom: d("2020-01-01") } });
   await db.payrollRule.create({ data: { organizationId: t.org.id, version: "v1", effectiveFrom: d("2020-01-01") } });
   await db.employerCostRule.create({ data: { organizationId: t.org.id, version: "v1", effectiveFrom: d("2020-01-01") } });
-  const onboard = (name: string) => onboardClient(founder, { name, code: `R${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-11-01", termMonths: 12 } as never).then((r) => r.client);
+  const onboard = (name: string) => onboardClient(founder, { name, code: `R${uid()}`, package: "ENTERPRISE", startDate: "2026-11-01", termMonths: 12 } as never).then((r) => r.client);
   const a = await onboard("Client A");
   const b = await onboard("Client B");
   // the new master version, created the usual way in the bureau's own tables
