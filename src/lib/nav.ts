@@ -172,6 +172,7 @@ export const PAYROLL_AREA: Area = {
     { group: "Pay out", href: "/payments/remittance", label: "Statutory remittance", perm: "payroll.view" },
     { group: "Tax & pension", href: "/payroll/paye", label: "PAYE", perm: "payroll.view" },
     { group: "Tax & pension", href: "/payroll/pension", label: "Pension", perm: "payroll.view" },
+    { group: "Controls", href: "/payroll/controls-report", label: "Payroll controls report", perm: "payroll.controls.report" },
   ],
 };
 
