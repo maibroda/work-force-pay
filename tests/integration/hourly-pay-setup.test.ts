@@ -40,7 +40,8 @@ async function world() {
   const contract = await db.contract.create({ data: { organizationId: t.org.id, clientId: client.id, contractNumber: `K${uid()}`, name: "Alpha guarding", startDate: day("2026-01-01") } });
   const ask = (over: Record<string, unknown> = {}) => ({ scope: "CATEGORY", categoryId: t.guardId, weekdayRate: "1000", weekendRate: "1500", holidayRate: "2000", effectiveFrom: "2026-11-01", reason: "Agreed with the client", ...over });
   const on = async () => setHourlyPayEnabled(admin, true);
-  const audit = (action: string) => db.auditLog.findMany({ where: { organizationId: t.org.id, action } });
+  // oldest first: a read with no ordering may come back in any order, and two of these tests compare the entries in the order they happened (a CI run once got [off, on])
+  const audit = (action: string) => db.auditLog.findMany({ where: { organizationId: t.org.id, action }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   return { t, maker, checker, admin, hr, emp, client, contract, ask, on, audit };
 }
 
