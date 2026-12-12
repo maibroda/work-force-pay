@@ -131,8 +131,13 @@ export default async function RunPage({
               <ActionButton action={submitRunAction.bind(null, run.id)}>Submit for approval</ActionButton>
             )}
             {run.status === "PENDING_APPROVAL" && can(ctx.role, "payroll.approve") && !mine && (
-              <ActionButton action={approveRunAction.bind(null, run.id)} variant="success">
-                Approve payroll
+              <ActionButton
+                action={approveRunAction.bind(null, run.id)}
+                variant="success"
+                reason={run.selfReviewed}
+                reasonPlaceholder="What you examined (register, variances, net pay list)…"
+              >
+                {run.selfReviewed ? "Examine and approve payroll" : "Approve payroll"}
               </ActionButton>
             )}
             {["PENDING_APPROVAL", "APPROVED"].includes(run.status) && can(ctx.role, "payroll.approve") && (

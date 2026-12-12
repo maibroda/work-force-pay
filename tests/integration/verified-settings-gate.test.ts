@@ -7,7 +7,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
-import { enableBureau, onboardClient } from "@/server/services/bureau";
+import { enableBureau, grantAccess, onboardClient } from "@/server/services/bureau";
 import { approveRun, createPeriod, createSupplementaryRun, lockRun, reviewRun, runPayroll, submitForApproval } from "@/server/services/payroll";
 import { explainIssue, signOffReconciliation } from "@/server/services/payroll-controls";
 import { copyStatutoryRules } from "@/server/services/statutory";
@@ -63,10 +63,15 @@ let staff: Staff;
 let demo: Awaited<ReturnType<typeof buildDemoClient>>;
 let nov: { id: string };
 let novRun: { id: string };
+let approver: Ctx;
 
 beforeAll(async () => {
   ({ bureauId, staff } = await newBureau());
   demo = await buildDemoClient(staff, { name: `Gate Facilities ${uid()}`, code: `GF${uid()}` });
+  // the reviewer cannot also approve (separation of duties, 2026-12-11): a third person approves
+  const third = await person(bureauId, "FINANCE", "approver");
+  await grantAccess(staff.founder, third.userId, demo.client.id);
+  approver = { ...third, orgId: demo.client.id, homeOrgId: bureauId };
   await finishDemoMonth(demo);
   // November is calculated and reconciled, ready to be submitted
   nov = await createPeriod(demo.founder, DEMO_MONTH.year, 11);
@@ -119,9 +124,9 @@ describe("a rule changed after HR and Finance signed it stops the payroll", () =
 
   it("stops approval, and allows it again once the rule is back as signed", async () => {
     const restore = await tamper(demo.client.id);
-    await expect(approveRun(demo.reviewer, novRun.id)).rejects.toThrow(/can't be approved.*Pension/is);
+    await expect(approveRun(approver, novRun.id)).rejects.toThrow(/can't be approved.*Pension/is);
     await restore();
-    await approveRun(demo.reviewer, novRun.id);
+    await approveRun(approver, novRun.id);
     expect((await db.payrollRun.findUniqueOrThrow({ where: { id: novRun.id } })).status).toBe("APPROVED");
   });
 

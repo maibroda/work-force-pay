@@ -88,7 +88,7 @@ describe("a preparer reviewing their own payroll", () => {
     expect(JSON.stringify(audit.newValue)).toContain("selfReviewed");
     await submitForApproval(w.prep, w.run.id);
     await expect(approveRun(w.prep, w.run.id)).rejects.toThrow(); // the Payroll Administrator holds no approval right, and would be barred as preparer and submitter anyway
-    await approveRun(w.other, w.run.id);
+    await approveRun(w.other, w.run.id, { examination: "Read the register, the variance explanations and the net pay list." });
     expect((await w.row()).status).toBe("APPROVED");
   });
 
