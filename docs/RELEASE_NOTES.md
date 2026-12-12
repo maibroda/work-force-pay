@@ -49,6 +49,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch sa-guard-test, no migration, tests only): the platform-administrator guard in the small-company count is now proved on its own
+
+- **What it was.** Since payroll controls P2 the platform administrator holds no payroll-control right, so `holdsPayrollControl` is already false for it and the explicit exclusion in `src/lib/payroll/small-company.ts` (`role !== "SUPER_ADMIN"`) was no longer reached by any test. If the role table ever gave it a payroll right again, nothing would have shown whether the exclusion still held.
+- **The fix is a test only (no product code).** `tests/unit/small-company-platform-guard.test.ts` (5 tests) puts those rights back for that one role, in that file only, and proves the platform administrator is still never counted (internal or external), still gets the reason "platform", and neither makes a small company look large nor stops it being small, while an internal payroll person is still counted. It was shown to fail with the exclusion removed.
+- **What did not change.** No product code, no screen, no migration, no existing test.
+
 ## Not yet merged (branch controls-p2-platform-admin, NO migration): payroll controls phase 2, piece P2 (the platform administrator is not a payroll user)
 
 - The Platform Administrator can no longer calculate, approve, lock or pay out a company's payroll, enter or approve its payroll inputs, or override a validation issue. The server refuses each, before anything is read.
