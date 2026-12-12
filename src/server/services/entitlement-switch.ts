@@ -11,7 +11,7 @@ import { effectiveModule } from "@/lib/entitlements/entry-modules";
 import { decide, type Entitlements, type Mode } from "@/lib/entitlements/guard";
 import { logger } from "@/lib/logger";
 import { BusinessError, db } from "./_base";
-import { modulesOn } from "./subscriptions";
+import { modulesOn, modulesOnMany } from "./subscriptions";
 
 type SwitchMode = "OFF" | Mode;
 const MODES: SwitchMode[] = ["OFF", "REPORT", "ENFORCE"];
@@ -88,9 +88,10 @@ export async function entitledOrgs(orgIds: readonly string[], job: string): Prom
   if (mod === "core" || mod === "bureau") return [...orgIds];
   const row = await db.entitlementSwitch.findUnique({ where: { moduleKey: mod } });
   if (!row || row.mode === "OFF") return [...orgIds];
+  const modulesOf = await modulesOnMany(orgIds); // every company in two reads (not two per company), at one moment for the whole list
   const out: string[] = [];
   for (const id of orgIds) {
-    const d = decide({ modules: await modulesOn(id), modes: { [mod]: row.mode } }, mod);
+    const d = decide({ modules: modulesOf.get(id) ?? null, modes: { [mod]: row.mode } }, mod);
     if (d.report) logger.warn("entitlement_would_refuse", { module: mod, kind: "job", entry: job, organizationId: id });
     if (d.allow) out.push(id);
   }
