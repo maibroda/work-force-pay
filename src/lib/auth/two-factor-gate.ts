@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { combineTwoFactor, twoFactorState, type TwoFactorState } from "@/lib/two-factor-policy";
 import { ForbiddenError } from "./permissions";
+import { supportCtxRole } from "@/lib/support-access";
 
 /** Raised for an action by someone whose role must use two-factor sign-in and hasn't set it up yet. */
 export class TwoFactorRequiredError extends ForbiddenError {
@@ -24,7 +25,8 @@ export const CLIENT_ROLES: readonly string[] = ["CLIENT_APPROVER", "CLIENT_HR"];
 
 export async function twoFactorStateFor(who: { userId: string; orgId: string; role: string }): Promise<{ state: TwoFactorState; enforceFrom: Date | null }> {
   // a client's own people, and a Delegated HR Officer (who may hold welfare cases and other sensitive records, and may be outsourced), always sign in with a second factor: no grace period, no policy to switch off
-  if (CLIENT_ROLES.includes(who.role) || who.role === "HR_OFFICER") {
+  // a break-glass support session (P3) always needs a second factor too: its role name is in no organization's role policy, so the policy cannot be left to say so
+  if (CLIENT_ROLES.includes(who.role) || who.role === "HR_OFFICER" || who.role === supportCtxRole) {
     const u = await db.user.findUnique({ where: { id: who.userId }, select: { totpEnabled: true } });
     return { state: u?.totpEnabled ? "ENROLLED" : "BLOCKED", enforceFrom: null };
   }

@@ -342,6 +342,8 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/settings/subscription": "core",
   "/settings/training-requirements": "hr",
   "/settings/users": "core",
+  "/settings/support-access": "core",
+  "/settings/support-requests": "core",
   "/supervisor": "time_attendance",
 };
 
@@ -406,6 +408,7 @@ export const ACTION_MODULES: Record<string, EntryModule> = {
   "probation-reconsideration.ts": "hr",
   "welfare.ts": "hr",
   "hr-officers.ts": "core",
+  "support-access.ts": "core",
   "training-evaluation.ts": "hr",
   "leave.ts": "hr",
   "performance.ts": "hr",

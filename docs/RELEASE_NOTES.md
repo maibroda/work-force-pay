@@ -49,6 +49,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch controls-p3-design, ONE migration: 20270213090000_support_access; NOT applied to the dev database): payroll controls phase 2, piece P3 (break-glass support access)
+
+- A platform administrator can **ask** to look at one company's records, read only, in named areas (employees, payroll, attendance and inputs, leave, company structure, audit log), for 1 to 24 hours (four by default), with a written reason. The company's **Company Administrator** says yes or no (a Company Administrator who is the only payroll person may). Nothing opens before that.
+- Inside, the support person holds **only the view rights of the granted areas**: nothing that writes, reviews, approves, locks, pays, reconciles, reveals a whole identifier number, downloads or exports. Two-step sign-in is compulsory, API routes are closed to a support session, and the grant is re-read from the database on every request, so revoking or running out ends it at once.
+- Every request, authorisation, entry, page and action is recorded: in the company's audit log and in an append-only access record (path only, no values) that the database will not change or delete. The company sees it under **Settings > Support access**; the support person asks under **Settings > Support requests**. The company's administrators are emailed when support asks and the first time support enters.
+- **Migration** (two new tables, additive, with checks for 1 to 24 hours, a written reason, a window of at most 24 hours, and an authoriser who is not the requester; a trigger keeps the access record append-only; reversible with down.sql). Run only on private test databases.
+- The statutory settings pages cannot be read in a support session: there is no read-only settings right. Explain-back: docs/plans/support-access-p3-explain-back.md.
+
 ## Not yet merged (branch fix-hourly-audit-order, no migration, tests only): a flaky hourly-pay test now reads the audit log in order
 
 - **What it was.** `tests/integration/hourly-pay-setup.test.ts` ("only someone with the settings right may switch it") reads the two switch entries from the audit log with no ordering and expects them as [on, off]. A database may return rows in any order when none is asked for, and in the CI run of 2026-12-12 on an unrelated documentation-only pull request it returned [off, on], so the test failed once while `main` stayed green on every other run.
