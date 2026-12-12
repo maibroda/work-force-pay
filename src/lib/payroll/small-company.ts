@@ -15,5 +15,18 @@ export const SMALL_COMPANY_MAX_PAYROLL_USERS = 2;
 
 export const holdsPayrollControl = (role: Role): boolean => PAYROLL_CONTROL_PERMISSIONS.some((p) => can(role, p));
 
+/**
+ * The founder's decision of 2026-12-11: only an INTERNAL person counts. The platform administrator (a platform-level sign-in, not one of the company's people) and a genuinely external
+ * person (an outsourced accountant or consultant, flagged external on their user record) are left out, so neither can make a small company look large or stop it being small. Platform
+ * support access to a company's sensitive information is a separate matter and is never counted here.
+ */
+export const countsTowardsSmallCompany = (u: { role: Role; external: boolean }): boolean => holdsPayrollControl(u.role) && u.role !== "SUPER_ADMIN" && !u.external;
+
+/** Why a person who holds a payroll-control role is NOT counted, in plain words; null when they are counted (or hold no such role). */
+export function notCountedReason(u: { role: Role; external: boolean }): string | null {
+  if (!holdsPayrollControl(u.role) || countsTowardsSmallCompany(u)) return null;
+  return u.role === "SUPER_ADMIN" ? "Platform administrator: a platform sign-in, not one of the company's people." : "External person (for example an outsourced accountant): not counted as one of the company's own payroll users.";
+}
+
 export type SmallCompanyStatus = { count: number; max: number; eligible: boolean };
 export const smallCompanyStatus = (count: number): SmallCompanyStatus => ({ count, max: SMALL_COMPANY_MAX_PAYROLL_USERS, eligible: count <= SMALL_COMPANY_MAX_PAYROLL_USERS });

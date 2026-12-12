@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { can, ROLE_PERMISSIONS, type Role } from "@/lib/auth/permissions";
 import { FUNCTION_PERMISSIONS } from "@/lib/hr-functions";
-import { PAYROLL_CONTROL_PERMISSIONS, SMALL_COMPANY_MAX_PAYROLL_USERS, holdsPayrollControl, smallCompanyStatus } from "@/lib/payroll/small-company";
+import { PAYROLL_CONTROL_PERMISSIONS, SMALL_COMPANY_MAX_PAYROLL_USERS, countsTowardsSmallCompany, holdsPayrollControl, notCountedReason, smallCompanyStatus } from "@/lib/payroll/small-company";
 
 /**
  * Payroll governance step 2b: a company is "small" when two or fewer of its active users can run, review, approve, lock or pay a payroll. Only then may the person
@@ -35,5 +35,30 @@ describe("whether a company is small", () => {
     expect(smallCompanyStatus(1)).toEqual({ count: 1, max: 2, eligible: true });
     expect(smallCompanyStatus(2).eligible).toBe(true);
     expect(smallCompanyStatus(3)).toEqual({ count: 3, max: 2, eligible: false });
+  });
+});
+
+/**
+ * The founder's decision of 2026-12-11: the platform administrator and genuinely external people (an outsourced accountant or consultant) never count towards a company's
+ * payroll-control users, so a platform or outsourced sign-in can neither make a company look bigger than it is nor stop it being small.
+ */
+describe("who counts towards a company being small", () => {
+  it("counts an internal person whose role holds a payroll-control permission", () => {
+    for (const role of ["PAYROLL_ADMIN", "FINANCE", "COMPANY_ADMIN"] as Role[]) expect(countsTowardsSmallCompany({ role, external: false }), role).toBe(true);
+  });
+
+  it("never counts the platform administrator, even though that role can run payroll", () => {
+    expect(holdsPayrollControl("SUPER_ADMIN")).toBe(true);
+    expect(countsTowardsSmallCompany({ role: "SUPER_ADMIN", external: false })).toBe(false);
+  });
+
+  it("never counts a genuinely external person, whatever their role", () => {
+    for (const role of ["PAYROLL_ADMIN", "FINANCE", "COMPANY_ADMIN"] as Role[]) expect(countsTowardsSmallCompany({ role, external: true }), role).toBe(false);
+  });
+
+  it("says why somebody is left out", () => {
+    expect(notCountedReason({ role: "SUPER_ADMIN", external: false })).toMatch(/platform/i);
+    expect(notCountedReason({ role: "FINANCE", external: true })).toMatch(/external/i);
+    expect(notCountedReason({ role: "FINANCE", external: false })).toBeNull();
   });
 });
