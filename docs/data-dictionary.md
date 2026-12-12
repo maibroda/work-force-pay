@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-324 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+326 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -111,6 +111,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | employerCostRules | → EmployerCostRule[] |  |  |
 | paymentBatches | → PaymentBatch[] |  |  |
 | runStatusEvents | → RunStatusEvent[] |  |  |
+| supportAccessGrants | → SupportAccessGrant[] |  |  |
+| supportAccessEvents | → SupportAccessEvent[] |  |  |
 | dataKeys | → OrganizationDataKey[] |  |  |
 | paymentTxns | → PaymentTransaction[] |  |  |
 | remittances | → StatutoryRemittance[] |  |  |
@@ -1182,6 +1184,7 @@ Which bureau staff may work in which client organization. Whoever manages the bu
 | backupCodes | String[] |  | Bcrypt-hashed one-time backup codes; a code is removed from the array once used. |
 | passwordResetTokens | → PasswordResetToken[] |  |  |
 | clientAccess | → StaffClientAccess[] |  |  |
+| supportGrants | → SupportAccessGrant[] |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 
@@ -8111,6 +8114,50 @@ A critical finding on a payroll (payroll governance step 4a): suspected fraud, a
 | resolvedByUserId | String |  |  |
 | resolvedAt | DateTime |  |  |
 | resolution | String |  |  |
+
+### SupportAccessGrant
+
+Break-glass support access (payroll controls P3): a platform person asks, in writing, to look at ONE company's records, read only, in named areas, for 1 to 24 hours; that company's Company Administrator says yes or no. Changed as it moves on (REQUESTED, ACTIVE, DECLINED, REVOKED, ENDED_EARLY); expiry is read from the times, never stored. Every step is also in the audit log.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| supportUserId | String | yes |  |
+| supportUser | → User |  |  |
+| supportName | String | yes |  |
+| reason | String | yes |  |
+| areas | String[] |  | Named areas, from the fixed list in src/lib/support-access.ts. |
+| requestedHours | Int | yes |  |
+| status | String |  | REQUESTED, ACTIVE, DECLINED, REVOKED, ENDED_EARLY. |
+| requestedAt | DateTime |  |  |
+| authorisedByUserId | String |  |  |
+| authorisedBy | String |  |  |
+| authorisedAt | DateTime |  |  |
+| startsAt | DateTime |  |  |
+| endsAt | DateTime |  |  |
+| closedByUserId | String |  |  |
+| closedBy | String |  |  |
+| closedAt | DateTime |  |  |
+| closeReason | String |  |  |
+| events | → SupportAccessEvent[] |  |  |
+
+### SupportAccessEvent
+
+Where a support person went while a grant was on (payroll controls P3). Append-only. Holds the PATH and the kind of access, never a value that was shown.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| grantId | String | yes |  |
+| grant | → SupportAccessGrant |  |  |
+| userId | String | yes |  |
+| kind | String | yes | ENTERED, PAGE, ACTION, REFUSED_WRITE, REFUSED_EXPIRED. |
+| path | String |  |  |
+| createdAt | DateTime |  |  |
 
 ## Fixed sets of values
 

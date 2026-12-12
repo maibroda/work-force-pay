@@ -16,4 +16,6 @@ export interface Ctx {
   entitlements?: Entitlements;
   /** The permissions opened by a Delegated HR Officer's live function grants, read from the database on every request (never from the token). Empty or unset for everyone else. */
   grants?: Permission[];
+  /** Set only while a platform person is inside a company under a break-glass grant (P3): read-only, the granted areas, until `endsAt`. Read from the database on every request, never from the token. */
+  supportGrant?: { id: string; areas: string[]; endsAt: string } | null;
 }

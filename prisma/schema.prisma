@@ -739,6 +739,8 @@ model Organization {
   employerCostRules         EmployerCostRule[]
   paymentBatches            PaymentBatch[]
   runStatusEvents           RunStatusEvent[]
+  supportAccessGrants       SupportAccessGrant[]
+  supportAccessEvents       SupportAccessEvent[]
   dataKeys                  OrganizationDataKey[]
   paymentTxns               PaymentTransaction[]
   remittances               StatutoryRemittance[]
@@ -2057,6 +2059,7 @@ model User {
 
   passwordResetTokens PasswordResetToken[]
   clientAccess        StaffClientAccess[]
+  supportGrants       SupportAccessGrant[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -10900,4 +10903,52 @@ model ReconciliationFinding {
   resolution       String?
 
   @@index([organizationId, runId, status])
+}
+
+/// Break-glass support access (payroll controls P3): a platform person asks, in writing, to look at ONE company's records, read only, in named areas, for 1 to 24 hours; that company's Company
+/// Administrator says yes or no. Changed as it moves on (REQUESTED, ACTIVE, DECLINED, REVOKED, ENDED_EARLY); expiry is read from the times, never stored. Every step is also in the audit log.
+model SupportAccessGrant {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  organization       Organization @relation(fields: [organizationId], references: [id])
+  supportUserId      String
+  supportUser        User         @relation(fields: [supportUserId], references: [id])
+  supportName        String
+  reason             String
+  /// Named areas, from the fixed list in src/lib/support-access.ts.
+  areas              String[]
+  requestedHours     Int
+  /// REQUESTED, ACTIVE, DECLINED, REVOKED, ENDED_EARLY.
+  status             String       @default("REQUESTED")
+  requestedAt        DateTime     @default(now())
+  authorisedByUserId String?
+  authorisedBy       String?
+  authorisedAt       DateTime?
+  startsAt           DateTime?
+  endsAt             DateTime?
+  closedByUserId     String?
+  closedBy           String?
+  closedAt           DateTime?
+  closeReason        String?
+  events             SupportAccessEvent[]
+
+  @@index([organizationId, status])
+  @@index([supportUserId, organizationId])
+}
+
+/// Where a support person went while a grant was on (payroll controls P3). Append-only. Holds the PATH and the kind of access, never a value that was shown.
+model SupportAccessEvent {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  grantId        String
+  grant          SupportAccessGrant @relation(fields: [grantId], references: [id])
+  userId         String
+  /// ENTERED, PAGE, ACTION, REFUSED_WRITE, REFUSED_EXPIRED.
+  kind           String
+  path           String?
+  createdAt      DateTime           @default(now())
+
+  @@index([grantId, createdAt])
+  @@index([organizationId])
 }

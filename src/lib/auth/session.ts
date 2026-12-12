@@ -12,6 +12,8 @@ import { TwoFactorRequiredError, twoFactorStateFor } from "./two-factor-gate";
 import { pageRefusal } from "@/server/services/entitlement-guard";
 import { loadEntitlements } from "@/server/services/entitlement-switch";
 import { mayWorkIn } from "./bureau-access";
+import { supportCtxRole } from "@/lib/support-access";
+import { recordExpiredSupportAttempt, recordSupportEvent, supportSessionFor } from "@/server/services/support-access";
 
 const COOKIE = "wp_session";
 const MAX_AGE = 60 * 60 * 10; // 10 hours
@@ -67,13 +69,28 @@ export async function getSession(): Promise<Ctx | null> {
     // revoking someone's access (or deactivating them) takes effect at once and a token can't be made to point somewhere new.
     const orgId = String(payload.orgId);
     const acting = orgId !== current.organizationId;
-    if (acting && !(await mayWorkIn({ id: userId, organizationId: current.organizationId, role: current.role as Role }, orgId))) return null;
     const h = await headers();
+    // Not a bureau member of that company: the only other way in is a live break-glass grant (P3), read from the database now. A support session never reaches an API route (downloads and
+    // exports are not part of any grant), and the moment the grant ends or is revoked the next request is refused.
+    let supportGrant: Ctx["supportGrant"] = null;
+    if (acting && !(await mayWorkIn({ id: userId, organizationId: current.organizationId, role: current.role as Role }, orgId))) {
+      supportGrant = await supportSessionFor(userId, orgId);
+      if (!supportGrant) {
+        await recordExpiredSupportAttempt(userId, orgId, h.get("x-wfp-path"));
+        return null;
+      }
+      if ((h.get("x-wfp-path") ?? "").startsWith("/api/")) {
+        await recordSupportEvent({ id: supportGrant.id, organizationId: orgId }, userId, "REFUSED_WRITE", h.get("x-wfp-path"));
+        return null;
+      }
+    }
     return {
       userId,
       orgId,
       homeOrgId: acting ? current.organizationId : null,
-      role: payload.role as Role,
+      // the role name of a support session is in no permission table, so every direct role check fails closed (src/lib/support-access.ts)
+      role: supportGrant ? (supportCtxRole as unknown as Role) : (payload.role as Role),
+      supportGrant,
       name: String(payload.name),
       email: String(payload.email),
       employeeId: (payload.employeeId as string) ?? null,
@@ -81,7 +98,7 @@ export async function getSession(): Promise<Ctx | null> {
       // undefined while every module's switch is OFF (the state until platform staff turn one on), which is what makes every guard allow
       entitlements: await loadEntitlements(orgId),
       // live function grants, read now: revoking one takes effect on the very next request
-      grants: current.role === "HR_OFFICER" ? await loadGrantPermissions(userId) : undefined,
+      grants: current.role === "HR_OFFICER" && !supportGrant ? await loadGrantPermissions(userId) : undefined,
     };
   } catch {
     return null;
@@ -112,6 +129,8 @@ export async function verifyLoginChallenge(token: string): Promise<string | null
 /** `allowUnenrolled`: reachable even by someone whose role must use two-factor and hasn't set it up (the page where they do). */
 export interface GateOptions {
   allowUnenrolled?: boolean;
+  /** An action meant for a support session itself (ending the access early, going back to the platform). Nothing else without a permission is allowed there. */
+  allowInSupportSession?: boolean;
   /** A second permission that also opens the page (a Delegated HR Officer holding one function has no general HR permission). The page still declares its main permission first, so the route check can read it. */
   orPermission?: Permission;
 }
@@ -120,6 +139,8 @@ export interface GateOptions {
 export async function requirePage(permission?: Permission, opts: GateOptions = {}): Promise<Ctx> {
   const ctx = await getSession();
   if (!ctx) redirect("/login");
+  // every page a support person opens is recorded (path only); if it cannot be recorded they do not get the page
+  if (ctx.supportGrant) await recordSupportEvent({ id: ctx.supportGrant.id, organizationId: ctx.orgId }, ctx.userId, "PAGE", (await headers()).get("x-wfp-path"));
   if (permission && !canCtx(ctx, permission) && !(opts.orPermission && canCtx(ctx, opts.orPermission))) redirect("/forbidden");
   if (ctx.entitlements) {
     // the middleware sets this from the request's own address (overwriting anything the browser sent), so it holds on every visit, soft navigations included
@@ -134,6 +155,13 @@ export async function requirePage(permission?: Permission, opts: GateOptions = {
 export async function requireAction(permission?: Permission, opts: GateOptions = {}): Promise<Ctx> {
   const ctx = await getSession();
   if (!ctx) throw new ForbiddenError("signed-in");
+  if (ctx.supportGrant) {
+    // a support session may do only what its grant opens; an action that asks for no permission at all (self-service) is refused too, unless it says it is meant for a support session
+    const path = (await headers()).get("x-wfp-path");
+    const refused = permission ? !canCtx(ctx, permission) : !opts.allowInSupportSession;
+    await recordSupportEvent({ id: ctx.supportGrant.id, organizationId: ctx.orgId }, ctx.userId, refused ? "REFUSED_WRITE" : "ACTION", path);
+    if (refused) throw new ForbiddenError(permission ?? "support-session");
+  }
   if (permission && !canCtx(ctx, permission)) throw new ForbiddenError(permission);
   if (!opts.allowUnenrolled && (await twoFactorStateFor(ctx)).state === "BLOCKED") throw new TwoFactorRequiredError();
   return ctx;

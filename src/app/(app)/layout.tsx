@@ -19,6 +19,8 @@ import { GlobalBackButton } from "@/components/global-back-button";
 import { homeFor } from "@/lib/global-back";
 import { logoutAction } from "@/app/actions/auth";
 import { returnToBureauAction } from "@/app/actions/bureau";
+import { endSupportAccessAction } from "@/app/actions/support-access";
+import { ActionButton } from "@/components/action-button";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Every page inside this layout runs its own requirePage (which enforces the two-factor requirement); the
@@ -103,7 +105,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </form>
           </div>
         </header>
-        {ctx.homeOrgId && (
+        {ctx.supportGrant && (
+          <div role="status" className="no-print flex flex-wrap items-center gap-2 border-b border-amber-400 bg-amber-100 px-4 py-2 text-sm text-amber-900">
+            <b>Support session, read only.</b> You are looking at <b>{org?.name}</b> under a grant that ends {new Date(ctx.supportGrant.endsAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}. Every page you open is recorded for the company.
+            <ActionButton action={endSupportAccessAction.bind(null, ctx.supportGrant.id)} variant="outline">
+              End access now
+            </ActionButton>
+          </div>
+        )}
+        {ctx.homeOrgId && !ctx.supportGrant && (
           <div className="no-print flex flex-wrap items-center gap-2 border-b border-blue-300 bg-blue-50 px-4 py-2 text-sm text-blue-900">
             You are working in <b>{org?.name}</b> for {home?.name ?? "the bureau"}. Everything you do here is recorded in this client&apos;s audit log under your name.
             <form action={returnToBureauAction}>
