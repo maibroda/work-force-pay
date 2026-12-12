@@ -5,12 +5,13 @@ import type { Ctx } from "@/lib/auth/context";
 import { db } from "@/lib/db";
 import { JOB_MODULES, UNCONFIRMED, effectiveModule } from "@/lib/entitlements/entry-modules";
 import { ensureSubscription } from "@/server/services/subscriptions";
-import { entitledOrgs, orgEntitled, organizationsWithoutSubscription, setMode } from "@/server/services/entitlement-switch";
+import { entitledOrgs, orgEntitled, setMode } from "@/server/services/entitlement-switch";
 import { runRetentionForAllOrgs } from "@/server/services/retention";
 import { runDigestForAllOrgs } from "@/server/services/reminders";
 import { runDueReversalsForAllOrgs } from "@/server/services/journals";
 import { generateDueForAllOrgs } from "@/server/services/recurring-journals";
 import { isolatedOrg } from "../helpers";
+import { giveEveryCompanyASubscription } from "../entitlements-fixture";
 
 /**
  * Step E3c of docs/plans/module-entitlements-e3.md: the scheduled jobs run for every company, so each must skip a company whose module is being enforced and was not bought.
@@ -41,7 +42,7 @@ async function twoCompanies() {
   const by = platformOf(a.org.id);
   await ensureSubscription(db, by, a.org.id, { planKey: "payroll_essentials", addOns: ["hr", "crm", "accounting"], reason: "test" });
   await ensureSubscription(db, by, b.org.id, { planKey: "payroll_essentials", reason: "test" });
-  for (const o of await organizationsWithoutSubscription()) await ensureSubscription(db, by, o.id, { planKey: "payroll_essentials", reason: "test" });
+  await giveEveryCompanyASubscription(by); // in bulk: one company at a time took over a minute for the thousands left by earlier files (KI-1)
   return { a, b, by };
 }
 

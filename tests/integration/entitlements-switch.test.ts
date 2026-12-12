@@ -4,8 +4,9 @@ import type { Role } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { MODULE_KEYS } from "@/lib/entitlements/catalogue";
 import { ensureSubscription, removeModule } from "@/server/services/subscriptions";
-import { listSwitches, loadEntitlements, organizationsWithoutSubscription, setMode, switchHistory } from "@/server/services/entitlement-switch";
+import { listSwitches, loadEntitlements, setMode, switchHistory } from "@/server/services/entitlement-switch";
 import { isolatedOrg, uid } from "../helpers";
+import { giveEveryCompanyASubscription } from "../entitlements-fixture";
 
 /**
  * Step E3b of docs/plans/module-entitlements-e3.md: the platform setting that says, per module, whether a company's modules are checked (OFF, REPORT or ENFORCE). It is
@@ -23,7 +24,7 @@ async function world() {
 
 /** Every company in the test database gets a subscription (other tests make companies that have none), so the switch may be turned on. */
 async function everyoneHasOne(by: Ctx) {
-  for (const o of await organizationsWithoutSubscription()) await ensureSubscription(db, by, o.id, { planKey: "payroll_essentials", reason: "test" });
+  await giveEveryCompanyASubscription(by); // in bulk: one company at a time took over a minute for the thousands left by earlier files (KI-1)
 }
 
 afterEach(async () => {
