@@ -56,7 +56,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - The demo company's platform login can no longer run a payroll; a company login must. Company roles are unchanged. Explain-back: docs/plans/platform-admin-payroll-p2-explain-back.md.
 - **Effect on the owner's payroll controls report (founder-approved 2026-12-12).** Because the platform administrator now holds no payroll-control right, it no longer appears in that report's "who is left out" list or in the Excel "User responsibilities" sheet (it used to be listed as "platform sign-in, not counted"). It is still never counted towards a company being small. Four existing tests that described the old situation were updated to say so (unit and integration small-company, and the Excel download); no check was removed.
 
-## Not yet merged (branch owner-control-report, NO migration): the owner's payroll controls report, the last piece of step 3 of the payroll-governance plan
+## Not yet merged (branch controls-p1-separation, NO migration): payroll controls phase 2, piece P1 (reviewer and releaser separation)
+
+- The person who **reviewed** a payroll can no longer **approve** it (where payroll controls are on). Preparing, reviewing and approving are three people.
+- A company with exactly **two** payroll people uses the small-company route: the preparer reviews their own payroll and the second person approves after writing down what they examined (at least 20 characters). The approval is recorded as a **compensating control, not independent review**.
+- The person who **released a payment** cannot certify the payroll's reconciliation (tie-out). A company's only payroll person may, and it is recorded.
+- Changing an approved payroll already restarted review and approval; now pinned by a test.
+- The demo client seed now has the bureau founder approve (the reviewer no longer can). Explain-back: docs/plans/payroll-separation-p1-explain-back.md.
+
+## Merged in #344 (branch owner-control-report, NO migration): the owner's payroll controls report, the last piece of step 3 of the payroll-governance plan
 
 - **A read-only page, Payroll > Controls > Payroll controls report**, for the Company Administrator (the Tenant Owner is always one) and the Auditor, and for nobody else. It puts on one page what the earlier steps record: the Tenant Owner and whether they can still act as one; who can run payroll now and whether that makes the company small; every change to that in the last 30, 90 or 365 days (who, when, why, and the count before and after); the sole-operator approvals with where each independent review stands (waiting, overdue, done, concerns recorded); reconciliation waivers and their follow-ups; critical findings, open and resolved; and the posted payrolls that are neither reconciled nor waived.
 - **"What needs the owner's attention"** at the top: a short list, most serious first (Act now, Look at, For information), worked out from the numbers in one tested rule file. A company in good order shows "Nothing".

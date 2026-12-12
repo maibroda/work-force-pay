@@ -231,11 +231,11 @@ export async function submitRunAction(id: string) {
     ["/payroll"],
   );
 }
-export async function approveRunAction(id: string) {
+export async function approveRunAction(id: string, examination?: string) {
   return act(
     "payroll.approve",
     async (ctx) => {
-      await pr.approveRun(ctx, id);
+      await pr.approveRun(ctx, id, { examination });
       return { message: "Payroll approved." };
     },
     ["/payroll"],
