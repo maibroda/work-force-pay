@@ -57,6 +57,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Migration** (two new tables, additive, with checks for 1 to 24 hours, a written reason, a window of at most 24 hours, and an authoriser who is not the requester; a trigger keeps the access record append-only; reversible with down.sql). Run only on private test databases.
 - The statutory settings pages cannot be read in a support session: there is no read-only settings right. Explain-back: docs/plans/support-access-p3-explain-back.md.
 
+## Not yet merged (branch fix-hourly-audit-order, no migration, tests only): a flaky hourly-pay test now reads the audit log in order
+
+- **What it was.** `tests/integration/hourly-pay-setup.test.ts` ("only someone with the settings right may switch it") reads the two switch entries from the audit log with no ordering and expects them as [on, off]. A database may return rows in any order when none is asked for, and in the CI run of 2026-12-12 on an unrelated documentation-only pull request it returned [off, on], so the test failed once while `main` stayed green on every other run.
+- **The fix is in the test only.** Its small `audit` helper now asks for the entries oldest first (by creation time, then by id for entries written in the same instant). The product code, which writes the entries in the right order, is unchanged, and no check was weakened: the test still expects exactly [on, off].
+- **What did not change.** No product code, no screen, no migration. About 119 other test lines read audit entries with a `where` and no `orderBy` on the same line; most do not depend on order and none has failed, so they were left alone.
+
 ## Merged in #350 (branch sa-guard-test, no migration, tests only): the platform-administrator guard in the small-company count is now proved on its own
 
 - **What it was.** Since payroll controls P2 the platform administrator holds no payroll-control right, so `holdsPayrollControl` is already false for it and the explicit exclusion in `src/lib/payroll/small-company.ts` (`role !== "SUPER_ADMIN"`) was no longer reached by any test. If the role table ever gave it a payroll right again, nothing would have shown whether the exclusion still held.
