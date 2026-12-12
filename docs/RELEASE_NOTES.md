@@ -49,6 +49,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch controls-p2-platform-admin, NO migration): payroll controls phase 2, piece P2 (the platform administrator is not a payroll user)
+
+- The Platform Administrator can no longer calculate, approve, lock or pay out a company's payroll, enter or approve its payroll inputs, or override a validation issue. The server refuses each, before anything is read.
+- Kept: the platform functions (payroll review setting, subscriptions, price book, settings, users, audit log) and read access to payroll screens until the break-glass grant (piece P3).
+- The demo company's platform login can no longer run a payroll; a company login must. Company roles are unchanged. Explain-back: docs/plans/platform-admin-payroll-p2-explain-back.md.
+
 ## Not yet merged (branch retention-batch, no migration): the nightly data-retention job no longer opens every company one by one
 
 - **What it was.** The nightly job that removes the personal details of long-gone job candidates (`/api/cron/data-retention`) runs for every company. For each company it separately read the company, its HR policy, its legal holds and its candidates, even when the company had nothing to remove. That is several database calls per company, one company after another, so the time grew in step with the number of companies. In the test database, which fills up with thousands of companies during a full run, it measured **116 seconds per run with 3,500 companies** (229 seconds the first time, while the missing default HR policies were being created), and `retention.test.ts` timed out at 120 seconds.
