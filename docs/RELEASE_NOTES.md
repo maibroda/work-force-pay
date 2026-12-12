@@ -49,6 +49,13 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch controls-p2-platform-admin, NO migration): payroll controls phase 2, piece P2 (the platform administrator is not a payroll user)
+
+- The Platform Administrator can no longer calculate, approve, lock or pay out a company's payroll, enter or approve its payroll inputs, or override a validation issue. The server refuses each, before anything is read.
+- Kept: the platform functions (payroll review setting, subscriptions, price book, settings, users, audit log) and read access to payroll screens until the break-glass grant (piece P3).
+- The demo company's platform login can no longer run a payroll; a company login must. Company roles are unchanged. Explain-back: docs/plans/platform-admin-payroll-p2-explain-back.md.
+- **Effect on the owner's payroll controls report (founder-approved 2026-12-12).** Because the platform administrator now holds no payroll-control right, it no longer appears in that report's "who is left out" list or in the Excel "User responsibilities" sheet (it used to be listed as "platform sign-in, not counted"). It is still never counted towards a company being small. Four existing tests that described the old situation were updated to say so (unit and integration small-company, and the Excel download); no check was removed.
+
 ## Not yet merged (branch controls-p1-separation, NO migration): payroll controls phase 2, piece P1 (reviewer and releaser separation)
 
 - The person who **reviewed** a payroll can no longer **approve** it (where payroll controls are on). Preparing, reviewing and approving are three people.

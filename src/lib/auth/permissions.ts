@@ -183,9 +183,14 @@ const READ_ALL: Permission[] = [
   "bureau.view",
 ];
 
+/** Routine payroll transactions the Platform Administrator does not hold (decision D1, 2026-12-11): calculate, enter and approve inputs, approve, lock, override a validation issue, pay. */
+export const PLATFORM_ADMIN_NO_PAYROLL: Permission[] = ["payroll.run", "payroll.inputs", "payroll.inputs.approve", "payroll.approve", "payroll.lock", "payroll.override", "payment.manage"];
+
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
-  SUPER_ADMIN: ALL.filter((p) => p !== "payroll.review" && p !== "payroll.controls.report" && p !== "payroll.exception.request" && p !== "reconciliation.waiver" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  // The platform administrator is not a payroll user (founder decision D1, 2026-12-11): it holds no routine payroll transaction right, so it can never be a hidden extra approver.
+  // Platform-level administration and read access stay; support access to a company's sensitive records is by an explicit, time-limited, audited grant (piece P3).
+  SUPER_ADMIN: ALL.filter((p) => !PLATFORM_ADMIN_NO_PAYROLL.includes(p) && p !== "payroll.review" && p !== "payroll.controls.report" && p !== "payroll.exception.request" && p !== "reconciliation.waiver" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
   COMPANY_ADMIN: ALL.filter((p) => p !== "payroll.review" && p !== "payroll.review.setting" && p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [

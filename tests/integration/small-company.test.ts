@@ -196,15 +196,15 @@ describe("who is left out of the count", () => {
     expect(await mayReviewOwnPayroll(t.org.id, outsider.id)).toBe(false);
   });
 
-  it("lists everyone who holds a payroll-control role with the reason they are left out, so the owner can see them", async () => {
+  it("lists everyone who holds a payroll-control role with the reason they are left out, so the owner can see them (the platform administrator holds none, so is not listed)", async () => {
     const t = await isolatedOrg();
     await person(t.org.id, "PAYROLL_ADMIN", "a");
     await person(t.org.id, "SUPER_ADMIN", "platform");
     await db.user.create({ data: { organizationId: t.org.id, email: `acct.${uid()}@small.test`, name: "Outsourced accountant", role: "FINANCE", passwordHash: "x", external: true, accessEndsOn: day("2099-01-01") } });
     await person(t.org.id, "FINANCE", "off", { active: false });
     const all = await payrollControlPeople(t.org.id);
-    expect(all.map((p) => [p.role, p.counted]).sort()).toEqual([["FINANCE", false], ["PAYROLL_ADMIN", true], ["SUPER_ADMIN", false]]);
-    expect(all.find((p) => p.role === "SUPER_ADMIN")?.reason).toMatch(/platform/i);
+    expect(all.map((p) => [p.role, p.counted]).sort()).toEqual([["FINANCE", false], ["PAYROLL_ADMIN", true]]);
+    expect(all.find((p) => p.role === "SUPER_ADMIN")).toBeUndefined();
     expect(all.find((p) => p.name === "Outsourced accountant")?.reason).toMatch(/external/i);
   });
 });

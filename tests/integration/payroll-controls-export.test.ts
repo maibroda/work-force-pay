@@ -182,10 +182,10 @@ describe("what the Excel workbook holds", () => {
     expect(summary).toMatch(/overdue/i);
     const people = cells(wb.getWorksheet("User responsibilities")!);
     const flat = JSON.stringify(people);
-    expect(flat).toMatch(/platform/i);
+    expect(flat).not.toMatch(/SUPER_ADMIN/); // the platform administrator holds no payroll-control right (decision D1), so it has no row
     expect(flat).toMatch(/External person/);
     const counted = people.filter((r) => r.includes("Yes")).length;
-    expect(counted).toBe(3); // owner, payroll and finance: not the platform administrator, not the outsourced accountant
+    expect(counted).toBe(3); // owner, payroll and finance: not the outsourced accountant (the platform administrator has no row)
     expect(flat).toContain("Run payroll");
   }, 120_000);
 
