@@ -115,7 +115,7 @@ describe("moving leads through the stages", () => {
 
   it("links the client it became, only when won and only one of this bureau's own", async () => {
     const w = await world();
-    const mine = (await onboardClient(w.founder, { name: `Client ${uid()}`, code: `K${uid()}${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
+    const mine = (await onboardClient(w.founder, { name: `Client ${uid()}`, code: `K${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
     const other = await isolatedOrg();
     const l = await lead(w, { expectedMrr: 100000 });
     await expect(moveLead(w.bd, l.id, { to: "DISCOVERY", clientOrganizationId: mine.id })).rejects.toThrow(/only when the lead is won/);
@@ -281,7 +281,7 @@ describe("who can reach it", () => {
     const admin = await person(plain.org.id, "COMPANY_ADMIN", "plain");
     expect(await crmAvailable(admin)).toBe(false);
     await expect(createLead(admin, { company: "Nope Ltd", contactName: "Mr No" } as never)).rejects.toThrow(/payroll bureau/);
-    const client = (await onboardClient(w.founder, { name: `Client ${uid()}`, code: `Q${uid()}${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
+    const client = (await onboardClient(w.founder, { name: `Client ${uid()}`, code: `Q${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
     const inside = { ...w.founder, orgId: client.id, homeOrgId: w.t.org.id };
     expect(await crmAvailable(inside)).toBe(false);
     await expect(listLeads(inside)).rejects.toThrow(/own organization/);

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
+import { uid } from "./uid";
 
 export async function ctxFor(role: Ctx["role"], orgCode = "DSS"): Promise<Ctx> {
   const org = await db.organization.findUniqueOrThrow({ where: { code: orgCode } });
@@ -36,7 +37,8 @@ export async function treatAsRealCompany(orgId: string) {
   await db.organization.update({ where: { id: orgId }, data: { isDemo: false } });
 }
 
-export const uid = () => Math.random().toString(36).slice(2, 7).toUpperCase();
+/** A unique 8-character tag (0-9, A-Z) for test data; see tests/uid.ts for why it is built from a counter and not from Math.random. */
+export { uid };
 
 /**
  * A throwaway organization for tests that change org-wide settings (HR policy, checklist

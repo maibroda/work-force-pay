@@ -43,7 +43,7 @@ async function world(opts: { tables?: boolean } = {}) {
     employer = await db.employerCostRule.create({ data: { organizationId: t.org.id, version: "v1", effectiveFrom: d("2020-01-01") } });
   }
   await db.payrollRule.create({ data: { organizationId: t.org.id, version: "v1", effectiveFrom: d("2020-01-01") } });
-  const client = (await onboardClient(founder, { name: `Client ${uid()}`, code: `R${uid()}${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
+  const client = (await onboardClient(founder, { name: `Client ${uid()}`, code: `R${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
   return { t, founder, officer, hr, finance, tax, pension, employer, client };
 }
 type W = Awaited<ReturnType<typeof world>>;

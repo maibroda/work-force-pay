@@ -40,7 +40,7 @@ async function newBureau(): Promise<{ bureauId: string; staff: Staff }> {
 
 async function onboard(staff: Staff, name: string) {
   const { client } = await onboardClient(staff.founder, {
-    name: `${name} ${uid()}`, code: `GT${uid()}${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-10-01", termMonths: 12, perEmployeeRate: 2500, monthlyMinimum: 50000, onboardingFee: 0,
+    name: `${name} ${uid()}`, code: `GT${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-10-01", termMonths: 12, perEmployeeRate: 2500, monthlyMinimum: 50000, onboardingFee: 0,
   } as never);
   return client;
 }
@@ -66,7 +66,7 @@ let novRun: { id: string };
 
 beforeAll(async () => {
   ({ bureauId, staff } = await newBureau());
-  demo = await buildDemoClient(staff, { name: `Gate Facilities ${uid()}`, code: `GF${uid()}${uid()}` });
+  demo = await buildDemoClient(staff, { name: `Gate Facilities ${uid()}`, code: `GF${uid()}` });
   await finishDemoMonth(demo);
   // November is calculated and reconciled, ready to be submitted
   nov = await createPeriod(demo.founder, DEMO_MONTH.year, 11);

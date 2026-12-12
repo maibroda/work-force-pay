@@ -49,7 +49,7 @@ describe("two-factor for a bureau's staff", () => {
 
   it("follows the person into a client organization", async () => {
     const { t, founder, officer } = await world();
-    const c = await onboardClient(founder, { name: `Client ${uid()}`, code: `C${uid()}${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12, perEmployeeRate: 1500, monthlyMinimum: 50000, onboardingFee: 0 } as never);
+    const c = await onboardClient(founder, { name: `Client ${uid()}`, code: `C${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12, perEmployeeRate: 1500, monthlyMinimum: 50000, onboardingFee: 0 } as never);
     await grantAccess(founder, officer.userId, c.client.id);
     await setFrom(t.org.id, todayUtc());
     // working in the client: the session's organization is the client, but the person is still the bureau's

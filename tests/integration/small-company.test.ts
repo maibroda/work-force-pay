@@ -159,7 +159,7 @@ describe("review required by default for new companies", () => {
     expect((await db.organization.findUniqueOrThrow({ where: { id: t.org.id } })).payrollReviewRequired).toBe(false);
     const founder = await person(t.org.id, "COMPANY_ADMIN", "founder");
     await enableBureau(founder);
-    const { client } = await onboardClient(founder, { name: "Acme Ltd", code: `P${uid()}${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
+    const { client } = await onboardClient(founder, { name: "Acme Ltd", code: `P${uid()}`, package: "ENTERPRISE", startDate: "2026-01-01", termMonths: 12 } as never);
     expect((await db.organization.findUniqueOrThrow({ where: { id: client.id } })).payrollReviewRequired).toBe(true);
   });
 });
