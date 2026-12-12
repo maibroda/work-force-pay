@@ -16,6 +16,8 @@ const OLD_SETTINGS: Record<string, Permission> = {
   "/settings/roles": "dashboard.view",
   "/settings/hr-officers": "hr.officer.manage", // added with the Delegated HR Officer (governance step 1)
   "/settings/probation-deciders": "probation.designate", // added with the probation workflow
+  "/settings/support-access": "support.access.manage", // added with break-glass support access (payroll controls P3)
+  "/settings/support-requests": "support.access.request", // same
   "/settings/subscription": "subscription.view",
   "/settings/entitlements": "subscription.manage",
   "/settings/module-requests": "subscription.manage",

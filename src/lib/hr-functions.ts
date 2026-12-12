@@ -6,6 +6,7 @@
  * so revoking takes effect at once.
  */
 import { can, type Permission, type Role } from "@/lib/auth/permissions";
+import { grantPermissions } from "@/lib/support-access";
 
 export const HR_FUNCTIONS = ["WELFARE", "SURVEYS", "SURVEY_ASSIST", "SUCCESSION"] as const;
 export type HrFunction = (typeof HR_FUNCTIONS)[number];
@@ -48,7 +49,9 @@ export const permissionsOf = (functions: HrFunction[]): Permission[] => function
  * Whether this person may do this. The role table first; then, only for a Delegated HR Officer and only for the four assignable permissions, the live grants
  * carried by the request. Nothing outside the four can ever be opened by a grant.
  */
-export function canCtx(ctx: { role: Role; grants?: Permission[] }, permission: Permission): boolean {
+export function canCtx(ctx: { role: Role; grants?: Permission[]; supportGrant?: { areas: string[]; endsAt: string } | null }, permission: Permission): boolean {
+  // A break-glass support session (P3): ONLY the granted areas' view rights count, whatever the role says, and none once the grant has ended. The role is not consulted at all.
+  if (ctx.supportGrant) return new Date(ctx.supportGrant.endsAt).getTime() > Date.now() && grantPermissions(ctx.supportGrant.areas).has(permission);
   if (can(ctx.role, permission)) return true;
   return ctx.role === "HR_OFFICER" && ASSIGNABLE.has(permission) && (ctx.grants ?? []).includes(permission);
 }
