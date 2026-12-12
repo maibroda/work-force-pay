@@ -5,20 +5,40 @@
 import type { Role } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
 import { ROLE_PERMISSIONS } from "@/lib/auth/permissions";
-import { holdsPayrollControl, smallCompanyStatus, type SmallCompanyStatus } from "@/lib/payroll/small-company";
+import { holdsPayrollControl, notCountedReason, smallCompanyStatus, type SmallCompanyStatus } from "@/lib/payroll/small-company";
 import { db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { revokeActiveExceptions } from "./approval-exception-store";
 
 const CONTROL_ROLES = (Object.keys(ROLE_PERMISSIONS) as Role[]).filter((r) => holdsPayrollControl(r));
 
-/** The company's active users who hold a payroll-control permission through their role. A switched-off user, or one whose access has ended, is not counted. */
-export async function payrollControlStaff(orgId: string, client: Tx | typeof db = db, now: Date = new Date()) {
+const activeToday = (now: Date) => {
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  return { active: true, OR: [{ accessEndsOn: null }, { accessEndsOn: { gte: today } }] };
+};
+
+/**
+ * The company's active INTERNAL users who hold a payroll-control permission through their role. A switched-off user, one whose access has ended, the platform administrator and a
+ * genuinely external person (the founder's decision of 2026-12-11) are not counted.
+ */
+export async function payrollControlStaff(orgId: string, client: Tx | typeof db = db, now: Date = new Date()) {
   return client.user.findMany({
-    where: { organizationId: orgId, active: true, role: { in: CONTROL_ROLES }, OR: [{ accessEndsOn: null }, { accessEndsOn: { gte: today } }] },
+    where: { organizationId: orgId, ...activeToday(now), role: { in: CONTROL_ROLES.filter((r) => r !== "SUPER_ADMIN") }, external: false },
     select: { id: true, name: true, email: true, role: true, external: true },
     orderBy: [{ role: "asc" }, { name: "asc" }],
+  });
+}
+
+/** Everyone active who holds a payroll-control role, counted or not, each with the reason they are left out (null when counted). For the owner's control report; counts nothing. */
+export async function payrollControlPeople(orgId: string, client: Tx | typeof db = db, now: Date = new Date()) {
+  const rows = await client.user.findMany({
+    where: { organizationId: orgId, ...activeToday(now), role: { in: CONTROL_ROLES } },
+    select: { id: true, name: true, email: true, role: true, external: true },
+    orderBy: [{ role: "asc" }, { name: "asc" }],
+  });
+  return rows.map((r) => {
+    const reason = notCountedReason(r);
+    return { ...r, counted: reason === null, reason };
   });
 }
 
