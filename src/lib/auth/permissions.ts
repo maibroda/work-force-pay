@@ -68,6 +68,7 @@ export const PERMISSIONS = [
   "users.manage",
   "payroll.exception.request", // the Tenant Owner asks for approval authority over ONE payroll run in a company with exactly one payroll user (sole-operator exception). Company Administrator only: not the platform administrator
   "reconciliation.waiver", // asks for, approves or rejects a reconciliation waiver and resolves a critical finding, always with a different person from whoever asked or raised it. Company Administrator, Finance and Payroll Administrator: NOT the platform administrator
+  "payroll.controls.report", // reads the owner's payroll controls report: who can run payroll, the Tenant Owner, sole-operator exceptions and their reviews, waivers, critical findings. Company Administrator and Auditor only: NOT the people the report is about (payroll, finance, HR) and NOT the platform administrator
   "reconciliation.finding.raise", // raises a critical finding on a payroll (suspected fraud, duplicate payment...), which blocks its waiver and its tie-out until resolved. Raising only ever blocks
   "tenant.owner.manage", // designate, transfer or revoke the company's Tenant Owner (Company Administrator and the platform administrator); the owner right itself grants no payroll permission
   "audit.view",
@@ -189,7 +190,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
   // The platform administrator is not a payroll user (founder decision D1, 2026-12-11): it holds no routine payroll transaction right, so it can never be a hidden extra approver.
   // Platform-level administration and read access stay; support access to a company's sensitive records is by an explicit, time-limited, audited grant (piece P3).
-  SUPER_ADMIN: ALL.filter((p) => !PLATFORM_ADMIN_NO_PAYROLL.includes(p) && p !== "payroll.review" && p !== "payroll.exception.request" && p !== "reconciliation.waiver" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  SUPER_ADMIN: ALL.filter((p) => !PLATFORM_ADMIN_NO_PAYROLL.includes(p) && p !== "payroll.review" && p !== "payroll.controls.report" && p !== "payroll.exception.request" && p !== "reconciliation.waiver" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
   COMPANY_ADMIN: ALL.filter((p) => p !== "payroll.review" && p !== "payroll.review.setting" && p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [
@@ -353,7 +354,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "payslip.distribute",
     "query.respond",
   ],
-  AUDITOR: [...READ_ALL, "policy.view", "discipline.view", "document.view", "pip.view", "probation.view"], // audit needs the whole file, misconduct included
+  AUDITOR: [...READ_ALL, "payroll.controls.report", "policy.view", "discipline.view", "document.view", "pip.view", "probation.view"], // audit needs the whole file, misconduct included
   SUPERVISOR: [
     "probation.view",
     "dashboard.view",
