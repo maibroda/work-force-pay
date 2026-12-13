@@ -53,7 +53,13 @@ Statutory and approval code, so tests precede code (rule 4): (a) the pure verdic
 - Not in this plan: a pay-run check against the floor (question 6), the sole-operator or controls work, the run-approval exception (withdrawn), and any change to PAYE, pension or employer rules.
 - Findings to keep: the gate does not cover non-bureau companies (a company that is its own payroll user has no adviser library to verify against); rule 3 says "production clients", so please say whether that needs a plan of its own.
 
-## 7. Questions for the founder (my recommended answer first)
+## 7. Questions for the founder, ANSWERED 2026-12-13 (every answer is the recommended one)
+
+**Decisions:** (1) switching the requirement off for a company needs a mandatory reason, an audit entry **and a second authorised person's approval**; (2) the gate's scope is **unchanged** (bureau clients with an ACTIVE engagement; other companies are a finding for a separate plan); (3) until the adviser chooses the components that count, **the whole gross counts**, and the rule cannot be signed until the list is confirmed; (4) a per-state override is decided by **the site's state**; (5) categories and exemptions are **an optional category list (blank means all) plus a free-text exemptions note**, both part of what is verified; (6) a **non-blocking pay-run warning** for pay below the floor is wanted, as a later slice after the gate; (7) **no new adviser role**: the release's source and the sign-off notes must name the adviser or circular checked; (8) **order**: slices A and B first (nothing changes for payroll), the gate (slice C) is switched on **only when the founder says so**, after the bureau has verified and published the figure.
+
+The original questions, with my recommendations, follow for the record.
+
+### The questions as asked
 
 1. **Applicability off.** A company that is exempt can switch `minimumWageApplies` off, and the requirement then disappears. Recommended: a reason is mandatory, the change is audited, and a **second authorised person** approves it (turning a control off is a security-sensitive act). Is that right?
 2. **Scope of the gate.** Unchanged: bureau clients whose engagement is ACTIVE. Confirm, and say whether companies that are not bureau clients need their own plan.
