@@ -45,6 +45,7 @@ import { buildDemoPipeline } from "./demo-crm";
 import { buildSalesDemo } from "./demo-sales";
 import { changePlan, ensureSubscription } from "../src/server/services/subscriptions";
 import { createPaymentBatches, generateRemittances, markBatchPaid } from "../src/server/services/payments";
+import { listPaymentExceptions, resolvePaymentException } from "../src/server/services/payment-integrity";
 import { ensureDefaultChart } from "../src/server/services/accounting";
 import { applyForLeave, decideLeave } from "../src/server/services/leave";
 import { seedHrDemo, seedInventoryDemo, seedLoanDemo, seedPersonalRecordsDemo, seedAppraisalDemo, seedTrainingDemo, seedPolicyDemo, seedDataRequestDemo, seedBreachDemo, seedLetterDemo, seedJournalDemo, seedRecurringDemo, seedBillingDemo } from "./hr-demo";
@@ -1008,7 +1009,14 @@ async function main() {
     await approveRun(finance, run.id);
     await lockRun(finance, run.id);
     if (pay) {
-      const batches = await createPaymentBatches(finance, run.id);
+      // the demonstration data holds deliberate duplicate-data cases (a shared account, a person with no bank details): they put a payment hold on every month, and the company
+      // administrator (not the preparer, not the releaser) writes why each is fine, as a real company would (payroll controls P5)
+      const made = async () => createPaymentBatches(finance, run.id);
+      const batches = await made().catch(async (e: unknown) => {
+        if (!/payment hold/i.test(String((e as Error).message))) throw e;
+        for (const x of await listPaymentExceptions(admin, run.id)) if (x.status === "OPEN") await resolvePaymentException(admin, x.id, "Demonstration data: the duplicate-data case is deliberate and documented, so the payment may go ahead.");
+        return made();
+      });
       for (const b of batches) await markBatchPaid(finance, b.id);
       await generateRemittances(finance, run.id);
     }

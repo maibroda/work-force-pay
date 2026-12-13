@@ -1,0 +1,243 @@
+/**
+ * Payment integrity (payroll controls P5; plan docs/plans/payroll-payment-integrity-p5.md).
+ *
+ *  - The approved FINGERPRINT: what was approved to be paid, taken at approval, checked at lock, when batches are made and when they are released.
+ *  - The payment HOLD: duplicates and missing bank details raise exceptions that stop batches and release until someone who did not prepare or release the payroll writes why.
+ *  - Per-payment OUTCOMES: PAID, FAILED or REJECTED with their evidence; a batch and then the payroll are Paid only when nothing is outstanding, failed or rejected. A failed payment
+ *    can be tried again as a NEW payment; the failed one stays as it was and no longer counts once it has been replaced.
+ *
+ * Nothing here moves money or changes pay. Detail rows hold ids only: never an account number, a name or an amount.
+ */
+import type { Prisma } from "@prisma/client";
+import type { Ctx } from "@/lib/auth/context";
+import { toKobo, koboToString, sumKobo } from "@/lib/money-exact";
+import { isRunFrom } from "@/lib/run-status";
+import { fingerprintOf, fingerprintProblem, releaseProblem, type Fingerprint, type PayableLine } from "@/lib/payroll/payment-fingerprint";
+import { holdReasonProblem, paymentExceptions, PAYMENT_EXCEPTION_LABEL, type CheckedLine, type PaymentExceptionCategory } from "@/lib/payroll/payment-exceptions";
+import { batchStateOf, canRetry, MIN_OUTCOME_REASON, outcomeAllowed, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
+import { assertCan, BusinessError, db, type Tx } from "./_base";
+import { logAudit } from "./audit";
+import { hashValue } from "./field-keys";
+import { nextNumber } from "./numbering";
+import { recordRunStatus } from "./run-status";
+
+type Client = Tx | typeof db;
+const NOT_FOUND_RUN = "Payroll run not found.";
+
+// ─────────────────────────────── The approved fingerprint ───────────────────────────────
+
+/** The payable lines of a payroll (net pay above zero), each with the company's keyed hash of the account number. */
+export async function payableLinesOf(client: Client, orgId: string, runId: string): Promise<CheckedLine[]> {
+  const records = await client.payrollRecord.findMany({ where: { runId, organizationId: orgId, netPay: { gt: 0 } }, select: { id: true, employeeId: true, netPay: true, bankName: true, accountNumber: true } });
+  const out: CheckedLine[] = [];
+  for (const r of records)
+    out.push({ recordId: r.id, employeeId: r.employeeId, netKobo: toKobo(r.netPay), bankName: r.bankName, accountKey: (await hashValue(orgId, "BANK_ACCOUNT", r.accountNumber)) ?? "", accountNumber: r.accountNumber });
+  return out;
+}
+
+const stripNumber = (l: CheckedLine): PayableLine => ({ recordId: l.recordId, employeeId: l.employeeId, netKobo: l.netKobo, bankName: l.bankName, accountKey: l.accountKey });
+
+/** What is to be stored on the run when it is approved. */
+export async function approvalFingerprint(client: Client, orgId: string, runId: string): Promise<{ data: { approvedFingerprint: string; approvedCount: number; approvedNet: string; approvedFingerprintAt: Date } }> {
+  const f = fingerprintOf((await payableLinesOf(client, orgId, runId)).map(stripNumber));
+  return { data: { approvedFingerprint: f.fingerprint, approvedCount: f.count, approvedNet: koboToString(f.netKobo), approvedFingerprintAt: new Date() } };
+}
+
+type RunFingerprintFields = { id: string; approvedFingerprint: string | null; approvedCount: number | null; approvedNet: Prisma.Decimal | string | number | null };
+
+/** Records a refusal in the audit log (who tried, at which step, and why), with ids only. */
+async function block(ctx: Ctx, runId: string, step: "lock" | "batches" | "release", reason: string, extra: Record<string, string | number> = {}) {
+  await logAudit(ctx, { action: "PAYMENT_BLOCKED", entity: "PayrollRun", entityId: runId, newValue: { step, reason, ...extra } });
+}
+
+/** Refuses when the payroll is no longer what was approved. A payroll approved before P5 has no fingerprint and is not checked here. */
+export async function assertMatchesApproval(ctx: Ctx, run: RunFingerprintFields, step: "lock" | "batches"): Promise<Fingerprint | null> {
+  if (!run.approvedFingerprint || run.approvedCount === null || run.approvedNet === null) return null;
+  const current = fingerprintOf((await payableLinesOf(db, ctx.orgId, run.id)).map(stripNumber));
+  const problem = fingerprintProblem({ fingerprint: run.approvedFingerprint, count: run.approvedCount, netKobo: toKobo(run.approvedNet) }, current);
+  if (problem) {
+    await block(ctx, run.id, step, "PAYROLL_CHANGED_AFTER_APPROVAL", { approvedCount: run.approvedCount, currentCount: current.count });
+    throw new BusinessError(problem);
+  }
+  return current;
+}
+
+// ─────────────────────────────── Standing payments ───────────────────────────────
+
+/** The payments that stand for a payroll: every payment that has not been replaced by a retry. */
+export async function standingTransactions(client: Client, orgId: string, runId: string) {
+  return client.paymentTransaction.findMany({ where: { organizationId: orgId, batch: { runId }, retries: { none: {} } }, select: { id: true, batchId: true, amount: true, status: true, employeeId: true } });
+}
+
+/** The count and total of the standing payments, against what was approved. A payroll with no fingerprint (approved before P5) is not checked. */
+export async function assertBatchesMatchApproval(ctx: Ctx, run: RunFingerprintFields) {
+  if (!run.approvedFingerprint || run.approvedCount === null || run.approvedNet === null) return;
+  const standing = await standingTransactions(db, ctx.orgId, run.id);
+  const problem = releaseProblem({ fingerprint: run.approvedFingerprint, count: run.approvedCount, netKobo: toKobo(run.approvedNet) }, { count: standing.length, netKobo: sumKobo(standing.map((t) => toKobo(t.amount))) });
+  if (problem) {
+    await block(ctx, run.id, "release", "BATCHES_DO_NOT_MATCH_APPROVAL", { approvedCount: run.approvedCount, standingCount: standing.length });
+    throw new BusinessError(problem);
+  }
+}
+
+/** Recomputes a batch's status from the payments that stand in it. A batch whose every payment was replaced keeps the status it had. */
+export async function settleBatch(tx: Tx, batchId: string) {
+  const list = await tx.paymentTransaction.findMany({ where: { batchId, retries: { none: {} } }, select: { status: true } });
+  if (!list.length) return;
+  await tx.paymentBatch.update({ where: { id: batchId }, data: { status: batchStateOf(list.map((t) => t.status as TransactionState)) } });
+}
+
+/** Moves a Locked payroll to Paid once every standing payment is paid (and there is at least one batch). Returns whether it moved. */
+export async function settleRun(tx: Tx, ctx: Ctx, runId: string): Promise<boolean> {
+  const run = await tx.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, select: { id: true, type: true, periodId: true } });
+  if (!run) return false;
+  const batches = await tx.paymentBatch.count({ where: { runId } });
+  const notPaid = await tx.paymentTransaction.count({ where: { batch: { runId }, retries: { none: {} }, status: { not: "PAID" } } });
+  if (!batches || notPaid) return false;
+  // Only a payroll still at Locked moves on to Paid. One that has already been tied out (Reconciled) keeps that status: its payment state now reads Paid,
+  // and a payment must never take a payroll back a step.
+  const moved = await tx.payrollRun.updateMany({ where: { id: runId, status: "LOCKED" }, data: { status: "PAID" } });
+  if (moved.count === 1) await recordRunStatus(tx, ctx, { runId, from: "LOCKED", to: "PAID" });
+  if (run.type === "REGULAR")
+    // A period Finance has already closed stays closed.
+    await tx.payrollPeriod.updateMany({ where: { id: run.periodId, status: { not: "CLOSED" } }, data: { status: "PAID" } });
+  return moved.count === 1;
+}
+
+// ─────────────────────────────── The hold ───────────────────────────────
+
+export async function openHoldsOf(client: Client, orgId: string, runId: string) {
+  return client.paymentException.findMany({ where: { organizationId: orgId, runId, status: "OPEN", severity: "CRITICAL" }, orderBy: { key: "asc" } });
+}
+
+function holdMessage(categories: string[]): string {
+  const labels = [...new Set(categories)].map((c) => PAYMENT_EXCEPTION_LABEL[c as PaymentExceptionCategory] ?? c);
+  return `This payroll has a payment hold: ${labels.join("; ")}. Someone who did not prepare or release the payroll has to look at each one and write why it is fine before payments can go out.`;
+}
+
+/** Refuses while the payroll has an open critical exception. */
+export async function assertNoHold(ctx: Ctx, runId: string, step: "batches" | "release") {
+  const open = await openHoldsOf(db, ctx.orgId, runId);
+  if (!open.length) return;
+  await block(ctx, runId, step, "PAYMENT_HOLD", { open: open.length });
+  throw new BusinessError(holdMessage(open.map((e) => e.category)));
+}
+
+/**
+ * Looks for duplicates and missing bank details, raises each new problem once, and refuses while any is open. Runs for EVERY payroll when its batches are made, whether or not it
+ * has a fingerprint. A problem that was raised and resolved is never raised again.
+ */
+export async function raiseHolds(ctx: Ctx, runId: string, lines: readonly CheckedLine[]) {
+  const found = paymentExceptions(lines);
+  if (found.length) {
+    const made = await db.paymentException.createMany({
+      data: found.map((e) => ({ organizationId: ctx.orgId, runId, key: e.key, category: e.category, severity: e.severity, detail: { employeeIds: e.employeeIds, recordIds: e.recordIds }, raisedBy: ctx.name, raisedByUserId: ctx.userId })),
+      skipDuplicates: true,
+    });
+    if (made.count)
+      await logAudit(ctx, { action: "PAYMENT_HOLD_RAISED", entity: "PayrollRun", entityId: runId, newValue: { raised: made.count, categories: [...new Set(found.map((e) => e.category))] } });
+  }
+  await assertNoHold(ctx, runId, "batches");
+}
+
+export async function listPaymentExceptions(ctx: Ctx, runId: string) {
+  assertCan(ctx, "payment.manage");
+  const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, select: { id: true } });
+  if (!run) throw new BusinessError(NOT_FOUND_RUN);
+  return db.paymentException.findMany({ where: { organizationId: ctx.orgId, runId }, orderBy: [{ status: "desc" }, { key: "asc" }] });
+}
+
+/** Every open hold in the company, for the payments screen. */
+export async function listOpenHolds(ctx: Ctx) {
+  assertCan(ctx, "payment.manage");
+  return db.paymentException.findMany({ where: { organizationId: ctx.orgId, status: "OPEN", severity: "CRITICAL" }, include: { run: { select: { runNumber: true, period: { select: { name: true } } } } }, orderBy: [{ runId: "asc" }, { key: "asc" }] });
+}
+
+/** Releases a hold with a written reason. Not by anyone who prepared, submitted or approved the payroll, or who released one of its batches. */
+export async function resolvePaymentException(ctx: Ctx, id: string, reason: string) {
+  assertCan(ctx, "payment.manage");
+  const ex = await db.paymentException.findFirst({ where: { id, organizationId: ctx.orgId }, include: { run: { select: { id: true, preparedByUserIds: true, submittedByUserId: true } } } });
+  if (!ex) throw new BusinessError("Payment exception not found.");
+  if (ex.status === "RESOLVED") throw new BusinessError("This exception is already resolved.");
+  const problem = holdReasonProblem(reason);
+  if (problem) throw new BusinessError(problem);
+  if (ex.run.preparedByUserIds.includes(ctx.userId) || ex.run.submittedByUserId === ctx.userId)
+    throw new BusinessError("You prepared or submitted this payroll, so someone else has to release this hold.");
+  const released = await db.paymentBatch.count({ where: { runId: ex.runId, paidByUserId: ctx.userId } });
+  if (released) throw new BusinessError("You released a payment batch of this payroll, so someone else has to release this hold.");
+  await db.$transaction(async (tx) => {
+    const done = await tx.paymentException.updateMany({
+      where: { id, organizationId: ctx.orgId, status: "OPEN" },
+      data: { status: "RESOLVED", resolvedBy: ctx.name, resolvedByUserId: ctx.userId, resolvedAt: new Date(), resolution: reason.trim() },
+    });
+    if (done.count !== 1) throw new BusinessError("This exception is already resolved.");
+    await logAudit(ctx, { action: "PAYMENT_HOLD_RESOLVED", entity: "PaymentException", entityId: id, newValue: { runId: ex.runId, category: ex.category }, reason: reason.trim() }, tx);
+  });
+}
+
+// ─────────────────────────────── Outcomes ───────────────────────────────
+
+/** Where an outcome came from: the bank statement, the release of a whole batch, or a person marking it by hand with a reason. */
+export type OutcomeSource = "BANK_STATEMENT" | "BATCH_RELEASE" | "MANUAL";
+
+/**
+ * Gives one payment its outcome inside a transaction: checks the change is allowed, keeps the bank reference unique in the company, writes the history row, and settles the batch
+ * and the payroll. Callers decide who may do it.
+ */
+export async function applyOutcome(
+  tx: Tx,
+  ctx: Ctx,
+  txnId: string,
+  outcome: PaymentOutcome,
+  opts: { source: OutcomeSource; evidence?: string; reason?: string },
+) {
+  const t = await tx.paymentTransaction.findFirst({ where: { id: txnId, organizationId: ctx.orgId }, select: { id: true, status: true, batchId: true, batch: { select: { runId: true } } } });
+  if (!t) throw new BusinessError("Payment not found.");
+  const from = t.status as TransactionState;
+  if (!outcomeAllowed(from, outcome)) throw new BusinessError(`A payment that is ${from.toLowerCase()} cannot be given the outcome ${outcome.toLowerCase()}.`);
+  const evidence = (opts.evidence ?? "").trim();
+  if (evidence) {
+    const used = await tx.paymentTransaction.count({ where: { organizationId: ctx.orgId, bankReference: evidence, id: { not: t.id } } });
+    if (used) throw new BusinessError(`The bank reference "${evidence}" is already used on another payment.`);
+  }
+  await tx.paymentTransaction.update({ where: { id: t.id }, data: { status: outcome, ...(evidence ? { bankReference: evidence } : {}) } });
+  await tx.paymentOutcomeEvent.create({
+    data: { organizationId: ctx.orgId, transactionId: t.id, outcome, source: opts.source, evidence, reason: (opts.reason ?? "").trim(), byUserId: ctx.userId, by: ctx.name },
+  });
+  await settleBatch(tx, t.batchId);
+  if (outcome === "PAID") await settleRun(tx, ctx, t.batch.runId);
+  await logAudit(ctx, { action: "PAYMENT_OUTCOME_RECORDED", entity: "PaymentTransaction", entityId: t.id, newValue: { outcome, source: opts.source, batchId: t.batchId, from } }, tx);
+}
+
+/** Marks one payment PAID, FAILED or REJECTED by hand: needs a written reason, and not from the person who released its batch. A bank statement goes through `reconcileBatch`. */
+export async function recordPaymentOutcome(ctx: Ctx, transactionId: string, outcome: PaymentOutcome, opts: { reason?: string; evidence?: string } = {}) {
+  assertCan(ctx, "payment.manage");
+  const t = await db.paymentTransaction.findFirst({ where: { id: transactionId, organizationId: ctx.orgId }, select: { id: true, batch: { select: { paidByUserId: true } } } });
+  if (!t) throw new BusinessError("Payment not found.");
+  if ((opts.reason ?? "").trim().length < MIN_OUTCOME_REASON) throw new BusinessError("Write the reason for marking this payment by hand.");
+  if (t.batch.paidByUserId && t.batch.paidByUserId === ctx.userId) throw new BusinessError("You released this batch, so someone else has to record this outcome.");
+  await db.$transaction((tx) => applyOutcome(tx, ctx, transactionId, outcome, { source: "MANUAL", evidence: opts.evidence, reason: opts.reason }));
+}
+
+/** Tries a failed payment again: a NEW payment in a NEW batch for that person only. The failed one stays as it was. A rejected payment cannot be tried again. */
+export async function retryPayment(ctx: Ctx, transactionId: string) {
+  assertCan(ctx, "payment.manage");
+  const t = await db.paymentTransaction.findFirst({ where: { id: transactionId, organizationId: ctx.orgId }, include: { batch: { include: { run: { select: { id: true, status: true } } } }, retries: { select: { id: true }, take: 1 } } });
+  if (!t) throw new BusinessError("Payment not found.");
+  if (!canRetry(t.status as TransactionState)) throw new BusinessError("Only a failed payment can be tried again. A rejected one needs its bank details corrected first.");
+  if (t.retries.length) throw new BusinessError("This payment has already been tried again.");
+  if (!isRunFrom(t.batch.run.status, "LOCKED")) throw new BusinessError("Payments can only be tried again for a locked payroll.");
+  await assertNoHold(ctx, t.batch.runId, "release");
+  return db.$transaction(async (tx) => {
+    const batchNumber = await nextNumber(tx, ctx.orgId, "PAYMENT_BATCH");
+    const b = await tx.paymentBatch.create({ data: { organizationId: ctx.orgId, runId: t.batch.runId, batchNumber, bankName: t.batch.bankName, totalAmount: t.amount, count: 1, createdBy: ctx.name } });
+    const created = await tx.paymentTransaction.create({
+      data: {
+        organizationId: ctx.orgId, batchId: b.id, recordId: t.recordId, employeeId: t.employeeId, amount: t.amount, bankName: t.bankName, accountNumber: t.accountNumber, accountName: t.accountName,
+        payingBankId: t.payingBankId, retryOfId: t.id,
+      },
+    });
+    await logAudit(ctx, { action: "PAYMENT_RETRY", entity: "PaymentTransaction", entityId: created.id, newValue: { retryOf: t.id, batchId: b.id, runId: t.batch.runId } }, tx);
+    return created;
+  });
+}

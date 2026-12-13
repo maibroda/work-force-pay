@@ -64,13 +64,16 @@ export async function tieOutFigures(orgId: string, runId: string, client: Tx | t
   // The bank: what the payment batches instruct to be paid.
   const batches = await client.paymentBatch.findMany({
     where: { runId, organizationId: orgId },
-    select: { totalAmount: true, transactions: { select: { amount: true } } },
+    select: { totalAmount: true, transactions: { select: { amount: true, retries: { select: { id: true }, take: 1 } } } },
   });
   let bank: Kobo | null = null;
   if (!batches.length) problems.push("No payment batches have been made for this payroll yet, so there is no bank figure to compare.");
   else {
-    bank = sumKobo(batches.flatMap((b) => b.transactions.map((t) => toKobo(t.amount))));
-    const headers = sumKobo(batches.map((b) => toKobo(b.totalAmount)));
+    // a failed payment that was tried again is replaced by the new one: only the payments that stand count, so the retry is not counted twice
+    const standing = batches.flatMap((b) => b.transactions.filter((t) => t.retries.length === 0));
+    const replaced = batches.flatMap((b) => b.transactions.filter((t) => t.retries.length > 0));
+    bank = sumKobo(standing.map((t) => toKobo(t.amount)));
+    const headers = (sumKobo(batches.map((b) => toKobo(b.totalAmount))) - sumKobo(replaced.map((t) => toKobo(t.amount)))) as Kobo;
     if (headers !== bank) {
       const damaged = `The payment batch totals (${naira(headers)}) do not equal the payments inside them (${naira(bank)}).`;
       problems.push(damaged);
@@ -88,10 +91,12 @@ export async function paymentStateOfRun(orgId: string, runId: string, client: Tx
   const run = await client.payrollRun.findFirst({ where: { id: runId, organizationId: orgId }, select: { id: true } });
   if (!run) throw new BusinessError(NOT_FOUND);
   const [batches, files] = await Promise.all([
-    client.paymentBatch.findMany({ where: { runId, organizationId: orgId }, select: { status: true } }),
+    client.paymentBatch.findMany({ where: { runId, organizationId: orgId }, select: { status: true, transactions: { select: { retries: { select: { id: true }, take: 1 } } } } }),
     client.paymentFileExport.count({ where: { runId, organizationId: orgId } }),
   ]);
-  return derivePaymentState({ batches, fileExported: files > 0 });
+  // a batch whose every payment was replaced by a retry no longer stands: the retry's batch speaks for it
+  const standing = batches.filter((b) => b.transactions.some((t) => t.retries.length === 0));
+  return derivePaymentState({ batches: standing, fileExported: files > 0 });
 }
 
 /**

@@ -1,0 +1,40 @@
+/**
+ * Pure rules for what happened to each payment (payroll controls P5). No database here.
+ *
+ * PENDING is outstanding. A payment ends PAID, FAILED (the bank could not pay it; it can be tried again) or REJECTED (the bank refused it; the details need correcting, so it
+ * cannot simply be retried). A batch, and then the payroll, is PAID only when nothing is outstanding, failed or rejected.
+ */
+export const PAYMENT_OUTCOMES = ["PAID", "FAILED", "REJECTED"] as const;
+export type PaymentOutcome = (typeof PAYMENT_OUTCOMES)[number];
+export type TransactionState = "PENDING" | PaymentOutcome;
+export type BatchState = "PENDING" | "PAID" | "FAILED";
+
+export const MIN_OUTCOME_REASON = 5;
+
+/** Which new outcome a payment in this state may be given. A paid payment is final; a failed one can still be confirmed paid late. */
+export function outcomeAllowed(from: TransactionState, to: PaymentOutcome): boolean {
+  if (from === "PENDING") return true;
+  if (from === "FAILED") return to === "PAID";
+  return false;
+}
+
+/** A batch from its payments: PAID when every one is paid; FAILED when none is outstanding and some failed or were rejected; PENDING otherwise. */
+export function batchStateOf(states: readonly TransactionState[]): BatchState {
+  if (states.length === 0) return "PENDING";
+  if (states.every((s) => s === "PAID")) return "PAID";
+  if (states.some((s) => s === "PENDING")) return "PENDING";
+  return "FAILED";
+}
+
+/** Whether a payment may be tried again: only a failed one (a rejected one needs its details corrected through the payroll first). */
+export const canRetry = (s: TransactionState): boolean => s === "FAILED";
+
+/** Reads the optional status column of a bank statement line: PAID, FAILED, REJECTED (any case, also "SUCCESS", "SUCCESSFUL", "REJECT"). Nothing when blank. */
+export function statementOutcome(raw: string | undefined): PaymentOutcome | null | "UNKNOWN" {
+  const v = (raw ?? "").trim().toUpperCase();
+  if (!v) return null;
+  if (["PAID", "SUCCESS", "SUCCESSFUL", "COMPLETED"].includes(v)) return "PAID";
+  if (["FAILED", "FAIL", "FAILURE"].includes(v)) return "FAILED";
+  if (["REJECTED", "REJECT", "RETURNED"].includes(v)) return "REJECTED";
+  return "UNKNOWN";
+}

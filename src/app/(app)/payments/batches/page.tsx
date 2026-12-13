@@ -8,20 +8,39 @@ import { PageHeader, Section, Empty } from "@/components/page";
 import { ActionButton } from "@/components/action-button";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { createBatchesAction, markBatchPaidAction } from "@/app/actions/payroll";
+import { createBatchesAction, markBatchPaidAction, resolvePaymentHoldAction } from "@/app/actions/payroll";
+import { listOpenHolds } from "@/server/services/payment-integrity";
+import { PAYMENT_EXCEPTION_LABEL, type PaymentExceptionCategory } from "@/lib/payroll/payment-exceptions";
 
 export default async function BatchesPage() {
   const ctx = await requirePage("payroll.view");
-  const [batches, runs] = await Promise.all([listBatches(ctx), listRuns(ctx)]);
+  const manage = can(ctx.role, "payment.manage");
+  const [batches, runs, holds] = await Promise.all([listBatches(ctx), listRuns(ctx), manage ? listOpenHolds(ctx) : Promise.resolve([])]);
   const withBatches = new Set(batches.map((b) => b.runId));
   const ready = runs.filter((r) => r.status === "LOCKED" && !withBatches.has(r.id));
-  const manage = can(ctx.role, "payment.manage");
   return (
     <>
       <PageHeader
         title="Payment batches"
         description="One batch per bank from a locked payroll. Mark a batch paid once the bank confirms; the run and period move to PAID when every batch is paid."
       />
+      {holds.length > 0 && (
+        <Section title="Payment holds">
+          <p className="mb-2 text-sm text-muted-foreground">No batch can be made or released for these payrolls until each hold is released. Someone who did not prepare, submit or release the payroll writes why it is fine.</p>
+          <ul className="space-y-2">
+            {holds.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+                <span>
+                  {h.run.period.name} #{h.run.runNumber}: {PAYMENT_EXCEPTION_LABEL[h.category as PaymentExceptionCategory] ?? h.category}
+                </span>
+                <ActionButton action={resolvePaymentHoldAction.bind(null, h.id)} reason reasonPlaceholder="Why this is fine (at least 10 characters)">
+                  Release hold
+                </ActionButton>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
       {ready.length > 0 && (
         <Section title="Locked runs ready for payment">
           <div className="flex flex-wrap gap-2">
