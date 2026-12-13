@@ -54,7 +54,7 @@ export const employeeSchema = z.object({
     }),
   employmentDate: z.string().min(10, "Employment date is required"),
   status: z
-    .enum(["ACTIVE", "INACTIVE", "SUSPENDED", "ON_LEAVE", "TERMINATED", "RESIGNED", "EXITED"])
+    .enum(["ACTIVE", "INACTIVE", "SUSPENDED", "ON_LEAVE", "TERMINATED", "RESIGNED", "EXITED", "ONBOARDING"])
     .default("ACTIVE"),
   exitDate: opt,
   categoryId: z.string().min(1, "Category is required"),
@@ -131,10 +131,14 @@ async function assertOrgRefs(
   }
 }
 
+/** ONBOARDING is the status of a person the onboarding workbook has brought in and who is not yet paid: it is never set or cleared by hand (the workbook's posting sets it; a named person's activation clears it). */
+const ONBOARDING_MESSAGE = "The status ONBOARDING is set by the onboarding workbook and cleared when a named person activates the person, so it cannot be chosen or changed here.";
+
 /** Creates an employee. The employee number is ALWAYS system-generated from the numbering rule. */
 export async function createEmployee(ctx: Ctx, raw: EmployeeInput) {
   assertCan(ctx, "employee.manage");
   const v = employeeSchema.parse(raw);
+  if (v.status === "ONBOARDING") throw new BusinessError(ONBOARDING_MESSAGE);
   await assertOrgRefs(ctx, v.categoryId, v.departmentId, v.reportingManagerId);
   return db.$transaction((tx) => createEmployeeInTx(ctx, tx, v));
 }
@@ -183,6 +187,7 @@ export async function updateEmployee(ctx: Ctx, id: string, raw: EmployeeInput, r
   return db.$transaction(async (tx) => {
     const old = await tx.employee.findFirst({ where: { id, organizationId: ctx.orgId } });
     if (!old) throw new BusinessError("Employee not found.");
+    if ((old.status === "ONBOARDING") !== (v.status === "ONBOARDING")) throw new BusinessError(ONBOARDING_MESSAGE);
     v.pfa = (await resolvePfa(tx, ctx.orgId, v.pfa, old.pfa)) ?? undefined; // held to the company's list; the one they already have is always accepted
     const data = { ...toData(v), nhfOptedInOn: v.nhfContributes ? (old.nhfContributes && old.nhfOptedInOn ? old.nhfOptedInOn : d(new Date().toISOString().slice(0, 10))) : null };
     const emp = await tx.employee.update({ where: { id }, data });

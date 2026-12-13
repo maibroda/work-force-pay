@@ -171,6 +171,8 @@ async function assemble(
       where: {
         organizationId: ctx.orgId,
         employmentDate: { lte: period.endDate },
+        // a person brought in by the onboarding workbook is not paid until a named person has activated them: this is an AND, so attendance in the month cannot bring them back in through the OR below
+        status: { not: "ONBOARDING" },
         OR: [
           { status: { notIn: ["TERMINATED", "RESIGNED", "EXITED"] } },
           { exitDate: { gte: period.startDate } },
@@ -1637,7 +1639,7 @@ export async function createSupplementaryRun(ctx: Ctx, periodId: string, descrip
   // holidays already paid as not worked: a late shift on one of those days is paid now too, so it is reported (once, in the payroll that pays the shift)
   const holidayAlreadyPaid = await holidayPaidByDate(db, ctx.orgId, periodId);
   const allEmps = await db.employee.findMany({
-    where: { organizationId: ctx.orgId },
+    where: { organizationId: ctx.orgId, status: { not: "ONBOARDING" } }, // nothing is paid to a person still onboarding, here or in a regular run
     include: { category: true, department: true, deployments: true },
   });
   const locked = base ? await db.payrollRecord.findMany({ where: { runId: base.id } }) : [];
