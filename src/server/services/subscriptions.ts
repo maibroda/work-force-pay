@@ -172,6 +172,35 @@ export async function modulesOn(orgId: string, at: Date = new Date()): Promise<M
   return [...new Set(rows.map((r) => r.moduleKey))].filter(isModule).sort(byCatalogue);
 }
 
+/**
+ * `modulesOn` for many companies at once, for the scheduled jobs that ask about every company (`entitledOrgs`): the same answer for each company, in two reads per chunk of companies instead of
+ * two reads per company. A company with no subscription gets null, exactly as in `modulesOn`; the modules are the ones active at `at` (one moment for the whole list), unknown keys dropped,
+ * de-duplicated, in catalogue order. A company named twice is answered once. `chunkSize` only keeps the lists given to the database short (tests use a small one).
+ */
+export async function modulesOnMany(orgIds: readonly string[], at: Date = new Date(), chunkSize = 5000): Promise<Map<string, ModuleKey[] | null>> {
+  const out = new Map<string, ModuleKey[] | null>();
+  const unique = [...new Set(orgIds)];
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    const chunk = unique.slice(i, i + chunkSize);
+    const subs = await db.subscription.findMany({ where: { organizationId: { in: chunk } }, select: { id: true, organizationId: true } });
+    const rows = subs.length
+      ? await db.subscriptionModule.findMany({ where: { subscriptionId: { in: subs.map((s) => s.id) }, startsOn: { lte: at }, OR: [{ endsOn: null }, { endsOn: { gt: at } }] }, select: { subscriptionId: true, moduleKey: true } })
+      : [];
+    const keysOf = new Map<string, string[]>();
+    for (const r of rows) {
+      const keys = keysOf.get(r.subscriptionId);
+      if (keys) keys.push(r.moduleKey);
+      else keysOf.set(r.subscriptionId, [r.moduleKey]);
+    }
+    const subscriptionOf = new Map(subs.map((s) => [s.organizationId, s.id]));
+    for (const id of chunk) {
+      const subscriptionId = subscriptionOf.get(id);
+      out.set(id, subscriptionId === undefined ? null : [...new Set(keysOf.get(subscriptionId) ?? [])].filter(isModule).sort(byCatalogue));
+    }
+  }
+  return out;
+}
+
 // ─────────────────────────────── Changing one ───────────────────────────────
 
 /** Runs a change against the company's subscription with its row locked, so two changes cannot interleave. */
