@@ -90,6 +90,7 @@ export function employeeFields(
         "TERMINATED",
         "RESIGNED",
         "EXITED",
+        ...(v("status") === "ONBOARDING" ? ["ONBOARDING"] : []), // offered only to show the status of someone the onboarding workbook brought in; it cannot be chosen for anyone else
       ]),
       defaultValue: v("status") ?? "ACTIVE",
     },

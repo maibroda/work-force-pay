@@ -18,7 +18,11 @@ export interface ProposalInput {
   structureCode?: string | null;
   reason: string;
   effectiveFrom: string;
+  /** The last day the adjustment applies. Required for an adjustment from the onboarding workbook (ONBOARDING_OVERRIDE); optional otherwise. */
+  effectiveTo?: string | null;
 }
+
+export type ProposalSource = "MANUAL" | "NEW_EMPLOYEE" | "IMPORT" | "ONBOARDING_OVERRIDE";
 
 const mayPropose = (ctx: Ctx) => can(ctx.role, "employee.manage") || can(ctx.role, "override.manage");
 function assertMayPropose(ctx: Ctx) {
@@ -26,33 +30,40 @@ function assertMayPropose(ctx: Ctx) {
 }
 
 /** The checks on what is proposed, shared by the single proposal, adding an employee and the import (which report the same message as a warning). Returns the clean values. */
-export async function checkProposal(tx: Tx, orgId: string, v: ProposalInput) {
+export async function checkProposal(tx: Tx, orgId: string, v: ProposalInput, source: ProposalSource = "MANUAL") {
   const monthlyGross = parseMonthlyGross(v.monthlyGross);
   if (monthlyGross === null) throw new BusinessError(MONTHLY_GROSS_MESSAGE);
   const reason = (v.reason ?? "").trim();
   if (reason.length < 3) throw new BusinessError("Give a reason (at least a few words), for example “Office staff on a personal gross”.");
   if (!isIsoDate(v.effectiveFrom)) throw new BusinessError("Effective from must be a valid date (YYYY-MM-DD).");
+  // the founder's decision 8 of 2026-12-13: an adjustment from the onboarding workbook always has an expiry; it never continues by itself
+  const effectiveTo = (v.effectiveTo ?? "").trim() || null;
+  if (source === "ONBOARDING_OVERRIDE" && !effectiveTo) throw new BusinessError("An adjustment from the onboarding workbook needs an expiry date, the last day it applies. It does not continue by itself after that day.");
+  if (effectiveTo) {
+    if (!isIsoDate(effectiveTo)) throw new BusinessError("The expiry date must be a valid date (YYYY-MM-DD).");
+    if (effectiveTo <= v.effectiveFrom) throw new BusinessError("The expiry date must be after the day the adjustment starts.");
+  }
   const structureCode = (v.structureCode ?? "").trim() || null;
   if (structureCode) {
     const found = await tx.salaryStructure.findFirst({ where: { organizationId: orgId, code: structureCode, status: "ACTIVE" }, select: { id: true, clientId: true } });
     if (!found) throw new BusinessError(`Salary structure ${structureCode} was not found, or is not active.`);
     if (found.clientId) throw new BusinessError(`Salary structure ${structureCode} belongs to a client and can be used only on that client's contracts, so it cannot be used for a personal pay rate. Choose a company-wide structure.`);
   }
-  return { monthlyGross, reason, structureCode, effectiveFrom: v.effectiveFrom };
+  return { monthlyGross, reason, structureCode, effectiveFrom: v.effectiveFrom, effectiveTo };
 }
 
 /** Records a proposal inside a transaction (used by proposePayRate, adding an employee and the import). The caller has checked who may propose. */
-export async function recordProposal(ctx: Ctx, tx: Tx, v: ProposalInput, source: "MANUAL" | "NEW_EMPLOYEE" | "IMPORT") {
-  const clean = await checkProposal(tx, ctx.orgId, v);
+export async function recordProposal(ctx: Ctx, tx: Tx, v: ProposalInput, source: ProposalSource) {
+  const clean = await checkProposal(tx, ctx.orgId, v, source);
   const emp = await tx.employee.findFirst({ where: { id: v.employeeId, organizationId: ctx.orgId }, select: { id: true, status: true } });
   if (!emp) throw new BusinessError("Employee not found.");
   if (LEFT.includes(emp.status)) throw new BusinessError("This employee has left: a pay rate can no longer be proposed for them.");
   if (await tx.payRateProposal.findFirst({ where: { organizationId: ctx.orgId, employeeId: emp.id, status: "PENDING" }, select: { id: true } }))
     throw new BusinessError("There is already a pending pay rate proposal for this employee: decide it or withdraw it first.");
   const row = await tx.payRateProposal.create({
-    data: { organizationId: ctx.orgId, employeeId: emp.id, monthlyGross: clean.monthlyGross, structureCode: clean.structureCode, effectiveFrom: new Date(clean.effectiveFrom), reason: clean.reason, source, proposedBy: ctx.name, proposedByUserId: ctx.userId },
+    data: { organizationId: ctx.orgId, employeeId: emp.id, monthlyGross: clean.monthlyGross, structureCode: clean.structureCode, effectiveFrom: new Date(clean.effectiveFrom), effectiveTo: clean.effectiveTo ? new Date(clean.effectiveTo) : null, reason: clean.reason, source, proposedBy: ctx.name, proposedByUserId: ctx.userId },
   });
-  await logAudit(ctx, { action: "PAY_RATE_PROPOSED", entity: "PayRateProposal", entityId: row.id, newValue: { employeeId: emp.id, source, fields: ["monthlyGross", "structureCode", "effectiveFrom", "reason"] } }, tx);
+  await logAudit(ctx, { action: "PAY_RATE_PROPOSED", entity: "PayRateProposal", entityId: row.id, newValue: { employeeId: emp.id, source, fields: ["monthlyGross", "structureCode", "effectiveFrom", ...(clean.effectiveTo ? ["effectiveTo"] : []), "reason"] } }, tx);
   return row;
 }
 
@@ -78,6 +89,8 @@ export async function approvePayRate(ctx: Ctx, id: string, note?: string) {
     assertPending(p.status);
     if (p.proposedByUserId === ctx.userId) throw new BusinessError("You made this proposal: someone else has to approve it.");
     if (ctx.employeeId && ctx.employeeId === p.employeeId) throw new BusinessError("This is your own pay: someone else has to decide it.");
+    // an adjustment whose last day has already passed would be approved only to do nothing: say so, so the person can be paid correctly instead
+    if (p.effectiveTo && p.effectiveTo.toISOString().slice(0, 10) < new Date().toISOString().slice(0, 10)) throw new BusinessError("This adjustment has already expired (its last day has passed). Reject it, and propose a new one if it is still needed.");
     const rate = await applyPayRate(ctx, tx, {
       employeeId: p.employeeId,
       monthlyGross: p.monthlyGross.toString(),
@@ -85,6 +98,7 @@ export async function approvePayRate(ctx: Ctx, id: string, note?: string) {
       reason: p.reason,
       approvedBy: ctx.name,
       effectiveFrom: p.effectiveFrom.toISOString().slice(0, 10),
+      effectiveTo: p.effectiveTo ? p.effectiveTo.toISOString().slice(0, 10) : null,
     });
     const done = await tx.payRateProposal.update({ where: { id }, data: { status: "APPROVED", decidedBy: ctx.name, decidedByUserId: ctx.userId, decidedAt: new Date(), decisionNote: note?.trim() || null, appliedRateId: rate.id } });
     await logAudit(ctx, { action: "PAY_RATE_APPROVED", entity: "PayRateProposal", entityId: id, newValue: { employeeId: p.employeeId, appliedRateId: rate.id } }, tx);
