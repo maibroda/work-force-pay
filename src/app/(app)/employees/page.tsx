@@ -51,7 +51,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: SP
         <FilterField label="Status">
           <Select name="status" defaultValue={sp.status ?? ""}>
             <option value="">All</option>
-            {["ACTIVE", "INACTIVE", "SUSPENDED", "ON_LEAVE", "TERMINATED", "RESIGNED", "EXITED"].map((s) => (
+            {["ACTIVE", "INACTIVE", "SUSPENDED", "ON_LEAVE", "TERMINATED", "RESIGNED", "EXITED", "ONBOARDING"].map((s) => (
               <option key={s}>{s}</option>
             ))}
           </Select>

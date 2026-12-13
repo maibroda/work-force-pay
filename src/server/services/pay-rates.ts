@@ -7,7 +7,7 @@ import { logAudit } from "./audit";
  * Makes the pay rate: closes the previous open one the day before, writes the new one and audits it. Used by createPayRate and when a proposed gross is approved
  * (src/server/services/pay-rate-proposals.ts), which passes the approver's own name as `approvedBy`. The caller has already checked who may do this.
  */
-export async function applyPayRate(ctx: Ctx, tx: Tx, v: { employeeId: string; monthlyGross: number | string; structureCode?: string | null; reason: string; approvedBy: string; effectiveFrom: string }) {
+export async function applyPayRate(ctx: Ctx, tx: Tx, v: { employeeId: string; monthlyGross: number | string; structureCode?: string | null; reason: string; approvedBy: string; effectiveFrom: string; effectiveTo?: string | null }) {
   const from = d(v.effectiveFrom);
   const open = await tx.employeePayRate.findMany({
     where: { employeeId: v.employeeId, organizationId: ctx.orgId, effectiveTo: null },
@@ -29,6 +29,7 @@ export async function applyPayRate(ctx: Ctx, tx: Tx, v: { employeeId: string; mo
       reason: v.reason,
       approvedBy: v.approvedBy,
       effectiveFrom: from,
+      effectiveTo: v.effectiveTo ? d(v.effectiveTo) : null,
     },
   });
   await logAudit(

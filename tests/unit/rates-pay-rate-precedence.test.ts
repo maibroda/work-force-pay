@@ -54,6 +54,13 @@ describe("which rate the pay run uses", () => {
     expect(ended.resolve("e1", { ...onContract, date: day("2026-11-10") })?.source).toBe("CONTRACT_RATE");
   });
 
+  it("an adjustment with an expiry applies through its last day, then the person is paid from the contract rate again, and never gets the adjustment back (bulk onboarding 3b, decision 8)", async () => {
+    const b = await book({ payRates: [pr({ monthlyGross: 95000, effectiveFrom: day("2026-11-01"), effectiveTo: day("2026-11-15") })] });
+    expect(b.resolve("e1", { ...onContract, date: day("2026-11-15") })).toMatchObject({ source: "EMPLOYEE_PAY_RATE", monthlyGross: 95000 });
+    expect(b.resolve("e1", { ...onContract, date: day("2026-11-16") })).toMatchObject({ source: "CONTRACT_RATE", monthlyGross: 70000 }); // 100000 x 70%
+    expect(b.resolve("e1", { ...onContract, date: day("2026-11-30") })).toMatchObject({ source: "CONTRACT_RATE", monthlyGross: 70000 });
+  });
+
   it("reads only approved pay rates: it never touches a table of proposals (the stand-in database refuses any other table)", async () => {
     await expect(book({ payRates: [pr()] })).resolves.toBeDefined(); // would throw if it read PayRateProposal
   });

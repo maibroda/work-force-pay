@@ -2639,8 +2639,9 @@ A proposed personal monthly gross for an employee (HR or payroll proposes; the p
 | monthlyGross | Decimal | yes |  |
 | structureCode | String |  |  |
 | effectiveFrom | DateTime | yes |  |
+| effectiveTo | DateTime |  | The last day the adjustment applies. Required for ONBOARDING_OVERRIDE (an adjustment from the onboarding workbook); blank means no end. It becomes the end date of the pay rate that approval makes. |
 | reason | String | yes |  |
-| source | String |  | Where it came from: MANUAL (the employee's record), NEW_EMPLOYEE (set when the employee was added) or IMPORT (the bulk import). |
+| source | String |  | Where it came from: MANUAL (the employee's record), NEW_EMPLOYEE (set when the employee was added), IMPORT (the employee CSV import) or ONBOARDING_OVERRIDE (a guard's personal gross from the onboarding workbook: it must carry an expiry date). |
 | status | PayRateProposalStatus |  |  |
 | proposedBy | String | yes |  |
 | proposedByUserId | String | yes |  |
@@ -8188,7 +8189,7 @@ A documented payroll review (payroll controls phase 2, piece P4): who reviewed, 
 
 ### EmployeeStatus
 
-`ACTIVE`, `INACTIVE`, `SUSPENDED`, `ON_LEAVE`, `TERMINATED`, `RESIGNED`, `EXITED`
+`ACTIVE`, `INACTIVE`, `SUSPENDED`, `ON_LEAVE`, `TERMINATED`, `RESIGNED`, `EXITED`, `ONBOARDING`
 
 ### Gender
 
