@@ -168,6 +168,61 @@ describe("waivers, critical findings and payrolls that are not settled", () => {
   }, 120_000);
 });
 
+describe("the two-person route (founder decision D3)", () => {
+  const EXAMINED = "Examined the payroll register, the variance explanations and the net pay list against last month; all agreed.";
+  /** What approveRun writes when the preparer reviewed their own payroll and someone else approved after examining the evidence (pinned in payroll-separation.test.ts). */
+  const approval = (w: Awaited<ReturnType<typeof world>>, runId: string, by: string, newValue: Record<string, string | boolean>, at: Date, orgId = w.t.org.id) =>
+    db.auditLog.create({ data: { organizationId: orgId, userId: w.owner.userId, userName: by, action: "PAYROLL_APPROVAL", entity: "PayrollRun", entityId: runId, newValue, createdAt: at } });
+
+  it("lists each payroll approved on the two-person route with who prepared, who approved and what they examined, and says it is not independent review", async () => {
+    const w = await world();
+    const run = await w.run("APPROVED", { calculatedBy: "Rita Preparer", reviewedBy: "Rita Preparer", selfReviewed: true, approvedBy: "Ade Approver", approvedAt: new Date("2026-12-05T09:00:00Z") });
+    await approval(w, run.id, "Ade Approver", { period: "2026-07", reviewKind: "COMPENSATING_CONTROL", compensatingControl: true, examination: EXAMINED }, new Date("2026-12-05T09:00:00Z"));
+    const r = await controlsReport(w.owner, 30, NOW);
+    expect(r.twoPerson.count).toBe(1);
+    expect(r.twoPerson.items).toHaveLength(1);
+    expect(r.twoPerson.items[0]).toMatchObject({ runId: run.id, label: "2026-07 run 1", preparedBy: "Rita Preparer", approvedBy: "Ade Approver", examination: EXAMINED });
+    expect(r.twoPerson.items[0].approvedAt).toEqual(new Date("2026-12-05T09:00:00Z"));
+    const line = r.attention.find((a) => /two-person route/i.test(a.text));
+    expect(line).toMatchObject({ level: "INFO", text: expect.stringMatching(/1 payroll was approved on the two-person route.*compensating control.*not independent review/i) });
+  }, 120_000);
+
+  it("leaves out independent approvals, sole-operator approvals, approvals outside the period, and another company's", async () => {
+    const w = await world();
+    const other = await world();
+    const independent = await w.run("APPROVED", { approvedBy: "Ade Approver" });
+    await approval(w, independent.id, "Ade Approver", { reviewKind: "INDEPENDENT" }, new Date("2026-12-04T09:00:00Z"));
+    const sole = await w.run("APPROVED", { approvedBy: "Owner", selfApprovedException: true });
+    await approval(w, sole.id, "Owner", { reviewKind: "SOLE_OPERATOR_EXCEPTION" }, new Date("2026-12-04T10:00:00Z"));
+    const old = await w.run("APPROVED", { selfReviewed: true, approvedBy: "Ade Approver" });
+    await approval(w, old.id, "Ade Approver", { reviewKind: "COMPENSATING_CONTROL", compensatingControl: true, examination: EXAMINED }, new Date("2026-02-01T09:00:00Z"));
+    const theirs = await other.run("APPROVED", { selfReviewed: true, approvedBy: "Zed Other" });
+    await approval(other, theirs.id, "Zed Other", { reviewKind: "COMPENSATING_CONTROL", compensatingControl: true, examination: "Marker-" + uid() + " other company note, long enough to count" }, new Date("2026-12-05T09:00:00Z"));
+    const r = await controlsReport(w.owner, 30, NOW);
+    expect(r.twoPerson.count).toBe(0);
+    expect(r.twoPerson.items).toEqual([]);
+    expect(r.attention.some((a) => /two-person route/i.test(a.text))).toBe(false);
+    expect(JSON.stringify(r)).not.toContain("Zed Other");
+    // the longer period brings the old one in
+    const wide = await controlsReport(w.owner, 365, new Date("2026-12-11T10:00:00Z"));
+    expect(wide.twoPerson.count).toBe(1);
+    expect(wide.twoPerson.items[0].approvedBy).toBe("Ade Approver");
+  }, 120_000);
+
+  it("keeps the count complete when the list is cut, newest first", async () => {
+    const w = await world();
+    for (let i = 1; i <= 3; i++) {
+      const run = await w.run("APPROVED", { calculatedBy: "Rita Preparer", selfReviewed: true, approvedBy: "Ade Approver" });
+      await approval(w, run.id, "Ade Approver", { reviewKind: "COMPENSATING_CONTROL", compensatingControl: true, examination: EXAMINED }, new Date("2026-12-0" + i + "T09:00:00Z"));
+    }
+    const r = await controlsReport(w.owner, 30, NOW, { rows: 2 });
+    expect(r.twoPerson.count).toBe(3);
+    expect(r.twoPerson.items).toHaveLength(2);
+    expect(r.twoPerson.items.map((i) => i.label)).toEqual(["2026-07 run 3", "2026-07 run 2"]);
+    expect(r.attention.find((a) => /two-person route/i.test(a.text))?.text).toMatch(/3 payrolls were approved on the two-person route/i);
+  }, 120_000);
+});
+
 describe("a company in good order", () => {
   it("has nothing that needs attention", async () => {
     const w = await world();

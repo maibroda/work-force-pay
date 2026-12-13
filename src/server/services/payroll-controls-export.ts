@@ -51,6 +51,7 @@ export function buildExportContent(r: ControlsReport, meta: ExportMeta) {
     ["People counted as payroll users", r.staff.count],
     ["Small company (two or fewer)", r.staff.smallCompany ? "Yes" : "No"],
     ["Sole-operator approvals in the period", r.exceptions.items.length],
+    ["Payrolls approved on the two-person route (compensating control, not independent review)", r.twoPerson.count],
     ["Independent reviews waiting or overdue", r.exceptions.outstanding],
     ["Independent reviews overdue", r.exceptions.overdue],
     ["Independent reviews with concerns recorded", r.exceptions.withConcerns],
@@ -99,6 +100,10 @@ export function buildExportContent(r: ControlsReport, meta: ExportMeta) {
       ...r.exceptions.items.map((e): Cell[] => [
         "Sole-operator approval", e.label, e.requestedBy, e.requestedAt, e.status === "USED" ? "Used for the approval" : e.status === "REVOKED" ? "Ended" : "Granted, not yet used",
         e.reviewedBy ?? "", null, e.reviewDueOn ?? null, [reviewText(e.review), e.outcome ? (e.outcome === "CONCERNS" ? "concerns recorded" : "confirmed") : "", e.revokeReason ?? ""].filter(Boolean).join("; "), null,
+      ]),
+      ...r.twoPerson.items.map((t): Cell[] => [
+        "Two-person approval", t.label, t.preparedBy ?? "", t.approvedAt, "Compensating control, not independent review", t.approvedBy, t.approvedAt, null,
+        `The preparer reviewed their own payroll; the approver examined the evidence. Examined: ${t.examination || "(nothing recorded)"}`, null,
       ]),
       ...r.waivers.requested.map((w): Cell[] => [
         "Reconciliation waiver", w.label, w.requestedBy, w.requestedAt, words(w.status), w.decidedBy ?? "", w.decidedAt, w.followUpDueOn ?? null,

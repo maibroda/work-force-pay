@@ -213,6 +213,49 @@ describe("what the Excel workbook holds", () => {
   }, 120_000);
 });
 
+describe("the two-person route in the downloads (founder decision D3)", () => {
+  const EXAMINED = "Examined the register, the variance explanations and the net pay list; all agreed.";
+  async function withTwoPerson() {
+    const w = await world();
+    const period = await db.payrollPeriod.findFirstOrThrow({ where: { organizationId: w.t.org.id } });
+    const run = await db.payrollRun.create({
+      data: { organizationId: w.t.org.id, periodId: period.id, runNumber: 3, status: "APPROVED", employeeCount: 0, taxRuleVersion: "test", calculatedBy: "Rita Preparer", calculatedAt: new Date("2026-12-06T09:00:00Z"), reviewedBy: "Rita Preparer", selfReviewed: true, approvedBy: "Ade Approver", approvedAt: new Date("2026-12-07T09:00:00Z") },
+    });
+    await db.auditLog.create({ data: { organizationId: w.t.org.id, userId: w.owner.userId, userName: "Ade Approver", action: "PAYROLL_APPROVAL", entity: "PayrollRun", entityId: run.id, newValue: { reviewKind: "COMPENSATING_CONTROL", compensatingControl: true, examination: EXAMINED }, createdAt: new Date("2026-12-07T09:00:00Z") } });
+    return w;
+  }
+
+  it("names the payroll, who prepared it, who approved it and what they examined, labelled as a compensating control, in the workbook and the PDF", async () => {
+    const w = await withTwoPerson();
+    sess.ctx = w.owner;
+    const wb = await workbook(await call("?format=xlsx&days=90"));
+    const cases = JSON.stringify(cells(wb.getWorksheet("Exceptions and waivers")!));
+    expect(cases).toMatch(/Two-person approval/);
+    expect(cases).toMatch(/Ade Approver/);
+    expect(cases).toMatch(/Rita Preparer/);
+    expect(cases).toContain(EXAMINED);
+    expect(cases).toMatch(/compensating control, not independent review/i);
+    const summary = JSON.stringify(cells(wb.getWorksheet("Control summary")!));
+    expect(summary).toMatch(/Payrolls approved on the two-person route/);
+    const report = await controlsReport(w.owner, 90, new Date("2026-12-11T10:00:00Z"), { rows: 1000 });
+    const text = exportPdfLines(buildExportContent(report, { generatedBy: w.owner.name, generatedByRole: "COMPANY_ADMIN", generatedAt: new Date("2026-12-11T10:00:00Z") })).join("\n");
+    expect(text).toMatch(/Two-person approval/);
+    expect(text).toMatch(/not independent review/i);
+  }, 120_000);
+
+  it("changes the reference of the download, because the content changed", async () => {
+    const w = await world();
+    const now = new Date("2026-12-11T10:00:00Z");
+    const meta = { generatedBy: w.owner.name, generatedByRole: "COMPANY_ADMIN", generatedAt: now };
+    const before = buildExportContent(await controlsReport(w.owner, 90, now, { rows: 1000 }), meta).reference;
+    const period = await db.payrollPeriod.findFirstOrThrow({ where: { organizationId: w.t.org.id } });
+    const run = await db.payrollRun.create({ data: { organizationId: w.t.org.id, periodId: period.id, runNumber: 3, status: "APPROVED", employeeCount: 0, taxRuleVersion: "test", selfReviewed: true, approvedBy: "Ade Approver" } });
+    await db.auditLog.create({ data: { organizationId: w.t.org.id, userId: w.owner.userId, userName: "Ade Approver", action: "PAYROLL_APPROVAL", entity: "PayrollRun", entityId: run.id, newValue: { reviewKind: "COMPENSATING_CONTROL", compensatingControl: true, examination: EXAMINED }, createdAt: new Date("2026-12-07T09:00:00Z") } });
+    const after = buildExportContent(await controlsReport(w.owner, 90, now, { rows: 1000 }), meta).reference;
+    expect(after).not.toBe(before);
+  }, 120_000);
+});
+
 describe("what the PDF holds", () => {
   it("names the company and the period, the payroll runs with their approval and reconciliation times, the responsibilities, the exceptions and waivers, and how it was generated", async () => {
     const w = await world();

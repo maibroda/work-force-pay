@@ -49,6 +49,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
+## Not yet merged (branch controls-d3-report, NO migration): the two-person route is named in the owner's controls report (founder decision D3)
+
+- The report has a new section, **Two-person approvals**: each payroll approved after the preparer reviewed their own payroll, with who prepared it, who approved it, when, and what the approver said they examined. It is labelled a compensating control, not independent review.
+- "What needs the owner's attention" gets one information line with the count. The Excel workbook and the PDF carry the same (a summary row, and one row per payroll in the Exceptions and waivers sheet), and the download reference changes with the content.
+- Read from the audit entry the approval already writes: no migration, no change to approval, pay or any statutory rule. Approvals made before P1 carry no flag and are not listed; nothing is back-filled. Explain-back: docs/plans/two-person-route-report-explain-back.md.
+
 ## Not yet merged (branch entitled-orgs-bulk, no migration): the scheduled jobs ask whether a company bought a module in bulk, with the same answers
 
 - **What it was.** Before each scheduled job (nightly retention, HR digest, payroll reminders, journal reversals, recurring journals, analytics alerts, the sales jobs) runs for every company, `entitledOrgs` asks whether the company bought the job's module. Once a module is set to REPORT or ENFORCE it asked one company at a time: two database reads per company. Measured on a private test database with 3,500 companies and the module enforced: 7,000 reads and 22.84 seconds.
