@@ -2,6 +2,12 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch min-wage-1b-a, NO migration): the minimum wage as a fourth kind of verified rule, pure code only (bulk onboarding 3b, slice 1b-A)
+
+- New `src/lib/minimum-wage.ts`: what a minimum-wage rule looks like, a fingerprint of it (so HR and Finance sign exactly one thing), whether it can be saved and whether it can be signed (not until the pay components that count are confirmed), which floor applies to a person (the SITE's state, else the national amount; optional categories), the pay that counts, and exact-kobo comparison against the floor. No figure is in the code.
+- `src/lib/rule-verification.ts`: `MINIMUM_WAGE` is a fourth kind, and `requiredKindsFor` adds it for a company the minimum wage applies to. **Nothing calls it yet and the payroll gate still asks for PAYE, pension and employer contributions only, so no payroll result changes and no company is blocked.** The gate starts requiring it only in slice 1b-C, on the founder's word (docs/plans/minimum-wage-verified-gate.md).
+- Tests: 35 new unit tests (25 in a new file, 10 added to the verification tests); the gate and rule-library integration tests are unchanged and pass. Explain-back: docs/plans/minimum-wage-1b-a-explain-back.md.
+
 ## Not yet merged (branch controls-p4-review-record, ONE migration: 20270215090000_payroll_review_record; NOT applied to the dev database): payroll controls phase 2, piece P4 (the payroll review record)
 
 - Every review of a payroll now writes a **review record**: who reviewed, when, the outcome (Passed, or Returned when a review is withdrawn, with the reason), the reviewer's note (up to 2000 characters), whether the preparer reviewed their own payroll, and the findings still open at that moment (ids and codes only, never wording or employees). Shown on the run page under "Review record".

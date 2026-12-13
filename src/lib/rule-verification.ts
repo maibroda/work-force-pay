@@ -6,9 +6,15 @@
  * release that has not been withdrawn. How the rule reached the client (published to it, or copied when it was onboarded) does not matter: only what it says.
  * A rule that was never put through the library (a "baseline"), or was changed after it was signed, is NOT verified.
  */
-export type RuleKind = "TAX" | "PENSION" | "EMPLOYER_COST";
-export const REQUIRED_RULE_KINDS: readonly RuleKind[] = ["TAX", "PENSION", "EMPLOYER_COST"];
-export const RULE_KIND_NAMES: Record<RuleKind, string> = { TAX: "PAYE", PENSION: "pension", EMPLOYER_COST: "employer contribution" };
+export type RuleKind = "TAX" | "PENSION" | "EMPLOYER_COST" | "MINIMUM_WAGE";
+/** The kinds every production client must have verified. The minimum wage is a fourth kind that is added for a company it applies to (requiredKindsFor); nothing asks for it yet (docs/plans/minimum-wage-verified-gate.md, slice 1b-C). */
+export const REQUIRED_RULE_KINDS = ["TAX", "PENSION", "EMPLOYER_COST"] as const satisfies readonly RuleKind[];
+export const RULE_KIND_NAMES: Record<RuleKind, string> = { TAX: "PAYE", PENSION: "pension", EMPLOYER_COST: "employer contribution", MINIMUM_WAGE: "statutory minimum wage (pay floor)" };
+
+/** The kinds that must be verified for a company: the three that are always required, and the statutory minimum wage when it applies to the company (the founder's decision, 2026-12-13). */
+export function requiredKindsFor(company: { minimumWageApplies: boolean }): readonly RuleKind[] {
+  return company.minimumWageApplies ? [...REQUIRED_RULE_KINDS, "MINIMUM_WAGE"] : [...REQUIRED_RULE_KINDS];
+}
 
 export interface InForceRule {
   kind: RuleKind;
@@ -51,8 +57,8 @@ function bothSigned(r: ReleaseFact): boolean {
 }
 
 /** The verdict for each required kind, in order. `inForce` holds the rule in force on the date for each kind; a missing kind is a failure. */
-export function assessRules(inForce: Partial<Record<RuleKind, InForceRule>>, releases: readonly ReleaseFact[]): RuleVerdict[] {
-  return REQUIRED_RULE_KINDS.map((kind): RuleVerdict => {
+export function assessRules(inForce: Partial<Record<RuleKind, InForceRule>>, releases: readonly ReleaseFact[], kinds: readonly RuleKind[] = REQUIRED_RULE_KINDS): RuleVerdict[] {
+  return kinds.map((kind): RuleVerdict => {
     const rule = inForce[kind];
     if (!rule) return { kind, label: RULE_KIND_NAMES[kind], verified: false, reason: `There is no ${RULE_KIND_NAMES[kind]} rule in force on this date.`, signedBy: [] };
 
