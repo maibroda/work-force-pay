@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-327 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+329 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -113,6 +113,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | runStatusEvents | → RunStatusEvent[] |  |  |
 | supportAccessGrants | → SupportAccessGrant[] |  |  |
 | payrollReviewRecords | → PayrollReviewRecord[] |  |  |
+| paymentExceptions | → PaymentException[] |  |  |
+| paymentOutcomeEvents | → PaymentOutcomeEvent[] |  |  |
 | supportAccessEvents | → SupportAccessEvent[] |  |  |
 | dataKeys | → OrganizationDataKey[] |  |  |
 | paymentTxns | → PaymentTransaction[] |  |  |
@@ -2869,6 +2871,10 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | archivedBy | String |  |  |
 | archivedByUserId | String |  |  |
 | archivedPeriodId | String |  |  |
+| approvedFingerprint | String |  | What was approved to be paid (payroll controls P5): a digest of the payable lines, how many people, and the total net pay. Set at approval, checked at lock, when payment batches are made and when they are released. Empty for a payroll approved before P5. |
+| approvedCount | Int |  |  |
+| approvedNet | Decimal |  |  |
+| approvedFingerprintAt | DateTime |  |  |
 | supersededByRunId | String |  | The payroll that replaced this one when it was superseded. Set once, with status SUPERSEDED, and never changed. (No code supersedes a payroll yet.) |
 | supersededBy | → PayrollRun |  |  |
 | supersedes | → PayrollRun[] |  |  |
@@ -2880,6 +2886,7 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | paymentBatches | → PaymentBatch[] |  |  |
 | statusEvents | → RunStatusEvent[] |  |  |
 | reviewRecords | → PayrollReviewRecord[] |  |  |
+| paymentExceptions | → PaymentException[] |  |  |
 | remittances | → StatutoryRemittance[] |  |  |
 | journalEntry | → JournalEntry |  |  |
 | invoices | → ClientInvoice[] |  |  |
@@ -3321,6 +3328,10 @@ Employer add-on costs beyond employer pension, specific to guarding / outsourcin
 | bankReference | String |  |  |
 | reconciled | Boolean |  |  |
 | reconciledAt | DateTime |  |  |
+| retryOfId | String |  | A payment tried again after this one failed (P5). Set on the NEW payment; the failed one stays as it was. |
+| retryOf | → PaymentTransaction |  |  |
+| retries | → PaymentTransaction[] |  |  |
+| outcomeEvents | → PaymentOutcomeEvent[] |  |  |
 
 ### StatutoryRemittance
 
@@ -8181,6 +8192,49 @@ A documented payroll review (payroll controls phase 2, piece P4): who reviewed, 
 | findings | Json |  | [{ issueId, category, severity, code }]: the findings neither resolved nor overridden at the time. |
 | createdAt | DateTime |  |  |
 
+### PaymentException
+
+A problem that puts a hold on a payroll's payments (payroll controls P5). Raised once per problem (the key), resolved once, never deleted: the database refuses to remove one, to change what was raised, or to reopen a resolved one. Detail holds ids only.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| runId | String | yes |  |
+| run | → PayrollRun |  |  |
+| key | String | yes | Stable per problem, so the same one is never raised twice. |
+| category | String | yes | DUPLICATE_EMPLOYEE \| SHARED_ACCOUNT \| NO_BANK_DETAILS |
+| severity | String | yes | CRITICAL (holds the payments) \| WARNING |
+| status | String |  | OPEN \| RESOLVED |
+| detail | Json |  | { employeeIds, recordIds }: ids only, never a name, an amount or an account number. |
+| raisedBy | String | yes |  |
+| raisedByUserId | String | yes |  |
+| raisedAt | DateTime |  |  |
+| resolvedBy | String |  |  |
+| resolvedByUserId | String |  |  |
+| resolvedAt | DateTime |  |  |
+| resolution | String |  |  |
+
+### PaymentOutcomeEvent
+
+Every outcome given to a payment (payroll controls P5): PAID, FAILED or REJECTED, with the evidence and, for a manual mark, the reason. Append-only: the database refuses to change or remove one.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| transactionId | String | yes |  |
+| transaction | → PaymentTransaction |  |  |
+| outcome | String | yes | PAID \| FAILED \| REJECTED |
+| source | String | yes | BANK_STATEMENT \| BATCH_RELEASE \| MANUAL |
+| evidence | String |  | The bank's own reference, when there is one. |
+| reason | String |  |  |
+| byUserId | String | yes |  |
+| by | String | yes |  |
+| createdAt | DateTime |  |  |
+
 ## Fixed sets of values
 
 ### Role
@@ -8439,7 +8493,7 @@ Which line of business a contract belongs to. Back-office staff carry no contrac
 
 ### PaymentStatus
 
-`PENDING`, `PAID`, `FAILED`
+`PENDING`, `PAID`, `FAILED`, `REJECTED`
 
 ### RemittanceType
 

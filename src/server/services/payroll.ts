@@ -51,6 +51,7 @@ import { enforceVerifiedRules } from "./statutory-verification";
 import { carryOverFollowUp } from "@/lib/compliance-findings";
 import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "./policy-gate";
 import { enforceAttendanceApproved } from "./attendance-approval";
+import { approvalFingerprint, assertMatchesApproval } from "./payment-integrity";
 import { isRunFrom, runStatusesFrom } from "@/lib/run-status";
 
 const FROZEN_STATUSES = ["APPROVED", "LOCKED", "PAID", "CLOSED"] as const;
@@ -1434,7 +1435,7 @@ export async function approveRun(ctx: Ctx, runId: string, opts: { examination?: 
   await db.$transaction(async (tx) => {
     await tx.payrollRun.update({
       where: { id: runId },
-      data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, approvedAt: new Date(), ...(exception ? { selfApprovedException: true } : {}) },
+      data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, approvedAt: new Date(), ...(exception ? { selfApprovedException: true } : {}), ...(await approvalFingerprint(tx, ctx.orgId, runId)).data },
     });
     if (exception) await markExceptionUsed(ctx, exception.id, runId, tx);
     if (run.type === "REGULAR")
@@ -1499,6 +1500,7 @@ export async function lockRun(ctx: Ctx, runId: string) {
   await enforceVerifiedRules(ctx, run.period.endDate, "lock");
   await enforcePolicyGate(ctx, "lock", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   await enforceAttendanceApproved(ctx.orgId, run.period); // attendance approval (audit gap G1): no override
+  await assertMatchesApproval(ctx, run, "lock"); // payroll controls P5: only what was approved is locked and paid
   if (run.type === "REGULAR" && (await db.organization.findUnique({ where: { id: ctx.orgId }, select: { clientApprovalRequired: true } }))?.clientApprovalRequired) {
     const last = await db.payrollClientApproval.findFirst({ where: { runId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
     if (!last || last.decision !== "APPROVED" || last.calculationCount !== run.calculationCount)

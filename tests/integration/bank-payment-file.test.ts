@@ -6,6 +6,7 @@ import { createEmployee } from "@/server/services/employees";
 import { previewEmployeeImport } from "@/server/services/employee-import";
 import { bankList, exportPaymentFile, listBankCodes, listExports, paymentFilePreview, saveBankCode } from "@/server/services/payment-file";
 import { createPaymentBatches, markBatchPaid } from "@/server/services/payments";
+import { listPaymentExceptions, resolvePaymentException } from "@/server/services/payment-integrity";
 import { isolatedOrg } from "../helpers";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -33,7 +34,17 @@ async function world(staff: Staff[], status: "LOCKED" | "CALCULATED" = "LOCKED")
     });
     emps.push(e);
   }
-  const batches = status === "LOCKED" ? await createPaymentBatches(fin, run.id) : [];
+  // a person with no usable bank details puts a payment hold on the batches (payroll controls P5); someone else writes why it is fine, and then the batches are made
+  const make = () => createPaymentBatches(fin, run.id);
+  const batches =
+    status === "LOCKED"
+      ? await make().catch(async (e: unknown) => {
+          if (!/payment hold/i.test(String((e as Error).message))) throw e;
+          const other = t.ctx("COMPANY_ADMIN", null, 9);
+          for (const x of await listPaymentExceptions(other, run.id)) await resolvePaymentException(other, x.id, "Test: the unusable details are what this test is about.");
+          return make();
+        })
+      : [];
   return { t, hr, fin, run, emps, batches };
 }
 
