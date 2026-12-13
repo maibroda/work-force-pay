@@ -129,7 +129,8 @@ export async function buildDemoClient(staff: DemoStaff, opts: { name?: string; c
 /** Takes the calculated month on to a locked, payable payroll: reconciled, submitted, approved and locked by someone else, then batches and remittances. */
 export async function finishDemoMonth(d: Awaited<ReturnType<typeof buildDemoClient>>) {
   await signOffReconciliation(d.officer, d.run.id, "First payroll for this client; opening run");
-  await reviewRun(d.reviewer, d.run.id); // a client onboarded by the bureau requires review: the reviewer checks the officer's payroll before it is submitted
+  // the demo payroll has warnings still open: a review with findings open needs a note saying why (founder decision, 2026-12-13)
+  await reviewRun(d.reviewer, d.run.id, { comments: "Demonstration payroll: the open warnings were looked at and are accepted for this demonstration." }); // a client onboarded by the bureau requires review: the reviewer checks the officer's payroll before it is submitted
   await submitForApproval(d.officer, d.run.id);
   await approveRun(d.founder, d.run.id); // the reviewer cannot also approve (separation of duties, 2026-12-11): the bureau founder approves
   await clientApproveRun(d.approver, d.run.id, "Figures checked against our records.");

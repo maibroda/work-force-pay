@@ -49,7 +49,16 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch controls-d3-report, NO migration): the two-person route is named in the owner's controls report (founder decision D3)
+## Not yet merged (branch controls-p4-review-record, ONE migration: 20270214090000_payroll_review_record; NOT applied to the dev database): payroll controls phase 2, piece P4 (the payroll review record)
+
+- Every review of a payroll now writes a **review record**: who reviewed, when, the outcome (Passed, or Returned when a review is withdrawn, with the reason), the reviewer's note (up to 2000 characters), whether the preparer reviewed their own payroll, and the findings still open at that moment (ids and codes only, never wording or employees). Shown on the run page under "Review record".
+- **A note is required when findings are still open at review** (founder decision, 2026-12-13): the reviewer must say why they remain open and what actions or risks are outstanding; with nothing open it stays optional. A note never resolves, closes or overrides a finding. The demonstration company's seed review now carries a note, and two existing review tests were given a note where their payroll had findings open (assertions unchanged).
+- The record is evidence: the database refuses to change or remove one. Withdrawing a review adds a Returned record; earlier records stay.
+- **Where payroll review is on, approval needs the record of the current review** (the latest record is a pass by the person the payroll says reviewed it). The sole-operator exception is not asked for one; a company that does not require review sees no change.
+- **A payroll reviewed before this migration has no record** and must be withdrawn, reviewed again and resubmitted before it can be approved. Nothing is back-filled.
+- **Migration:** one new table with checks (outcome, a reason on a return, note length) and an append-only trigger, reversible with down.sql. Rehearsed on a copy of the dev database before it is offered. Explain-back: docs/plans/payroll-review-record-p4-explain-back.md.
+
+## Merged in #356 (branch controls-d3-report, NO migration): the two-person route is named in the owner's controls report (founder decision D3)
 
 - The report has a new section, **Two-person approvals**: each payroll approved after the preparer reviewed their own payroll, with who prepared it, who approved it, when, and what the approver said they examined. It is labelled a compensating control, not independent review.
 - "What needs the owner's attention" gets one information line with the count. The Excel workbook and the PDF carry the same (a summary row, and one row per payroll in the Exceptions and waivers sheet), and the download reference changes with the content.

@@ -36,6 +36,7 @@ import { findDuplicates } from "./employees";
 import { recentBankChanges } from "./change-requests";
 import { CLIENT_MISMATCH, LOCATION_MISMATCH } from "./operations";
 import { payrollReviewRequired, submissionBlockers, varianceIssues } from "./payroll-controls";
+import { assertReviewNote, reviewRecordProblem, writeReviewRecord } from "./payroll-review-record";
 import { mayReviewOwnPayroll, smallCompanyFor } from "./payroll-staff";
 import { markExceptionUsed, selfApprovalAuthority } from "./sole-operator";
 import { withdrawExceptionsForRun } from "./approval-exception-store";
@@ -1306,8 +1307,9 @@ export async function openCriticalCount(runId: string) {
  * Needs the review permission (Payroll Administrator or Finance; administrators do not get it by being administrators). Whoever calculated
  * or recalculated the figures is a preparer and cannot review them. Whether a company must review is its own setting; review is optional otherwise.
  */
-export async function reviewRun(ctx: Ctx, runId: string) {
+export async function reviewRun(ctx: Ctx, runId: string, opts: { comments?: string } = {}) {
   assertCan(ctx, "payroll.review");
+  assertReviewNote("PASSED", opts.comments);
   const run = await getRun(ctx, runId);
   if (run.status !== "CALCULATED") throw new BusinessError("Only a calculated payroll can be reviewed.");
   // The preparer may review their own payroll only in a small company (two or fewer active payroll-control users) and only if they are one of those users. The payroll is then
@@ -1324,7 +1326,9 @@ export async function reviewRun(ctx: Ctx, runId: string) {
       data: { status: "REVIEWED", reviewedBy: ctx.name, reviewedByUserId: ctx.userId, reviewedAt: new Date(), selfReviewed: preparer },
     });
     await recordRunStatus(tx, ctx, { runId, from: run.status, to: "REVIEWED" });
-    await logAudit(ctx, { action: "PAYROLL_REVIEWED", entity: "PayrollRun", entityId: runId, newValue: { selfReviewed: preparer } }, tx);
+    // the documented review (P4): written in the same step, so a reviewed payroll always has its record
+    const record = await writeReviewRecord(tx, ctx, { runId, outcome: "PASSED", comments: opts.comments, selfReview: preparer });
+    await logAudit(ctx, { action: "PAYROLL_REVIEWED", entity: "PayrollRun", entityId: runId, newValue: { selfReviewed: preparer, recordId: record.id } }, tx);
   });
 }
 
@@ -1341,6 +1345,7 @@ export async function withdrawReview(ctx: Ctx, runId: string, reason: string) {
       data: { status: "CALCULATED", reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false },
     });
     await recordRunStatus(tx, ctx, { runId, from: run.status, to: "CALCULATED", reason: why });
+    await writeReviewRecord(tx, ctx, { runId, outcome: "RETURNED", comments: why, selfReview: run.selfReviewed });
     await logAudit(ctx, { action: "PAYROLL_REVIEW_WITHDRAWN", entity: "PayrollRun", entityId: runId, reason: why }, tx);
   });
 }
@@ -1411,6 +1416,11 @@ export async function approveRun(ctx: Ctx, runId: string, opts: { examination?: 
   const compensating = run.selfReviewed && !exception;
   if (compensating && examination.length < MIN_EXAMINATION_LENGTH)
     throw new BusinessError(`The preparer reviewed this payroll themselves, so your approval is the compensating control. Record what you examined (the register, the variance explanations, the net pay list), at least ${MIN_EXAMINATION_LENGTH} characters, before approving.`);
+  // where payroll controls are on, the payroll's current review must have its record (P4); the sole-operator exception stands in for the review, so it is not asked for there
+  if (!exception && (await payrollReviewRequired(ctx.orgId))) {
+    const missing = await reviewRecordProblem(run);
+    if (missing) throw new BusinessError(missing);
+  }
   await enforceVerifiedRules(ctx, run.period.endDate, "approve");
   await enforcePolicyGate(ctx, "approve", await policyUseOfRun(runId)); // legal governance, piece G2: only a payroll that uses hourly pay or a recovery; no override
   await enforceAttendanceApproved(ctx.orgId, run.period); // attendance approval (audit gap G1): a hard stop, no override; only when the company has switched approval on

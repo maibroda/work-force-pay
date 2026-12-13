@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-326 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+327 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -112,6 +112,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | paymentBatches | → PaymentBatch[] |  |  |
 | runStatusEvents | → RunStatusEvent[] |  |  |
 | supportAccessGrants | → SupportAccessGrant[] |  |  |
+| payrollReviewRecords | → PayrollReviewRecord[] |  |  |
 | supportAccessEvents | → SupportAccessEvent[] |  |  |
 | dataKeys | → OrganizationDataKey[] |  |  |
 | paymentTxns | → PaymentTransaction[] |  |  |
@@ -2877,6 +2878,7 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | issues | → PayrollValidationIssue[] |  |  |
 | paymentBatches | → PaymentBatch[] |  |  |
 | statusEvents | → RunStatusEvent[] |  |  |
+| reviewRecords | → PayrollReviewRecord[] |  |  |
 | remittances | → StatutoryRemittance[] |  |  |
 | journalEntry | → JournalEntry |  |  |
 | invoices | → ClientInvoice[] |  |  |
@@ -8157,6 +8159,25 @@ Where a support person went while a grant was on (payroll controls P3). Append-o
 | userId | String | yes |  |
 | kind | String | yes | ENTERED, PAGE, ACTION, REFUSED_WRITE, REFUSED_EXPIRED. |
 | path | String |  |  |
+| createdAt | DateTime |  |  |
+
+### PayrollReviewRecord
+
+A documented payroll review (payroll controls phase 2, piece P4): who reviewed, when, the outcome, the reviewer's note and the findings still open at that moment (ids and codes only). Append-only: the database refuses to change or remove a row.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| runId | String | yes |  |
+| run | → PayrollRun |  |  |
+| outcome | String | yes | PASSED or RETURNED (a check in the database). |
+| reviewerUserId | String | yes |  |
+| reviewer | String | yes |  |
+| selfReview | Boolean |  | The preparer reviewed their own payroll (small company): never independent review. |
+| comments | String |  |  |
+| findings | Json |  | [{ issueId, category, severity, code }]: the findings neither resolved nor overridden at the time. |
 | createdAt | DateTime |  |  |
 
 ## Fixed sets of values

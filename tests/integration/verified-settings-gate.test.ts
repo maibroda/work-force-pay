@@ -114,7 +114,7 @@ describe("a rule changed after HR and Finance signed it stops the payroll", () =
 
   it("stops submitting for approval, and allows it again once the rule is back as signed", async () => {
     // a client onboarded by the bureau requires review (founder decision, 2026-12-10): the reviewer checks the payroll first, then the rule gate is what stops the submission
-    await reviewRun(demo.reviewer, novRun.id);
+    await reviewRun(demo.reviewer, novRun.id, { comments: "Findings from the calculation are open and accepted for this test." });
     const restore = await tamper(demo.client.id);
     await expect(submitForApproval(demo.founder, novRun.id)).rejects.toThrow(/can't be submitted for approval.*Pension.*changed since it was verified/is);
     await restore();
