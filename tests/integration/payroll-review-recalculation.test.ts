@@ -42,7 +42,7 @@ describe("recalculating a reviewed payroll", () => {
     const run = await runPayroll(payroll, period.id);
     await expect(reviewRun(reviewer, run.id)).rejects.toThrow(/can't be reviewed yet/i); // the first payroll raises variance findings that need a written explanation: the review waits for them
     await explainVariances(payroll, run.id);
-    await reviewRun(reviewer, run.id);
+    await reviewRun(reviewer, run.id, { comments: "Findings from the calculation are still open; accepted for this test." }); // a review with findings open needs a note
     expect(await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({ status: "REVIEWED", reviewedByUserId: reviewer.userId });
 
     // a sole-operator exception asked for on these figures (written straight into the table: this company has many payroll users, so the service would refuse it)

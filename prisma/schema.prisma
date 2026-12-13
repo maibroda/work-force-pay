@@ -742,6 +742,7 @@ model Organization {
   paymentBatches            PaymentBatch[]
   runStatusEvents           RunStatusEvent[]
   supportAccessGrants       SupportAccessGrant[]
+  payrollReviewRecords PayrollReviewRecord[]
   supportAccessEvents       SupportAccessEvent[]
   dataKeys                  OrganizationDataKey[]
   paymentTxns               PaymentTransaction[]
@@ -4060,6 +4061,7 @@ model PayrollRun {
   issues         PayrollValidationIssue[]
   paymentBatches PaymentBatch[]
   statusEvents   RunStatusEvent[]
+  reviewRecords  PayrollReviewRecord[]
   remittances    StatutoryRemittance[]
   journalEntry   JournalEntry?
   invoices       ClientInvoice[]
@@ -10954,5 +10956,27 @@ model SupportAccessEvent {
   createdAt      DateTime           @default(now())
 
   @@index([grantId, createdAt])
+  @@index([organizationId])
+}
+
+/// A documented payroll review (payroll controls phase 2, piece P4): who reviewed, when, the outcome, the reviewer's note and the findings still open at that moment (ids and codes only). Append-only: the database refuses to change or remove a row.
+model PayrollReviewRecord {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  runId          String
+  run            PayrollRun   @relation(fields: [runId], references: [id])
+  /// PASSED or RETURNED (a check in the database).
+  outcome        String
+  reviewerUserId String
+  reviewer       String
+  /// The preparer reviewed their own payroll (small company): never independent review.
+  selfReview     Boolean      @default(false)
+  comments       String       @default("")
+  /// [{ issueId, category, severity, code }]: the findings neither resolved nor overridden at the time.
+  findings       Json         @default("[]")
+  createdAt      DateTime     @default(now())
+
+  @@index([runId, createdAt])
   @@index([organizationId])
 }

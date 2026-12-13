@@ -95,7 +95,7 @@ describe("a production client with hourly pay on and every legal review outstand
     const run = await runPayroll(demo.founder, nov.id);
     expect(await policyFindings(run.id)).toBe(0);
     await readyToSubmit(run.id);
-    await reviewRun(demo.reviewer, run.id); // a client onboarded by the bureau requires review (founder decision, 2026-12-10)
+    await reviewRun(demo.reviewer, run.id, { comments: "Findings from the calculation are open and accepted for this test." }); // a client onboarded by the bureau requires review (founder decision, 2026-12-10)
     await submitForApproval(demo.founder, run.id);
     await approveRun(approver, run.id);
     await clientApproveRun(demo.approver, run.id, "Figures checked against our records.");
@@ -115,7 +115,7 @@ describe("a production client with hourly pay on and every legal review outstand
     const rec = await db.payrollRecord.findFirstOrThrow({ where: { runId: supp.id, employeeId: omitted.id } });
     expect(Number(rec.totalEarnings)).toBe(150000);
     expect(await policyFindings(supp.id)).toBe(0);
-    await reviewRun(demo.reviewer, supp.id); // a client onboarded by the bureau requires review (founder decision, 2026-12-10)
+    await reviewRun(demo.reviewer, supp.id, { comments: "Findings from the calculation are open and accepted for this test." }); // a client onboarded by the bureau requires review (founder decision, 2026-12-10)
     await submitForApproval(demo.founder, supp.id);
     await approveRun(approver, supp.id);
     await lockRun(demo.reviewer, supp.id);
@@ -131,7 +131,7 @@ describe("a production client with hourly pay on and every legal review outstand
     await db.hourlyPayLine.create({ data: { organizationId: demo.client.id, runId: run.id, recordId: record.id, employeeId: record.employeeId, structureCode: "X", dayClass: "WEEKDAY", minutes: 60, rate: "1000", amount: "1000", entryIds: [] } });
     // explained and signed off first, then reviewed (a client onboarded by the bureau requires review (founder decision, 2026-12-10)): the legal-review gate is what stops the submission
     await readyToSubmit(run.id);
-    await reviewRun(demo.reviewer, run.id);
+    await reviewRun(demo.reviewer, run.id, { comments: "Findings from the calculation are open and accepted for this test." });
     await expect(submitForApproval(demo.founder, run.id)).rejects.toThrow(/legal review/i);
     const log = await db.auditLog.findMany({ where: { organizationId: demo.client.id, action: "PAYROLL_BLOCKED_UNAPPROVED_POLICY" } });
     expect(log).toHaveLength(1);

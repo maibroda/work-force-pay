@@ -13,6 +13,7 @@ export function ActionButton({
   confirm,
   reason,
   reasonPlaceholder = "Documented reason…",
+  reasonOptional,
   variant,
   size = "sm",
 }: {
@@ -21,6 +22,8 @@ export function ActionButton({
   confirm?: string;
   reason?: boolean;
   reasonPlaceholder?: string;
+  /** The note may be left empty (a review note on a pass); by default a reason of at least three characters is required. */
+  reasonOptional?: boolean;
   variant?: ButtonProps["variant"];
   size?: ButtonProps["size"];
 }) {
@@ -56,7 +59,7 @@ export function ActionButton({
         <Button
           size="sm"
           variant={variant}
-          disabled={pending || text.trim().length < 3}
+          disabled={pending || (!reasonOptional && text.trim().length < 3)}
           onClick={() => fire(text)}
         >
           {pending ? "…" : "Confirm"}

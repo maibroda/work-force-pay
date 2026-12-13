@@ -2,52 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch controls-p4-review-record, ONE migration: 20270215090000_payroll_review_record; NOT applied to the dev database): payroll controls phase 2, piece P4 (the payroll review record)
 
+- Every review of a payroll now writes a **review record**: who reviewed, when, the outcome (Passed, or Returned when a review is withdrawn, with the reason), the reviewer's note (up to 2000 characters), whether the preparer reviewed their own payroll, and the findings still open at that moment (ids and codes only, never wording or employees). Shown on the run page under "Review record".
+- **A note is required when findings are still open at review** (founder decision, 2026-12-13): the reviewer must say why they remain open and what actions or risks are outstanding; with nothing open it stays optional. A note never resolves, closes or overrides a finding. The demonstration company's seed review now carries a note, and two existing review tests were given a note where their payroll had findings open (assertions unchanged).
+- The record is evidence: the database refuses to change or remove one. Withdrawing a review adds a Returned record; earlier records stay.
+- **Where payroll review is on, approval needs the record of the current review** (the latest record is a pass by the person the payroll says reviewed it). The sole-operator exception is not asked for one; a company that does not require review sees no change.
+- **A payroll reviewed before this migration has no record** and must be withdrawn, reviewed again and resubmitted before it can be approved. Nothing is back-filled.
+- **Migration:** one new table with checks (outcome, a reason on a return, note length) and an append-only trigger, reversible with down.sql. Rehearsed on a copy of the dev database before it is offered. Explain-back: docs/plans/payroll-review-record-p4-explain-back.md.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+## Merged in #356 (branch controls-d3-report, NO migration): the two-person route is named in the owner's controls report (founder decision D3)
 
 ## Not yet merged (branch onboarding-3b-foundations, ONE migration: 20270214090000_onboarding_status_and_proposal_expiry; NOT applied to the dev database): bulk onboarding 3b, slice 1a (an "onboarding" status that is never paid, and a mandatory expiry on workbook pay adjustments)
 
@@ -58,12 +22,6 @@ Nothing visible changes for anyone yet: nothing sets the new status or the new p
 - Database: one new value on the employee status type and one new empty column on the pay-rate proposal. The reversal script refuses to run while anyone is ONBOARDING. Tested up, down and up again on a copy of the seeded test database.
 - Tests: `onboarding-status.test.ts` (6) and `pay-rate-expiry.test.ts` (9) are new, and one test is added to `rates-pay-rate-precedence.test.ts`. Explain-back note: `docs/plans/onboarding-3b-foundations-explain-back.md`.
 - Not in this slice, on purpose: the minimum-wage setting and its place in the verified-settings gate (its own plan), the shift mapping, bank-detail approval and staff posting.
-
-## Not yet merged (branch controls-d3-report, NO migration): the two-person route is named in the owner's controls report (founder decision D3)
-
-- The report has a new section, **Two-person approvals**: each payroll approved after the preparer reviewed their own payroll, with who prepared it, who approved it, when, and what the approver said they examined. It is labelled a compensating control, not independent review.
-- "What needs the owner's attention" gets one information line with the count. The Excel workbook and the PDF carry the same (a summary row, and one row per payroll in the Exceptions and waivers sheet), and the download reference changes with the content.
-- Read from the audit entry the approval already writes: no migration, no change to approval, pay or any statutory rule. Approvals made before P1 carry no flag and are not listed; nothing is back-filled. Explain-back: docs/plans/two-person-route-report-explain-back.md.
 
 ## Merged in #355 (branch entitled-orgs-bulk, no migration): the scheduled jobs ask whether a company bought a module in bulk, with the same answers
 
@@ -256,7 +214,6 @@ Nothing visible changes for anyone yet: nothing sets the new status or the new p
   - **Plans only (no code):** the founder's controls defaults mapped to the payroll-controls questions (`docs/plans/payroll-controls-plan.md`, section 6A) and the guidance for the staff import compared with what exists (`docs/plans/bulk-onboarding.md`, section 4d).
 
 ## Merged in #323 (branch core-suite-plan, one migration: 20270204090000_module_requests, NOT applied to the dev database)
-
 
 - **People Suite, steps S0 and S1 (the plan, a baseline, and a deployment profile for new companies). Nothing changes for any company that exists, and nothing is enforced.** The plan (`docs/plans/core-suite-isolation.md`) and the baseline report (`docs/plans/core-suite-s0-report.md`) are documents only. The one code change: a new setting, **`EDITION`**, chooses what a company made by a bureau's onboarding is given. **Not set (as now): the Payroll Core plan.** `people_suite`: HR + Payroll with employee self-service and the analytics module (no sales, operations, client, finance or accounting module). `full`: every module that exists. An unknown value falls back to Payroll Core, never to more access. No new plan or module key was added (a new plan would have added an option to every quote).
   - **Measured:** payroll for 1,000 monthly-salaried people in a company with no client, contract, site or deployment calculates in 16.6 s (limit 200 s) with every gross equal to the pay rate; the hourly test for 3,000 people recalculates in 174 to 221 s (limit 600 s). New test `tests/integration/payroll-scale-monthly.test.ts`.
@@ -695,7 +652,6 @@ Nothing visible changes for anyone yet: nothing sets the new status or the new p
 - **NOT production-ready:** the adviser review of the gross-earnings averaging method (including which earnings qualify), the five paid sick days, the 12-month wait and the tax and pension treatment is outstanding. These are the founder's company policy, not statutory requirements.
 - **Migration `20270107090000_average_basis`:** the enum, four rule columns and a nullable breakdown on each stored line. With `down.sql`; round-tripped on a copy. Data dictionary regenerated.
 - **Tests (written first):** `tests/unit/hourly-average.test.ts`, `tests/integration/hourly-average-gross.test.ts`, and the 3,000-person performance test recalculated on the gross basis. Explain-back note: `docs/plans/hourly-average-gross-explain-back.md`
-
 
 ## Merged in #269 (two small migrations)
 

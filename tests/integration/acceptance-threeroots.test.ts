@@ -101,7 +101,7 @@ describe("2. The preparer cannot approve their own payroll", () => {
     await expect(submitForApproval(demo.founder, run.id)).rejects.toThrow(/reviewed/);
     for (const f of findings) await explainIssue(demo.founder, f.id, "The two October joiners worked part of that month and a whole one now");
     await signOffReconciliation(demo.founder, run.id, "Same staff as October; two joiners now full-month");
-    await reviewRun(demo.reviewer, run.id);
+    await reviewRun(demo.reviewer, run.id, { comments: "Findings from the calculation are open and accepted for this test." }); // findings open need a note
     await submitForApproval(demo.founder, run.id);
     await expect(approveRun(demo.founder, run.id)).rejects.toThrow(/prepared or submitted this payroll/);
     // the database refuses it as well, whatever the application does

@@ -241,11 +241,11 @@ export async function approveRunAction(id: string, examination?: string) {
     ["/payroll"],
   );
 }
-export async function reviewRunAction(id: string) {
+export async function reviewRunAction(id: string, comments?: string) {
   return act(
     "payroll.review",
     async (ctx) => {
-      await pr.reviewRun(ctx, id);
+      await pr.reviewRun(ctx, id, { comments });
       return { message: "Payroll reviewed. It can now be submitted for approval." };
     },
     ["/payroll"],

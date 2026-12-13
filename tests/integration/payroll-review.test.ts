@@ -93,7 +93,7 @@ describe("reviewing a calculated payroll", () => {
     await expect(reviewRun(w.rev, w.run.id)).rejects.toThrow(/can't be reviewed yet/i);
     expect((await w.row()).status).toBe("CALCULATED");
     await db.payrollValidationIssue.update({ where: { id: issue.id }, data: { explanation: "Test: movement accepted.", explainedBy: w.prep.name, explainedByUserId: w.prep.userId, explainedAt: new Date() } });
-    await reviewRun(w.rev, w.run.id);
+    await reviewRun(w.rev, w.run.id, { comments: "The explained variance is still an open finding; accepted for this test." }); // a review with findings open needs a note
     expect((await w.row()).status).toBe("REVIEWED");
   });
 

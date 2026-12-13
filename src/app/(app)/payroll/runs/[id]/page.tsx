@@ -4,6 +4,7 @@ import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { getRunDetail, listRecords } from "@/server/services/payroll";
 import { payrollReviewRequired, reconciliationFor } from "@/server/services/payroll-controls";
+import { reviewRecords } from "@/server/services/payroll-review-record";
 import { statutoryStatus } from "@/server/services/statutory-verification";
 import { attendanceWaiting } from "@/server/services/attendance-approval";
 import { StatutoryNotice } from "@/components/statutory-notice";
@@ -71,6 +72,7 @@ export default async function RunPage({
   const run = await getRunDetail(ctx, id);
   if (!run) notFound();
   const records = await listRecords(ctx, id, sp.q);
+  const reviews = await reviewRecords(ctx, id);
   const statutory = await statutoryStatus(ctx, run.periodId);
   const recon = run.type === "REGULAR" ? await reconciliationFor(ctx, id) : null;
   const waitingDays = await attendanceWaiting(ctx.orgId, run.period.startDate, run.period.endDate); // zero unless the company requires attendance approval
@@ -118,7 +120,13 @@ export default async function RunPage({
               </ActionButton>
             )}
             {run.status === "CALCULATED" && can(ctx.role, "payroll.review") && mayReview && (
-              <ActionButton action={reviewRunAction.bind(null, run.id)} variant="outline">
+              <ActionButton
+                action={reviewRunAction.bind(null, run.id)}
+                reason
+                reasonOptional={open.length === 0}
+                reasonPlaceholder={open.length === 0 ? "Review note: what you checked (optional)" : `Required: why the ${open.length} open finding${open.length === 1 ? " remains" : "s remain"} open, and the actions or risks outstanding`}
+                variant="outline"
+              >
                 Review payroll
               </ActionButton>
             )}
@@ -246,6 +254,38 @@ export default async function RunPage({
         </Section>
       )}
 
+      {reviews.length > 0 && (
+        <Section title="Review record" description="Every review of this payroll, oldest first. A record is never changed or removed." flush>
+          <Table>
+            <THead>
+              <TR>
+                <TH>When</TH>
+                <TH>Outcome</TH>
+                <TH>By</TH>
+                <TH>Note</TH>
+                <TH>Findings still open</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {reviews.map((r) => {
+                const open = Array.isArray(r.findings) ? r.findings.length : 0;
+                return (
+                  <TR key={r.id}>
+                    <TD>{r.createdAt.toLocaleString("en-GB", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}</TD>
+                    <TD>{r.outcome === "PASSED" ? "Passed" : "Returned"}</TD>
+                    <TD>
+                      {r.reviewer}
+                      {r.selfReview ? " (reviewed their own payroll: not independent review)" : ""}
+                    </TD>
+                    <TD className="max-w-md whitespace-pre-wrap text-xs">{r.comments || "—"}</TD>
+                    <TD>{open === 0 ? "None" : open}</TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </Section>
+      )}
       {recon && <ReconciliationPanel ctx={ctx} view={recon} />}
       <ExceptionPanel ctx={ctx} run={run} exception={soleException} eligible={soleEligibility.eligible} problems={soleEligibility.problems} today={new Date().toISOString().slice(0, 10)} />
       {run.status === "ARCHIVED" && (
