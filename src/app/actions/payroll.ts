@@ -5,6 +5,7 @@ import * as inp from "@/server/services/inputs";
 import * as pr from "@/server/services/payroll";
 import * as controls from "@/server/services/payroll-controls";
 import * as pay from "@/server/services/payments";
+import * as integrity from "@/server/services/payment-integrity";
 import * as tieOut from "@/server/services/payroll-tie-out";
 import * as soleOp from "@/server/services/sole-operator";
 import * as waivers from "@/server/services/reconciliation-waiver";
@@ -414,6 +415,39 @@ export async function createBatchesAction(runId: string) {
     async (ctx) => {
       const b = await pay.createPaymentBatches(ctx, runId);
       return { message: `${b.length} payment batch(es) created.` };
+    },
+    ["/payments", "/payroll"],
+  );
+}
+/** Releases a payment hold with a written reason (payroll controls P5). */
+export async function resolvePaymentHoldAction(id: string, reason?: string) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      await integrity.resolvePaymentException(ctx, id, reason ?? "");
+      return { message: "Hold released." };
+    },
+    ["/payments"],
+  );
+}
+/** Marks one payment PAID, FAILED or REJECTED by hand, with the reason. */
+export async function recordPaymentOutcomeAction(id: string, outcome: "PAID" | "FAILED" | "REJECTED", reason?: string) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      await integrity.recordPaymentOutcome(ctx, id, outcome, { reason: reason ?? "" });
+      return { message: `Payment marked ${outcome.toLowerCase()}.` };
+    },
+    ["/payments", "/payroll"],
+  );
+}
+/** Tries a failed payment again as a new payment in a new batch. */
+export async function retryPaymentAction(id: string) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      await integrity.retryPayment(ctx, id);
+      return { message: "A new payment was made in a new batch." };
     },
     ["/payments", "/payroll"],
   );

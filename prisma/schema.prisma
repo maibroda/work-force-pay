@@ -519,6 +519,8 @@ enum PaymentStatus {
   PENDING
   PAID
   FAILED
+  /// The bank refused the payment (payroll controls P5). Only ever set on a payment transaction.
+  REJECTED
 }
 
 enum RemittanceType {
@@ -743,6 +745,8 @@ model Organization {
   runStatusEvents           RunStatusEvent[]
   supportAccessGrants       SupportAccessGrant[]
   payrollReviewRecords PayrollReviewRecord[]
+  paymentExceptions         PaymentException[]
+  paymentOutcomeEvents      PaymentOutcomeEvent[]
   supportAccessEvents       SupportAccessEvent[]
   dataKeys                  OrganizationDataKey[]
   paymentTxns               PaymentTransaction[]
@@ -4049,6 +4053,11 @@ model PayrollRun {
   archivedBy                     String?
   archivedByUserId               String?
   archivedPeriodId               String?
+  /// What was approved to be paid (payroll controls P5): a digest of the payable lines, how many people, and the total net pay. Set at approval, checked at lock, when payment batches are made and when they are released. Empty for a payroll approved before P5.
+  approvedFingerprint            String?
+  approvedCount                  Int?
+  approvedNet                    Decimal?      @db.Decimal(16, 2)
+  approvedFingerprintAt          DateTime?
   /// The payroll that replaced this one when it was superseded. Set once, with status SUPERSEDED, and never changed. (No code supersedes a payroll yet.)
   supersededByRunId              String?
   supersededBy                   PayrollRun?   @relation("RunSuperseded", fields: [supersededByRunId], references: [id], onDelete: Restrict)
@@ -4062,6 +4071,7 @@ model PayrollRun {
   paymentBatches PaymentBatch[]
   statusEvents   RunStatusEvent[]
   reviewRecords  PayrollReviewRecord[]
+  paymentExceptions PaymentException[]
   remittances    StatutoryRemittance[]
   journalEntry   JournalEntry?
   invoices       ClientInvoice[]
@@ -4546,6 +4556,13 @@ model PaymentTransaction {
   bankReference  String?
   reconciled     Boolean       @default(false)
   reconciledAt   DateTime?
+  /// A payment tried again after this one failed (P5). Set on the NEW payment; the failed one stays as it was.
+  retryOfId      String?
+  retryOf        PaymentTransaction?  @relation("PaymentRetry", fields: [retryOfId], references: [id], onDelete: SetNull)
+  retries        PaymentTransaction[] @relation("PaymentRetry")
+  outcomeEvents  PaymentOutcomeEvent[]
+
+  @@index([retryOfId])
 }
 
 model StatutoryRemittance {
@@ -10978,5 +10995,57 @@ model PayrollReviewRecord {
   createdAt      DateTime     @default(now())
 
   @@index([runId, createdAt])
+  @@index([organizationId])
+}
+
+/// A problem that puts a hold on a payroll's payments (payroll controls P5). Raised once per problem (the key), resolved once, never deleted: the database refuses to remove one, to
+/// change what was raised, or to reopen a resolved one. Detail holds ids only.
+model PaymentException {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  runId            String
+  run              PayrollRun   @relation(fields: [runId], references: [id])
+  /// Stable per problem, so the same one is never raised twice.
+  key              String
+  /// DUPLICATE_EMPLOYEE | SHARED_ACCOUNT | NO_BANK_DETAILS
+  category         String
+  /// CRITICAL (holds the payments) | WARNING
+  severity         String
+  /// OPEN | RESOLVED
+  status           String       @default("OPEN")
+  /// { employeeIds, recordIds }: ids only, never a name, an amount or an account number.
+  detail           Json         @default("{}")
+  raisedBy         String
+  raisedByUserId   String
+  raisedAt         DateTime     @default(now())
+  resolvedBy       String?
+  resolvedByUserId String?
+  resolvedAt       DateTime?
+  resolution       String?
+
+  @@unique([runId, key])
+  @@index([organizationId, runId, status])
+}
+
+/// Every outcome given to a payment (payroll controls P5): PAID, FAILED or REJECTED, with the evidence and, for a manual mark, the reason. Append-only: the database refuses to change or remove one.
+model PaymentOutcomeEvent {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  transactionId  String
+  transaction    PaymentTransaction @relation(fields: [transactionId], references: [id])
+  /// PAID | FAILED | REJECTED
+  outcome        String
+  /// BANK_STATEMENT | BATCH_RELEASE | MANUAL
+  source         String
+  /// The bank's own reference, when there is one.
+  evidence       String             @default("")
+  reason         String             @default("")
+  byUserId       String
+  by             String
+  createdAt      DateTime           @default(now())
+
+  @@index([transactionId, createdAt])
   @@index([organizationId])
 }

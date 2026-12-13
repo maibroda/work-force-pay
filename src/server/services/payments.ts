@@ -5,11 +5,13 @@ import { remittanceDueInfo, type DueInfo, type PayeTiming } from "@/lib/paye-dat
 import { totalOf } from "@/lib/payroll/pay-inputs";
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
-import { recordRunStatus } from "./run-status";
 import { assertNotDemo } from "./demo-guard";
 import { nextNumber } from "./numbering";
 import { EMPLOYER_COST_FIELDS, type EmployerCostField } from "./reports";
 import { isRunFrom } from "@/lib/run-status";
+import { toKobo } from "@/lib/money-exact";
+import { statementOutcome, outcomeAllowed, type TransactionState } from "@/lib/payroll/payment-outcome";
+import { applyOutcome, assertBatchesMatchApproval, assertMatchesApproval, assertNoHold, payableLinesOf, raiseHolds, settleBatch, settleRun } from "./payment-integrity";
 
 /** The payee of the employee NHF line (it shares the NHF / Medical type with the employer's share); also how that line is recognised for its due date. */
 export const NHF_EMPLOYEE_PAYEE = "Federal Mortgage Bank of Nigeria (employee NHF)";
@@ -35,6 +37,9 @@ export async function createPaymentBatches(ctx: Ctx, runId: string) {
     throw new BusinessError("Payments can only be generated from a locked payroll.");
   const existing = await db.paymentBatch.count({ where: { runId } });
   if (existing) throw new BusinessError("Payment batches already exist for this payroll run.");
+  // payroll controls P5: only the payroll that was approved is paid, and a duplicate or missing bank detail holds the payments until someone who did not prepare or release it writes why
+  await assertMatchesApproval(ctx, run, "batches");
+  await raiseHolds(ctx, runId, await payableLinesOf(db, ctx.orgId, runId));
   const records = await db.payrollRecord.findMany({ where: { runId, netPay: { gt: 0 } } });
   // who each person is paid from is fixed now: their own paying bank, or the organization's default (docs/plans/paying-bank-files.md)
   const defaultBank = await db.payingBank.findFirst({ where: { organizationId: ctx.orgId, isDefault: true }, select: { id: true } });
@@ -85,6 +90,10 @@ export async function createPaymentBatches(ctx: Ctx, runId: string) {
   });
 }
 
+/**
+ * Releases a batch: every payment still outstanding in it becomes PAID ("batch released"); one already marked FAILED or REJECTED stays as it is. The batch, and then the payroll, is Paid only when
+ * no payment is outstanding, failed or rejected. Refused while the payroll has a payment hold, or when the payments no longer add up to what was approved (payroll controls P5).
+ */
 export async function markBatchPaid(ctx: Ctx, batchId: string) {
   assertCan(ctx, "payment.manage");
   await assertNotDemo(ctx.orgId, "marking a payment batch as paid");
@@ -94,41 +103,35 @@ export async function markBatchPaid(ctx: Ctx, batchId: string) {
   });
   if (!b) throw new BusinessError("Payment batch not found.");
   if (b.status === "PAID") throw new BusinessError("Batch is already paid.");
+  await assertNoHold(ctx, b.runId, "release");
+  await assertBatchesMatchApproval(ctx, b.run);
   await db.$transaction(async (tx) => {
-    const txns = await tx.paymentTransaction.findMany({ where: { batchId } });
-    for (const t of txns)
-      await tx.paymentTransaction.update({
-        where: { id: t.id },
-        data: { status: "PAID", bankReference: `${b.batchNumber}-${t.id.slice(-6).toUpperCase()}` },
-      });
-    await tx.paymentBatch.update({ where: { id: batchId }, data: { status: "PAID", paidBy: ctx.name, paidByUserId: ctx.userId, paidAt: new Date() } });
-    const unpaid = await tx.paymentBatch.count({ where: { runId: b.runId, status: { not: "PAID" } } });
-    if (!unpaid) {
-      // Only a payroll still at Locked moves on to Paid. One that has already been tied out (Reconciled) keeps that status: its payment state now reads Paid,
-      // and a payment must never take a payroll back a step.
-      const moved = await tx.payrollRun.updateMany({ where: { id: b.runId, status: "LOCKED" }, data: { status: "PAID" } });
-      if (moved.count === 1) await recordRunStatus(tx, ctx, { runId: b.runId, from: "LOCKED", to: "PAID" });
-      if (b.run.type === "REGULAR")
-        // A period Finance has already closed stays closed.
-        await tx.payrollPeriod.updateMany({
-          where: { id: b.run.periodId, status: { not: "CLOSED" } },
-          data: { status: "PAID" },
-        });
-    }
+    const pending = await tx.paymentTransaction.findMany({ where: { batchId, status: "PENDING" }, select: { id: true } });
+    if (!pending.length) throw new BusinessError("Nothing in this batch is outstanding: every payment already has an outcome.");
+    for (const t of pending) await tx.paymentTransaction.update({ where: { id: t.id }, data: { status: "PAID", bankReference: `${b.batchNumber}-${t.id.slice(-6).toUpperCase()}` } });
+    await tx.paymentOutcomeEvent.createMany({
+      data: pending.map((t) => ({ organizationId: ctx.orgId, transactionId: t.id, outcome: "PAID", source: "BATCH_RELEASE", evidence: `${b.batchNumber}-${t.id.slice(-6).toUpperCase()}`, byUserId: ctx.userId, by: ctx.name })),
+    });
+    await tx.paymentBatch.update({ where: { id: batchId }, data: { paidBy: ctx.name, paidByUserId: ctx.userId, paidAt: new Date() } });
+    await settleBatch(tx, batchId);
+    await settleRun(tx, ctx, b.runId);
     await logAudit(
       ctx,
       {
         action: "PAYMENT_BATCH_PAID",
         entity: "PaymentBatch",
         entityId: batchId,
-        newValue: { amount: num(b.totalAmount) },
+        newValue: { amount: num(b.totalAmount), released: pending.length },
       },
       tx,
     );
   });
 }
 
-/** Bank statement CSV: account_number,amount[,reference] — matched on account + amount. */
+/**
+ * Bank statement CSV: account_number,amount[,reference][,status], matched on account and the amount to the kobo. A status column (PAID, FAILED, REJECTED) gives each matched payment its outcome,
+ * with the reference as evidence; without one the line is only ticked as matched. An unknown status refuses the whole statement before anything changes.
+ */
 export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
   assertCan(ctx, "payment.manage");
   const b = await db.paymentBatch.findFirst({
@@ -140,27 +143,43 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const header = lines[0].toLowerCase().split(",");
+  if (!lines.length) throw new BusinessError("The statement is empty.");
+  const header = lines[0].toLowerCase().split(",").map((h) => h.trim());
   const ai = header.indexOf("account_number");
   const mi = header.indexOf("amount");
+  const ri = header.indexOf("reference");
+  const si = header.indexOf("status");
   if (ai < 0 || mi < 0) throw new BusinessError("Statement needs account_number and amount columns.");
+  const rows = lines.slice(1).map((line) => {
+    const cols = line.split(",");
+    const rawStatus = si >= 0 ? cols[si] : undefined;
+    const outcome = statementOutcome(rawStatus);
+    if (outcome === "UNKNOWN") throw new BusinessError(`The statement has a status "${(rawStatus ?? "").trim()}" that is not PAID, FAILED or REJECTED: ${line}`);
+    let kobo: number | null = null;
+    try {
+      kobo = toKobo((cols[mi] ?? "").trim());
+    } catch {
+      kobo = null;
+    }
+    return { line, acct: cols[ai]?.trim(), kobo, reference: ri >= 0 ? (cols[ri] ?? "").trim() : "", outcome };
+  });
   const pending = [...b.transactions.filter((t) => !t.reconciled)];
   const unmatched: string[] = [];
   let matched = 0;
-  for (const line of lines.slice(1)) {
-    const cols = line.split(",");
-    const acct = cols[ai]?.trim();
-    const amt = Number(cols[mi]);
-    const idx = pending.findIndex((t) => t.accountNumber === acct && Math.abs(num(t.amount) - amt) < 0.01);
-    if (idx >= 0) {
-      await db.paymentTransaction.update({
-        where: { id: pending[idx].id },
-        data: { reconciled: true, reconciledAt: new Date() },
-      });
+  await db.$transaction(async (tx) => {
+    for (const r of rows) {
+      const idx = r.kobo === null ? -1 : pending.findIndex((t) => t.accountNumber === r.acct && toKobo(t.amount) === r.kobo);
+      const t = idx >= 0 ? pending[idx] : null;
+      if (!t || (r.outcome && !outcomeAllowed(t.status as TransactionState, r.outcome))) {
+        unmatched.push(r.line);
+        continue;
+      }
+      await tx.paymentTransaction.update({ where: { id: t.id }, data: { reconciled: true, reconciledAt: new Date() } });
+      if (r.outcome) await applyOutcome(tx, ctx, t.id, r.outcome, { source: "BANK_STATEMENT", evidence: r.reference });
       pending.splice(idx, 1);
       matched++;
-    } else unmatched.push(line);
-  }
+    }
+  });
   await logAudit(ctx, {
     action: "BANK_RECONCILIATION",
     entity: "PaymentBatch",
@@ -181,7 +200,7 @@ export async function listBatches(ctx: Ctx, runId?: string) {
 export async function listTransactions(ctx: Ctx, batchId?: string) {
   return db.paymentTransaction.findMany({
     where: { organizationId: ctx.orgId, ...(batchId ? { batchId } : {}) },
-    include: { employee: true, batch: true },
+    include: { employee: true, batch: true, retries: { select: { id: true }, take: 1 } },
     orderBy: [{ batch: { batchNumber: "desc" } }, { employee: { employeeNumber: "asc" } }],
     take: 1000,
   });

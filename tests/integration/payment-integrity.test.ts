@@ -1,0 +1,411 @@
+import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db";
+import { createEmployee } from "@/server/services/employees";
+import { approveRun, lockRun, submitForApproval } from "@/server/services/payroll";
+import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
+import { listPaymentExceptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
+import { isolatedOrg } from "../helpers";
+
+/**
+ * Payroll controls P5 (docs/plans/payroll-payment-integrity-p5.md): money goes out only for the payroll that was approved; duplicates and missing bank details hold the
+ * payments until someone who did not prepare or release them writes why it is fine; each payment has its own outcome and a batch or payroll is Paid only when none is
+ * outstanding, failed or rejected. Invented data only.
+ */
+const day = (s: string) => new Date(`${s}T00:00:00Z`);
+type Line = { bank?: string | null; account?: string | null; net?: number };
+const BANKS = ["GTBank", "Access Bank", "Zenith Bank", "UBA"];
+
+/** A payroll with one record per line, submitted, approved and (unless told otherwise) locked. No payment batches yet. */
+async function world(lines: Line[] = [{}, {}], opts: { lock?: boolean } = {}) {
+  const t = await isolatedOrg();
+  const hr = t.ctx("HR_ADMIN", null, 1);
+  const prep = t.ctx("PAYROLL_ADMIN", null, 1);
+  const approver = t.ctx("FINANCE", null, 2);
+  const locker = t.ctx("COMPANY_ADMIN", null, 1);
+  const releaser = t.ctx("FINANCE", null, 3);
+  const other = t.ctx("FINANCE", null, 5);
+  const period = await db.payrollPeriod.create({ data: { organizationId: t.org.id, name: "2026-07", year: 2026, month: 7, startDate: day("2026-07-01"), endDate: day("2026-07-31") } });
+  const run = await db.payrollRun.create({ data: { organizationId: t.org.id, periodId: period.id, runNumber: 1, status: "CALCULATED", employeeCount: lines.length, calculatedBy: prep.name, preparedByUserIds: [prep.userId], taxRuleVersion: "test" } });
+  const records = [];
+  const employees = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const net = l.net ?? 100000 + i;
+    const e = await createEmployee(hr, { firstName: "Staff", lastName: `No${i + 1}`, employmentDate: "2025-01-01", categoryId: t.guardId });
+    employees.push(e);
+    records.push(
+      await db.payrollRecord.create({
+        data: {
+          organizationId: t.org.id, runId: run.id, employeeId: e.id, employeeNumber: e.employeeNumber, employeeName: `Staff No${i + 1}`, categoryName: "Security Guard",
+          bankName: l.bank === undefined ? BANKS[i % BANKS.length] : l.bank, accountNumber: l.account === undefined ? `01234567${String(i).padStart(2, "0")}` : l.account, accountName: `STAFF NO${i + 1}`,
+          basisDays: 30, daysWorked: 30, monthlyGross: net, earnedGross: net, totalEarnings: net, pensionBase: 0, employeePension: 0, employerPension: 0,
+          taxableIncome: net, paye: 0, totalDeductions: 0, netPay: net, employerCost: 120000, taxRuleVersion: "test", lines: [{ type: "EARNING", code: "BASIC", name: "Basic", amount: net }], locations: [],
+        },
+      }),
+    );
+  }
+  await submitForApproval(prep, run.id);
+  await approveRun(approver, run.id);
+  if (opts.lock !== false) await lockRun(locker, run.id);
+  const row = () => db.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
+  return { t, prep, approver, locker, releaser, other, run, records, employees, row };
+}
+type W = Awaited<ReturnType<typeof world>>;
+const txns = (w: W) => db.paymentTransaction.findMany({ where: { batch: { runId: w.run.id } }, orderBy: { amount: "asc" } });
+
+describe("what was approved is what gets paid", () => {
+  it("is recorded at approval: how many people, the total net pay, and a fingerprint with no account number in it", async () => {
+    const w = await world([{ net: 100000.55 }, { net: 99999.45, account: "0987654321" }], { lock: false });
+    const r = await w.row();
+    expect(r.approvedCount).toBe(2);
+    expect(Number(r.approvedNet)).toBe(200000);
+    expect(r.approvedFingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.approvedFingerprint).not.toContain("0987654321");
+    expect(r.approvedFingerprintAt).toBeInstanceOf(Date);
+  }, 120_000);
+
+  it("is not asked for a person with nothing to pay: only lines above zero count", async () => {
+    const w = await world([{ net: 50000 }, { net: 0 }], { lock: false });
+    expect((await w.row()).approvedCount).toBe(1);
+  }, 120_000);
+
+  it("lets an unchanged payroll be locked and have its batches made", async () => {
+    const w = await world();
+    const b = await createPaymentBatches(w.releaser, w.run.id);
+    expect(b.length).toBe(2);
+  }, 120_000);
+
+  it("refuses to lock a payroll whose figures moved after approval, says what differs, and leaves it Approved", async () => {
+    const w = await world([{}, {}], { lock: false });
+    await db.payrollRecord.update({ where: { id: w.records[0].id }, data: { netPay: 150000 } });
+    await expect(lockRun(w.locker, w.run.id)).rejects.toThrow(/not what was approved.*approved net pay was ₦200,001\.00 but ₦250,001\.00/s);
+    expect((await w.row()).status).toBe("APPROVED");
+  }, 120_000);
+
+  it("refuses to lock when only an account changed (same count, same total)", async () => {
+    const w = await world([{}, {}], { lock: false });
+    await db.payrollRecord.update({ where: { id: w.records[0].id }, data: { accountNumber: "0999999999" } });
+    await expect(lockRun(w.locker, w.run.id)).rejects.toThrow(/lines changed after approval/);
+    expect((await w.row()).status).toBe("APPROVED");
+  }, 120_000);
+
+  it("refuses to make batches when a record changed after the lock, and writes no batch", async () => {
+    const w = await world();
+    await db.payrollRecord.update({ where: { id: w.records[1].id }, data: { bankName: "Wema Bank" } });
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow(/not what was approved/);
+    expect(await db.paymentBatch.count({ where: { runId: w.run.id } })).toBe(0);
+  }, 120_000);
+
+  it("writes each refusal to the audit log: who tried, which step, and that the payroll did not match", async () => {
+    const w = await world([{}, {}], { lock: false });
+    await db.payrollRecord.update({ where: { id: w.records[0].id }, data: { netPay: 1 } });
+    await expect(lockRun(w.locker, w.run.id)).rejects.toThrow();
+    const a = await db.auditLog.findFirst({ where: { organizationId: w.t.org.id, action: "PAYMENT_BLOCKED", entityId: w.run.id } });
+    expect(a).toBeTruthy();
+    expect(a!.userId).toBe(w.locker.userId);
+    expect(a!.newValue).toMatchObject({ step: "lock", reason: "PAYROLL_CHANGED_AFTER_APPROVAL" });
+    expect(JSON.stringify(a!.newValue)).not.toContain("0123456700");
+  }, 120_000);
+
+  it("leaves a payroll approved before P5 (no fingerprint) exactly as it was: it locks and its batches are made", async () => {
+    const w = await world([{}, {}], { lock: false });
+    await db.payrollRun.update({ where: { id: w.run.id }, data: { approvedFingerprint: null, approvedCount: null, approvedNet: null, approvedFingerprintAt: null } });
+    await db.payrollRecord.update({ where: { id: w.records[0].id }, data: { accountNumber: "0999999999" } }); // would be refused if it had a fingerprint
+    await lockRun(w.locker, w.run.id);
+    expect((await createPaymentBatches(w.releaser, w.run.id)).length).toBe(2);
+  }, 120_000);
+
+  it("is checked again at release: batches that no longer add up to what was approved are not released", async () => {
+    const w = await world();
+    const [b] = await createPaymentBatches(w.releaser, w.run.id);
+    const one = await db.paymentTransaction.findFirstOrThrow({ where: { batchId: b.id } });
+    await db.paymentTransaction.update({ where: { id: one.id }, data: { amount: 1 } });
+    await expect(markBatchPaid(w.releaser, b.id)).rejects.toThrow(/do not match the approved payroll/);
+    expect((await db.paymentBatch.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("PENDING");
+  }, 120_000);
+});
+
+describe("a payment hold", () => {
+  it("is put on a payroll when one account number is used by two different people, and no batch is made", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456789" }, { bank: "GTBank", account: "0123456789" }, {}]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow(/payment hold.*used by different employees/is);
+    expect(await db.paymentBatch.count({ where: { runId: w.run.id } })).toBe(0);
+    const open = await listPaymentExceptions(w.releaser, w.run.id);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ category: "SHARED_ACCOUNT", severity: "CRITICAL", status: "OPEN" });
+    expect(JSON.stringify(open[0].detail)).not.toContain("0123456789");
+    expect((open[0].detail as { employeeIds: string[] }).employeeIds.sort()).toEqual([w.employees[0].id, w.employees[1].id].sort());
+  }, 120_000);
+
+  it("is not raised twice for the same problem, however many times batches are tried", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
+    for (let i = 0; i < 3; i++) await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow(/payment hold/i);
+    expect(await db.paymentException.count({ where: { runId: w.run.id } })).toBe(1);
+  }, 120_000);
+
+  it("is put on a person with no account number, a malformed one, or no bank", async () => {
+    const w = await world([{ account: null }, { account: "12345" }, { bank: null }, {}]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow(/payment hold/i);
+    const open = await listPaymentExceptions(w.releaser, w.run.id);
+    expect(open.map((e) => e.category)).toEqual(["NO_BANK_DETAILS", "NO_BANK_DETAILS", "NO_BANK_DETAILS"]);
+  }, 120_000);
+
+  it("is written to the audit log with the ids of the exceptions and no account number", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow();
+    const a = await db.auditLog.findFirst({ where: { organizationId: w.t.org.id, action: "PAYMENT_HOLD_RAISED", entityId: w.run.id } });
+    expect(a).toBeTruthy();
+    expect(JSON.stringify(a!.newValue)).not.toContain("0123456789");
+  }, 120_000);
+
+  it("needs a written reason to release, from someone who did not prepare the payroll", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow();
+    const [ex] = await listPaymentExceptions(w.releaser, w.run.id);
+    await expect(resolvePaymentException(w.other, ex.id, "ok")).rejects.toThrow(/at least 10/);
+    const asPreparer = { ...w.t.ctx("FINANCE", null, 7), userId: w.prep.userId };
+    await expect(resolvePaymentException(asPreparer, ex.id, "Joint account, HR letter on file")).rejects.toThrow(/prepared or submitted/i);
+    await expect(resolvePaymentException(w.t.ctx("HR_ADMIN", null, 1), ex.id, "Joint account, HR letter on file")).rejects.toThrow(); // no payment right
+    expect((await db.paymentException.findUniqueOrThrow({ where: { id: ex.id } })).status).toBe("OPEN");
+  }, 120_000);
+
+  it("is released by a written reason, which is kept with the name and time, and then batches can be made and the problem is not raised again", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow();
+    const [ex] = await listPaymentExceptions(w.releaser, w.run.id);
+    await resolvePaymentException(w.other, ex.id, "Joint account, confirmed by an HR letter on file");
+    const row = await db.paymentException.findUniqueOrThrow({ where: { id: ex.id } });
+    expect(row).toMatchObject({ status: "RESOLVED", resolvedByUserId: w.other.userId, resolution: "Joint account, confirmed by an HR letter on file" });
+    expect(row.resolvedAt).toBeInstanceOf(Date);
+    expect((await createPaymentBatches(w.releaser, w.run.id)).length).toBe(1);
+    expect(await db.paymentException.count({ where: { runId: w.run.id } })).toBe(1);
+    const a = await db.auditLog.findFirst({ where: { organizationId: w.t.org.id, action: "PAYMENT_HOLD_RESOLVED", entityId: ex.id } });
+    expect(a).toBeTruthy();
+  }, 120_000);
+
+  it("cannot be resolved twice, and a resolved one cannot be changed or removed in the database", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow();
+    const [ex] = await listPaymentExceptions(w.releaser, w.run.id);
+    await resolvePaymentException(w.other, ex.id, "Joint account, confirmed by an HR letter on file");
+    await expect(resolvePaymentException(w.other, ex.id, "Resolving it a second time")).rejects.toThrow(/already resolved/i);
+    await expect(db.paymentException.update({ where: { id: ex.id }, data: { resolution: "Rewritten history, long enough" } })).rejects.toThrow(/cannot be changed/);
+    await expect(db.paymentException.delete({ where: { id: ex.id } })).rejects.toThrow(/cannot be removed/);
+  }, 120_000);
+
+  it("never lets what was raised be changed, even while it is open", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow();
+    const [ex] = await listPaymentExceptions(w.releaser, w.run.id);
+    await expect(db.paymentException.update({ where: { id: ex.id }, data: { category: "NO_BANK_DETAILS" } })).rejects.toThrow(/cannot be changed/);
+    await expect(db.paymentException.update({ where: { id: ex.id }, data: { status: "RESOLVED" } })).rejects.toThrow(); // resolving needs who, when and a reason
+  }, 120_000);
+
+  it("holds the release of a batch while an exception is open on its payroll", async () => {
+    const w = await world();
+    const [b] = await createPaymentBatches(w.releaser, w.run.id);
+    await db.paymentException.create({ data: { organizationId: w.t.org.id, runId: w.run.id, key: "TEST:1", category: "SHARED_ACCOUNT", severity: "CRITICAL", detail: {}, raisedBy: "x", raisedByUserId: "x" } });
+    await expect(markBatchPaid(w.releaser, b.id)).rejects.toThrow(/payment hold/i);
+    expect((await db.paymentBatch.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("PENDING");
+  }, 120_000);
+
+  it("holds a payroll approved before P5 just the same (the hold does not depend on a fingerprint)", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }], { lock: false });
+    await db.payrollRun.update({ where: { id: w.run.id }, data: { approvedFingerprint: null, approvedCount: null, approvedNet: null } });
+    await lockRun(w.locker, w.run.id);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow(/payment hold/i);
+  }, 120_000);
+
+  it("is never visible to another company", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow();
+    const [ex] = await listPaymentExceptions(w.releaser, w.run.id);
+    const o = await isolatedOrg();
+    const intruder = o.ctx("FINANCE", null, 9);
+    await expect(listPaymentExceptions(intruder, w.run.id)).rejects.toThrow(/not found/i);
+    await expect(resolvePaymentException(intruder, ex.id, "Joint account, confirmed by an HR letter on file")).rejects.toThrow(/not found/i);
+  }, 120_000);
+
+  it("cannot be raised, resolved or cleared by platform staff, who hold no payment right", async () => {
+    const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
+    await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow();
+    const [ex] = await listPaymentExceptions(w.releaser, w.run.id);
+    const platform = { ...w.t.ctx("SUPER_ADMIN", null, 1) };
+    await expect(resolvePaymentException(platform, ex.id, "Joint account, confirmed by an HR letter on file")).rejects.toThrow();
+    await expect(createPaymentBatches(platform, w.run.id)).rejects.toThrow();
+  }, 120_000);
+});
+
+async function released(w: W) {
+  const batches = await createPaymentBatches(w.releaser, w.run.id);
+  return batches;
+}
+
+describe("each payment has its own outcome", () => {
+  it("lets a batch be marked paid as a whole, which gives every payment a PAID outcome with 'batch released' as the source", async () => {
+    const w = await world();
+    const batches = await released(w);
+    for (const b of batches) await markBatchPaid(w.releaser, b.id);
+    expect((await txns(w)).every((t) => t.status === "PAID")).toBe(true);
+    const ev = await db.paymentOutcomeEvent.findMany({ where: { organizationId: w.t.org.id } });
+    expect(ev).toHaveLength(2);
+    expect(ev.every((e) => e.outcome === "PAID" && e.source === "BATCH_RELEASE" && e.byUserId === w.releaser.userId)).toBe(true);
+    expect((await w.row()).status).toBe("PAID");
+  }, 120_000);
+
+  it("keeps a batch with a failed payment open: marking the rest paid does not make the batch, or the payroll, Paid", async () => {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }, { bank: "GTBank", account: "0123456722" }]);
+    const [b] = await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: account frozen" });
+    await markBatchPaid(w.releaser, b.id);
+    const after = await txns(w);
+    expect(after.filter((t) => t.status === "PAID")).toHaveLength(2);
+    expect(after.find((t) => t.id === first.id)!.status).toBe("FAILED");
+    expect((await db.paymentBatch.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("FAILED");
+    expect((await w.row()).status).toBe("LOCKED");
+  }, 120_000);
+
+  it("keeps a rejected payment outstanding too, and a rejected payment cannot be retried", async () => {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    const [b] = await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "REJECTED", { reason: "Bank refused: account name does not match" });
+    await markBatchPaid(w.releaser, b.id);
+    expect((await db.paymentBatch.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("FAILED");
+    await expect(retryPayment(w.other, first.id)).rejects.toThrow(/only a failed payment can be tried again/i);
+    expect((await w.row()).status).toBe("LOCKED");
+  }, 120_000);
+
+  it("tries a failed payment again as a NEW payment in a new batch, and the payroll is Paid once that one is paid", async () => {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    const [b] = await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await markBatchPaid(w.releaser, b.id);
+    const retry = await retryPayment(w.other, first.id);
+    expect(retry.status).toBe("PENDING");
+    expect(retry.retryOfId).toBe(first.id);
+    expect(Number(retry.amount)).toBe(Number(first.amount));
+    expect(retry.batchId).not.toBe(b.id);
+    expect((await db.paymentTransaction.findUniqueOrThrow({ where: { id: first.id } })).status).toBe("FAILED"); // the failed one stays as it was
+    expect((await w.row()).status).toBe("LOCKED");
+    await markBatchPaid(w.releaser, retry.batchId);
+    expect((await w.row()).status).toBe("PAID");
+  }, 120_000);
+
+  it("does not let a payment be tried again twice at once", async () => {
+    const w = await world([{ bank: "GTBank" }]);
+    const [b] = await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await retryPayment(w.other, first.id);
+    await expect(retryPayment(w.other, first.id)).rejects.toThrow(/already been tried again/i);
+    expect(b.id).toBeTruthy();
+  }, 120_000);
+
+  it("needs a reason for a manual outcome, never changes a paid payment, and lets a failed one be confirmed paid late", async () => {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    await released(w);
+    const [first, second] = await txns(w);
+    await expect(recordPaymentOutcome(w.other, first.id, "FAILED", { reason: " " })).rejects.toThrow(/reason/i);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await recordPaymentOutcome(w.other, first.id, "PAID", { reason: "Bank confirmed late by phone, reference on file", evidence: "LATE-REF-1" });
+    await recordPaymentOutcome(w.other, second.id, "PAID", { evidence: "STMT-77", reason: "Confirmed by phone with the bank" });
+    await expect(recordPaymentOutcome(w.other, second.id, "FAILED", { reason: "Changed my mind about this" })).rejects.toThrow(/cannot be given/i);
+    const ev = await db.paymentOutcomeEvent.findMany({ where: { transactionId: first.id }, orderBy: { createdAt: "asc" } });
+    expect(ev.map((e) => e.outcome)).toEqual(["FAILED", "PAID"]);
+    expect(ev[1]).toMatchObject({ source: "MANUAL", evidence: "LATE-REF-1", byUserId: w.other.userId });
+  }, 120_000);
+
+  it("refuses a manual outcome from the person who released the batch", async () => {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    const [b] = await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await markBatchPaid(w.releaser, b.id);
+    await expect(recordPaymentOutcome(w.releaser, first.id, "PAID", { reason: "Bank confirmed late, reference on file" })).rejects.toThrow(/released this batch/i);
+  }, 120_000);
+
+  it("refuses a bank reference that another payment already carries", async () => {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    await released(w);
+    const [first, second] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "PAID", { evidence: "REF-1", reason: "Confirmed by phone with the bank" });
+    await expect(recordPaymentOutcome(w.other, second.id, "PAID", { evidence: "REF-1", reason: "Confirmed by phone with the bank" })).rejects.toThrow(/already used/i);
+  }, 120_000);
+
+  it("keeps the history of outcomes: it cannot be changed or removed in the database", async () => {
+    const w = await world([{ bank: "GTBank" }]);
+    await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    const ev = await db.paymentOutcomeEvent.findFirstOrThrow({ where: { transactionId: first.id } });
+    await expect(db.paymentOutcomeEvent.update({ where: { id: ev.id }, data: { outcome: "PAID" } })).rejects.toThrow(/cannot be changed or removed/);
+    await expect(db.paymentOutcomeEvent.delete({ where: { id: ev.id } })).rejects.toThrow(/cannot be changed or removed/);
+  }, 120_000);
+
+  it("is audited, with the transaction id and the outcome and never the account number or amount", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456789" }]);
+    await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    const a = await db.auditLog.findFirst({ where: { organizationId: w.t.org.id, action: "PAYMENT_OUTCOME_RECORDED", entityId: first.id } });
+    expect(a).toBeTruthy();
+    expect(a!.newValue).toMatchObject({ outcome: "FAILED", source: "MANUAL" });
+    expect(JSON.stringify(a!.newValue)).not.toContain("0123456789");
+  }, 120_000);
+
+  it("is private to the company and needs the payment right", async () => {
+    const w = await world([{ bank: "GTBank" }]);
+    await released(w);
+    const [first] = await txns(w);
+    const o = await isolatedOrg();
+    await expect(recordPaymentOutcome(o.ctx("FINANCE", null, 9), first.id, "FAILED", { reason: "Bank returned the transfer: timeout" })).rejects.toThrow(/not found/i);
+    await expect(recordPaymentOutcome(w.t.ctx("HR_ADMIN", null, 1), first.id, "FAILED", { reason: "Bank returned the transfer: timeout" })).rejects.toThrow();
+    await expect(recordPaymentOutcome(w.t.ctx("SUPER_ADMIN", null, 1), first.id, "FAILED", { reason: "Bank returned the transfer: timeout" })).rejects.toThrow();
+  }, 120_000);
+});
+
+describe("a bank statement gives each payment its outcome, in whole kobo", () => {
+  it("matches on account and exact amount, reads a status column, and records each outcome", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456701", net: 100000.55 }, { bank: "GTBank", account: "0123456702", net: 99999.45 }, { bank: "GTBank", account: "0123456703", net: 50000 }]);
+    const [b] = await released(w);
+    const csv = ["account_number,amount,reference,status", "0123456701,100000.55,STM-1,PAID", "0123456702,99999.45,STM-2,REJECTED", "0123456703,50000.00,STM-3,FAILED"].join("\n");
+    const r = await reconcileBatch(w.other, b.id, csv);
+    expect(r.matched).toBe(3);
+    const t = await txns(w);
+    const by = (a: string) => t.find((x) => x.accountNumber === a)!;
+    expect(by("0123456701")).toMatchObject({ status: "PAID", reconciled: true, bankReference: "STM-1" });
+    expect(by("0123456702")).toMatchObject({ status: "REJECTED", reconciled: true, bankReference: "STM-2" });
+    expect(by("0123456703")).toMatchObject({ status: "FAILED", reconciled: true, bankReference: "STM-3" });
+    expect((await db.paymentBatch.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("FAILED");
+    const ev = await db.paymentOutcomeEvent.findMany({ where: { organizationId: w.t.org.id } });
+    expect(ev.every((e) => e.source === "BANK_STATEMENT")).toBe(true);
+  }, 120_000);
+
+  it("does not match an amount that is a kobo out (it is not a decimal 'close enough')", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456701", net: 100000.55 }]);
+    const [b] = await released(w);
+    const r = await reconcileBatch(w.other, b.id, "account_number,amount\n0123456701,100000.54");
+    expect(r.matched).toBe(0);
+    expect(r.unmatchedStatementLines).toHaveLength(1);
+  }, 120_000);
+
+  it("still works without a status column: the line is matched and ticked, and the payment is left as it was", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456701", net: 100000.55 }]);
+    const [b] = await released(w);
+    const r = await reconcileBatch(w.other, b.id, "account_number,amount\n0123456701,100000.55");
+    expect(r.matched).toBe(1);
+    const [t] = await txns(w);
+    expect(t).toMatchObject({ reconciled: true, status: "PENDING" });
+  }, 120_000);
+
+  it("refuses a status it does not understand, and changes nothing", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456701", net: 100000.55 }]);
+    const [b] = await released(w);
+    await expect(reconcileBatch(w.other, b.id, "account_number,amount,status\n0123456701,100000.55,maybe")).rejects.toThrow(/status "maybe"/i);
+    const [t] = await txns(w);
+    expect(t).toMatchObject({ reconciled: false, status: "PENDING" });
+  }, 120_000);
+});
