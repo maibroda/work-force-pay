@@ -96,6 +96,26 @@ export async function controlsReport(ctx: Ctx, days: ReportDays = 90, now: Date 
     db.reconciliationFinding.count({ where: { organizationId: org, resolvedAt: { gte: since } } }),
   ]);
 
+  // The two-person route (founder decision D3): payrolls approved after the preparer reviewed their own, with what the approver said they examined. approveRun writes this in the audit
+  // entry of the approval, so the report reads it from there; the count is complete, the list is cut at ROWS.
+  const twoPersonWhere = { organizationId: org, action: "PAYROLL_APPROVAL", entity: "PayrollRun", createdAt: { gte: since }, newValue: { path: ["compensatingControl"], equals: true } };
+  const [twoPersonCount, twoPersonRows] = await Promise.all([
+    db.auditLog.count({ where: twoPersonWhere }),
+    db.auditLog.findMany({ where: twoPersonWhere, select: { entityId: true, userName: true, createdAt: true, newValue: true }, orderBy: { createdAt: "desc" }, take: ROWS }),
+  ]);
+  const twoPersonRuns = new Map(
+    (await db.payrollRun.findMany({ where: { organizationId: org, id: { in: twoPersonRows.map((a) => a.entityId ?? "") } }, select: { id: true, runNumber: true, period: { select: { name: true } }, calculatedBy: true } })).map((r) => [r.id, r]),
+  );
+  const twoPerson = {
+    count: twoPersonCount,
+    items: twoPersonRows.flatMap((a) => {
+      const run = a.entityId ? twoPersonRuns.get(a.entityId) : undefined;
+      if (!run) return [];
+      const examination = (a.newValue as { examination?: unknown } | null)?.examination;
+      return [{ runId: run.id, label: runLabel(run), preparedBy: run.calculatedBy, approvedBy: a.userName, approvedAt: a.createdAt, examination: typeof examination === "string" ? examination : "" }];
+    }),
+  };
+
   const reviewStateById = new Map(exceptionTracking.items.map((i) => [i.id, i]));
   const unsettled = posted.filter((r) => !isReconciledOrWaived(r.status, r.reconciliationWaivers.length > 0));
   const settledRank = runStatusRank("RECONCILED");
@@ -144,6 +164,7 @@ export async function controlsReport(ctx: Ctx, days: ReportDays = 90, now: Date 
       waiverFollowUpsOverdue: waiverTracking.overdue,
       openCriticalFindings: openFindings,
       unsettledPosted: postedSummary.unsettled,
+      twoPersonApprovals: twoPerson.count,
     }),
     owner: {
       status: owner.status,
@@ -193,6 +214,7 @@ export async function controlsReport(ctx: Ctx, days: ReportDays = 90, now: Date 
       return { when: a.createdAt, by: a.userName, cause: typeof nv.cause === "string" ? nv.cause : "", before: asCounts(nv.before), after: asCounts(nv.after) };
     }),
     exceptions,
+    twoPerson,
     waivers: {
       followUpsOpen: waiverTracking.open,
       followUpsOverdue: waiverTracking.overdue,

@@ -49,7 +49,13 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 
 
-## Not yet merged (branch controls-p3-design, ONE migration: 20270213090000_support_access; NOT applied to the dev database): payroll controls phase 2, piece P3 (break-glass support access)
+## Not yet merged (branch controls-d3-report, NO migration): the two-person route is named in the owner's controls report (founder decision D3)
+
+- The report has a new section, **Two-person approvals**: each payroll approved after the preparer reviewed their own payroll, with who prepared it, who approved it, when, and what the approver said they examined. It is labelled a compensating control, not independent review.
+- "What needs the owner's attention" gets one information line with the count. The Excel workbook and the PDF carry the same (a summary row, and one row per payroll in the Exceptions and waivers sheet), and the download reference changes with the content.
+- Read from the audit entry the approval already writes: no migration, no change to approval, pay or any statutory rule. Approvals made before P1 carry no flag and are not listed; nothing is back-filled. Explain-back: docs/plans/two-person-route-report-explain-back.md.
+
+## Merged in #353 (branch controls-p3-design, ONE migration: 20270213090000_support_access; NOT applied to the dev database): payroll controls phase 2, piece P3 (break-glass support access)
 
 - A platform administrator can **ask** to look at one company's records, read only, in named areas (employees, payroll, attendance and inputs, leave, company structure, audit log), for 1 to 24 hours (four by default), with a written reason. The company's **Company Administrator** says yes or no (a Company Administrator who is the only payroll person may). Nothing opens before that.
 - Inside, the support person holds **only the view rights of the granted areas**: nothing that writes, reviews, approves, locks, pays, reconciles, reveals a whole identifier number, downloads or exports. Two-step sign-in is compulsory, API routes are closed to a support session, and the grant is re-read from the database on every request, so revoking or running out ends it at once.

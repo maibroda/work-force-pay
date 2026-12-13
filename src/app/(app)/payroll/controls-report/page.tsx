@@ -156,6 +156,44 @@ export default async function ControlsReportPage({ searchParams }: { searchParam
       </Section>
 
       <Section
+        title="Two-person approvals"
+        description="In a company with two payroll people the preparer may review their own payroll and the second person approves it after examining the evidence. That is a compensating control, not independent review, and it is listed here so it is never mistaken for one."
+        actions={r.twoPerson.count > 0 ? <Badge tone="blue">{r.twoPerson.count} in this period</Badge> : undefined}
+      >
+        {r.twoPerson.items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No payroll was approved on this route in this period.</p>
+        ) : (
+          <Table>
+            <THead>
+              <TR>
+                <TH>Payroll</TH>
+                <TH>Prepared and reviewed by</TH>
+                <TH>Approved by</TH>
+                <TH>On</TH>
+                <TH>What the approver examined</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {r.twoPerson.items.map((t) => (
+                <TR key={t.runId}>
+                  <TD>
+                    <Link className="text-primary hover:underline" href={`/payroll/runs/${t.runId}`}>
+                      {t.label}
+                    </Link>
+                  </TD>
+                  <TD>{t.preparedBy ?? "—"}</TD>
+                  <TD>{t.approvedBy}</TD>
+                  <TD>{fmtDate(t.approvedAt)}</TD>
+                  <TD className="max-w-md whitespace-pre-wrap text-xs">{t.examination || "—"}</TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+        {r.twoPerson.count > r.twoPerson.items.length && <p className="mt-2 text-xs text-muted-foreground">Showing the latest {r.twoPerson.items.length} of {r.twoPerson.count}. A download carries more.</p>}
+      </Section>
+
+      <Section
         title="Sole-operator approvals"
         description="Where only one person can run payroll, the owner may approve ONE payroll for that person's own work, and an independent review has to follow within five working days."
         actions={

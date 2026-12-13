@@ -13,6 +13,7 @@ const calm: AttentionFacts = {
   waiverFollowUpsOverdue: 0,
   openCriticalFindings: 0,
   unsettledPosted: 0,
+  twoPersonApprovals: 0,
 };
 const texts = (f: Partial<AttentionFacts>) => attentionItems({ ...calm, ...f });
 
@@ -25,6 +26,19 @@ describe("what deserves the owner's attention", () => {
     expect(texts({ owner: "NONE" })).toEqual([expect.objectContaining({ level: "AMBER", text: expect.stringMatching(/no tenant owner/i) })]);
     const lost = texts({ owner: "NEEDS_REASSIGNING" });
     expect(lost).toEqual([expect.objectContaining({ level: "RED", text: expect.stringMatching(/exceptions are blocked/i) })]);
+  });
+
+  it("names the two-person route when it was used: a compensating control, never independent review (founder decision D3)", () => {
+    const one = texts({ twoPersonApprovals: 1 });
+    expect(one).toEqual([expect.objectContaining({ level: "INFO", text: expect.stringMatching(/1 payroll was approved on the two-person route/i) })]);
+    expect(one[0].text).toMatch(/compensating control/i);
+    expect(one[0].text).toMatch(/not independent review/i);
+    expect(one[0].text).toMatch(/preparer reviewed their own/i);
+    const many = texts({ twoPersonApprovals: 3 });
+    expect(many).toEqual([expect.objectContaining({ level: "INFO", text: expect.stringMatching(/3 payrolls were approved on the two-person route/i) })]);
+    // it is for information only: it never raises the level of anything else and never replaces another item
+    const withOther = texts({ twoPersonApprovals: 2, openCriticalFindings: 1 });
+    expect(withOther.map((a) => a.level)).toEqual(["RED", "INFO"]);
   });
 
   it("explains what the number of people who can run payroll means", () => {

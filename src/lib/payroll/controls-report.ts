@@ -48,6 +48,8 @@ export type AttentionFacts = {
   openCriticalFindings: number;
   /** Posted payrolls that are neither reconciled nor covered by an approved waiver. */
   unsettledPosted: number;
+  /** Payrolls approved in the period on the two-person route: the preparer reviewed their own payroll and the approver examined the evidence (founder decision D3). */
+  twoPersonApprovals: number;
 };
 
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -63,6 +65,12 @@ export function attentionItems(f: AttentionFacts): Attention[] {
   else if (f.payrollUsers === 1) out.push({ level: "INFO", text: "Only one person can run payroll, so the sole-operator exception is available (one payroll at a time, with an independent review afterwards)." });
   else if (f.payrollUsers === 2) out.push({ level: "INFO", text: "Two people can run payroll, so this counts as a small company: they may review their own payroll, and approval stays with someone else." });
   if (!f.reviewRequired && f.payrollUsers >= 3) out.push({ level: "AMBER", text: `Payroll review is not required for this company, although ${f.payrollUsers} people can run payroll.` });
+
+  if (f.twoPersonApprovals > 0)
+    out.push({
+      level: "INFO",
+      text: `${n(f.twoPersonApprovals, "payroll was", "payrolls were")} approved on the two-person route: the preparer reviewed their own payroll and someone else approved it after examining the evidence. That is a compensating control, not independent review.`,
+    });
 
   if (f.exceptionsOverdue > 0) out.push({ level: "RED", text: `${n(f.exceptionsOverdue, "independent review of a sole-operator approval is", "independent reviews of sole-operator approvals are")} overdue.` });
   const notDue = f.exceptionsOutstanding - f.exceptionsOverdue;
