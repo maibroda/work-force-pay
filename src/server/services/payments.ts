@@ -10,8 +10,10 @@ import { nextNumber } from "./numbering";
 import { EMPLOYER_COST_FIELDS, type EmployerCostField } from "./reports";
 import { isRunFrom } from "@/lib/run-status";
 import { toKobo } from "@/lib/money-exact";
-import { statementOutcome, outcomeAllowed, type TransactionState } from "@/lib/payroll/payment-outcome";
-import { applyOutcome, assertBatchesMatchApproval, assertMatchesApproval, assertNoHold, payableLinesOf, raiseHolds, settleBatch, settleRun } from "./payment-integrity";
+import { statementOutcome, outcomeAllowed, confirmsPaid, type TransactionState } from "@/lib/payroll/payment-outcome";
+import { applyOutcome, assertBatchesMatchApproval, assertMatchesApproval, assertNoHold, isEvidenced, payableLinesOf, raiseHolds, settleBatch, settleRun } from "./payment-integrity";
+import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
+import { assertPrePaymentCertified } from "./prepayment-gate";
 
 /** The payee of the employee NHF line (it shares the NHF / Medical type with the employer's share); also how that line is recognised for its due date. */
 export const NHF_EMPLOYEE_PAYEE = "Federal Mortgage Bank of Nigeria (employee NHF)";
@@ -39,6 +41,8 @@ export async function createPaymentBatches(ctx: Ctx, runId: string) {
   if (existing) throw new BusinessError("Payment batches already exist for this payroll run.");
   // payroll controls P5: only the payroll that was approved is paid, and a duplicate or missing bank detail holds the payments until someone who did not prepare or release it writes why
   await assertMatchesApproval(ctx, run, "batches");
+  // an open critical finding (suspected fraud, a duplicate payment...) stops payments being made, in every company (payroll controls P6)
+  await assertNoOpenCriticalFindings(ctx.orgId, runId);
   await raiseHolds(ctx, runId, await payableLinesOf(db, ctx.orgId, runId));
   const records = await db.payrollRecord.findMany({ where: { runId, netPay: { gt: 0 } } });
   // who each person is paid from is fixed now: their own paying bank, or the organization's default (docs/plans/paying-bank-files.md)
@@ -104,6 +108,9 @@ export async function markBatchPaid(ctx: Ctx, batchId: string) {
   if (!b) throw new BusinessError("Payment batch not found.");
   if (b.status === "PAID") throw new BusinessError("Batch is already paid.");
   await assertNoHold(ctx, b.runId, "release");
+  await assertNoOpenCriticalFindings(ctx.orgId, b.runId);
+  // payroll controls P6: where the two stages apply, nothing is released until someone independent has certified the payroll as reconciled BEFORE payment
+  await assertPrePaymentCertified(ctx.orgId, b.run);
   await assertBatchesMatchApproval(ctx, b.run);
   await db.$transaction(async (tx) => {
     const pending = await tx.paymentTransaction.findMany({ where: { batchId, status: "PENDING" }, select: { id: true } });
@@ -170,12 +177,14 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
     for (const r of rows) {
       const idx = r.kobo === null ? -1 : pending.findIndex((t) => t.accountNumber === r.acct && toKobo(t.amount) === r.kobo);
       const t = idx >= 0 ? pending[idx] : null;
-      if (!t || (r.outcome && !outcomeAllowed(t.status as TransactionState, r.outcome))) {
+      if (!t || (r.outcome && !outcomeAllowed(t.status as TransactionState, r.outcome) && !confirmsPaid(t.status as TransactionState, r.outcome))) {
         unmatched.push(r.line);
         continue;
       }
       await tx.paymentTransaction.update({ where: { id: t.id }, data: { reconciled: true, reconciledAt: new Date() } });
-      if (r.outcome) await applyOutcome(tx, ctx, t.id, r.outcome, { source: "BANK_STATEMENT", evidence: r.reference });
+      // a statement line for a payment that is already paid (its batch was released) CONFIRMS it; if it was already confirmed another way it is only ticked as matched
+      const alreadyConfirmed = r.outcome && confirmsPaid(t.status as TransactionState, r.outcome) && (await isEvidenced(tx, t.id));
+      if (r.outcome && !alreadyConfirmed) await applyOutcome(tx, ctx, t.id, r.outcome, { source: "BANK_STATEMENT", evidence: r.reference });
       pending.splice(idx, 1);
       matched++;
     }

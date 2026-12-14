@@ -6,8 +6,8 @@ import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
 import { approveRun, lockRun, returnRun, reviewRun, runPayroll, submitForApproval } from "@/server/services/payroll";
 import { createEmployee } from "@/server/services/employees";
-import { createPaymentBatches, markBatchPaid } from "@/server/services/payments";
-import { recordTieOut } from "@/server/services/payroll-tie-out";
+import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
+import { certifyPrePayment, recordTieOut } from "@/server/services/payroll-tie-out";
 import { isolatedOrg, uid } from "../helpers";
 
 /**
@@ -125,6 +125,20 @@ describe("a change to an approved payroll restarts review and approval", () => {
   }, 120_000);
 });
 
+/**
+ * Where payroll controls are on, a payroll is certified before payment by someone independent, and after payment it is reconciled only on PROOF that the money was paid: a bank
+ * statement with the bank's own reference for every payment (payroll controls P6). These two steps stand in front of the separation rules this file tests; they change none of them.
+ */
+async function certifyBeforePayment(by: Ctx, runId: string) {
+  await certifyPrePayment(by, runId);
+}
+async function loadStatements(by: Ctx, runId: string) {
+  for (const b of await db.paymentBatch.findMany({ where: { runId } })) {
+    const list = await db.paymentTransaction.findMany({ where: { batchId: b.id } });
+    await reconcileBatch(by, b.id, ["account_number,amount,reference,status", ...list.map((x, n) => `${x.accountNumber},${x.amount.toFixed(2)},STMT-${b.id.slice(-4)}-${n},PAID`)].join("\n"));
+  }
+}
+
 /** A locked payroll with two payment batches, as in the tie-out tests. Fabricated people prepare, approve and lock; the people who release and certify are real users. */
 async function paidWorld(opts: { realUsers: Ctx["role"][]; controls: boolean }) {
   const t = await isolatedOrg();
@@ -164,7 +178,9 @@ describe("the person who released a payment cannot certify its reconciliation", 
   it("refuses the releaser, and lets somebody else certify, where payroll controls are on", async () => {
     const w = await paidWorld({ realUsers: ["FINANCE", "FINANCE", "PAYROLL_ADMIN"], controls: true });
     const [releaser, certifier] = w.people;
+    await certifyBeforePayment(certifier, w.run.id);
     for (const b of w.batches) await markBatchPaid(releaser, b.id);
+    await loadStatements(certifier, w.run.id);
     await expect(recordTieOut(releaser, w.run.id)).rejects.toThrow(/released a payment/i);
     expect((await db.payrollRun.findUniqueOrThrow({ where: { id: w.run.id } })).status).toBe("PAID");
     await recordTieOut(certifier, w.run.id);
@@ -172,9 +188,12 @@ describe("the person who released a payment cannot certify its reconciliation", 
   }, 180_000);
 
   it("refuses somebody who released only one of the batches too", async () => {
-    const w = await paidWorld({ realUsers: ["FINANCE", "FINANCE", "PAYROLL_ADMIN"], controls: true });
+    // the third person certifies the reconciliation, so they must hold the right to (the Payroll Administrator does not)
+    const w = await paidWorld({ realUsers: ["FINANCE", "FINANCE", "FINANCE"], controls: true });
+    await certifyBeforePayment(w.people[2], w.run.id);
     await markBatchPaid(w.people[0], w.batches[0].id);
     await markBatchPaid(w.people[1], w.batches[1].id);
+    await loadStatements(w.people[2], w.run.id);
     await expect(recordTieOut(w.people[1], w.run.id)).rejects.toThrow(/released a payment/i);
     await expect(recordTieOut(w.people[0], w.run.id)).rejects.toThrow(/released a payment/i);
     await recordTieOut(w.people[2], w.run.id);
@@ -189,7 +208,9 @@ describe("the person who released a payment cannot certify its reconciliation", 
 
   it("allows the company's only eligible payroll user to certify, and records that it was the releaser", async () => {
     const w = await paidWorld({ realUsers: ["FINANCE"], controls: true });
+    await certifyBeforePayment(w.people[0], w.run.id); // the only payroll user: nobody else to ask
     for (const b of w.batches) await markBatchPaid(w.people[0], b.id);
+    await loadStatements(w.people[0], w.run.id);
     await recordTieOut(w.people[0], w.run.id);
     const entry = await db.auditLog.findFirstOrThrow({ where: { organizationId: w.t.org.id, action: "PAYROLL_TIED_OUT", entityId: w.run.id } });
     expect(entry.newValue).toMatchObject({ releaserCertified: true });

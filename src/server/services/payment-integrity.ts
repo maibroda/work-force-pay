@@ -14,7 +14,8 @@ import { toKobo, koboToString, sumKobo } from "@/lib/money-exact";
 import { isRunFrom } from "@/lib/run-status";
 import { fingerprintOf, fingerprintProblem, releaseProblem, type Fingerprint, type PayableLine } from "@/lib/payroll/payment-fingerprint";
 import { holdReasonProblem, paymentExceptions, PAYMENT_EXCEPTION_LABEL, type CheckedLine, type PaymentExceptionCategory } from "@/lib/payroll/payment-exceptions";
-import { batchStateOf, canRetry, MIN_OUTCOME_REASON, outcomeAllowed, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
+import { evidencedPaid } from "@/lib/payroll/prepayment";
+import { batchStateOf, canRetry, confirmsPaid, MIN_OUTCOME_REASON, outcomeAllowed, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { hashValue } from "./field-keys";
@@ -180,6 +181,12 @@ export async function resolvePaymentException(ctx: Ctx, id: string, reason: stri
 /** Where an outcome came from: the bank statement, the release of a whole batch, or a person marking it by hand with a reason. */
 export type OutcomeSource = "BANK_STATEMENT" | "BATCH_RELEASE" | "MANUAL";
 
+/** Whether a payment is PROVED paid: it stands paid and a bank statement line, or a person who gave the bank's own reference, says so (payroll controls P6). */
+export async function isEvidenced(client: Client, transactionId: string): Promise<boolean> {
+  const events = await client.paymentOutcomeEvent.findMany({ where: { transactionId }, select: { outcome: true, source: true, evidence: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+  return evidencedPaid(events);
+}
+
 /**
  * Gives one payment its outcome inside a transaction: checks the change is allowed, keeps the bank reference unique in the company, writes the history row, and settles the batch
  * and the payroll. Callers decide who may do it.
@@ -194,8 +201,14 @@ export async function applyOutcome(
   const t = await tx.paymentTransaction.findFirst({ where: { id: txnId, organizationId: ctx.orgId }, select: { id: true, status: true, batchId: true, batch: { select: { runId: true } } } });
   if (!t) throw new BusinessError("Payment not found.");
   const from = t.status as TransactionState;
-  if (!outcomeAllowed(from, outcome)) throw new BusinessError(`A payment that is ${from.toLowerCase()} cannot be given the outcome ${outcome.toLowerCase()}.`);
+  // a payment that is already paid (its batch was released) can be CONFIRMED by a bank statement line or by the bank's own reference: that adds evidence and changes nothing else
+  const confirm = confirmsPaid(from, outcome);
+  if (!confirm && !outcomeAllowed(from, outcome)) throw new BusinessError(`A payment that is ${from.toLowerCase()} cannot be given the outcome ${outcome.toLowerCase()}.`);
   const evidence = (opts.evidence ?? "").trim();
+  if (confirm) {
+    if (opts.source === "MANUAL" && !evidence) throw new BusinessError("Give the bank's own reference to confirm that this payment was paid.");
+    if (await isEvidenced(tx, t.id)) throw new BusinessError("This payment has already been confirmed paid.");
+  }
   if (evidence) {
     const used = await tx.paymentTransaction.count({ where: { organizationId: ctx.orgId, bankReference: evidence, id: { not: t.id } } });
     if (used) throw new BusinessError(`The bank reference "${evidence}" is already used on another payment.`);
@@ -204,8 +217,10 @@ export async function applyOutcome(
   await tx.paymentOutcomeEvent.create({
     data: { organizationId: ctx.orgId, transactionId: t.id, outcome, source: opts.source, evidence, reason: (opts.reason ?? "").trim(), byUserId: ctx.userId, by: ctx.name },
   });
-  await settleBatch(tx, t.batchId);
-  if (outcome === "PAID") await settleRun(tx, ctx, t.batch.runId);
+  if (!confirm) {
+    await settleBatch(tx, t.batchId);
+    if (outcome === "PAID") await settleRun(tx, ctx, t.batch.runId);
+  }
   await logAudit(ctx, { action: "PAYMENT_OUTCOME_RECORDED", entity: "PaymentTransaction", entityId: t.id, newValue: { outcome, source: opts.source, batchId: t.batchId, from } }, tx);
 }
 
