@@ -18,6 +18,14 @@ Plan and your answers: docs/plans/payroll-two-stage-reconciliation-p6.md. Requir
 
 ## Merged in #361 (ONE migration: 20270216090000_payment_integrity; applied to the dev database on 2026-12-13): payroll controls phase 2, piece P5 (payment integrity)
 
+## Not yet merged (branch min-wage-1b-a, NO migration): the minimum wage as a fourth kind of verified rule, pure code only (bulk onboarding 3b, slice 1b-A)
+
+- New `src/lib/minimum-wage.ts`: what a minimum-wage rule looks like, a fingerprint of it (so HR and Finance sign exactly one thing), whether it can be saved and whether it can be signed (not until the pay components that count are confirmed), which floor applies to a person (the SITE's state, else the national amount; optional categories), the pay that counts, and exact-kobo comparison against the floor. No figure is in the code.
+- `src/lib/rule-verification.ts`: `MINIMUM_WAGE` is a fourth kind, and `requiredKindsFor` adds it for a company the minimum wage applies to. **Nothing calls it yet and the payroll gate still asks for PAYE, pension and employer contributions only, so no payroll result changes and no company is blocked.** The gate starts requiring it only in slice 1b-C, on the founder's word (docs/plans/minimum-wage-verified-gate.md).
+- Tests: 35 new unit tests (25 in a new file, 10 added to the verification tests); the gate and rule-library integration tests are unchanged and pass. Explain-back: docs/plans/minimum-wage-1b-a-explain-back.md.
+
+## Not yet merged (branch controls-p5-plan, ONE migration: 20270216090000_payment_integrity; NOT applied to the dev database): payroll controls phase 2, piece P5 (payment integrity)
+
 Plan and your answers: docs/plans/payroll-payment-integrity-p5.md. Requirements 5a to 5e. Nothing is paid differently when nothing is wrong; what changes is what stops a payment that is wrong.
 
 - **Only the approved payroll is paid.** At approval the system stores what was approved: how many people, the total net pay, and a fingerprint of every payable line (person, amount, and a keyed hash of the bank and account, never the account number). It is checked at lock, when the batches are made and when a batch is released. If anything moved, nothing goes out, the message says what differs (count, total, or "the lines changed"), and the refusal is written to the audit log. A payroll approved before this change has no fingerprint and is not checked against one; nothing is back-filled.
