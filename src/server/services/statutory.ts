@@ -83,6 +83,15 @@ export async function copyStatutoryRules(tx: Tx, fromOrgId: string, toOrgId: str
     await tx.pensionRule.create({
       data: { organizationId: toOrgId, version: r.version, employeeRate: r.employeeRate, employerRate: r.employerRate, pensionableCodes: r.pensionableCodes, effectiveFrom: r.effectiveFrom, effectiveTo: r.effectiveTo },
     });
+  const minimumWage = (await tx.minimumWageRule.findMany({ where: { organizationId: fromOrgId }, include: { stateAmounts: true } })).filter((r) => ok(r.id));
+  for (const r of minimumWage)
+    await tx.minimumWageRule.create({
+      data: {
+        organizationId: toOrgId, version: r.version, jurisdiction: r.jurisdiction, monthlyAmount: r.monthlyAmount, countedComponents: r.countedComponents, componentsConfirmed: r.componentsConfirmed,
+        categories: r.categories, exemptionsNote: r.exemptionsNote, effectiveFrom: r.effectiveFrom, effectiveTo: r.effectiveTo, createdBy: r.createdBy, createdByUserId: r.createdByUserId,
+        stateAmounts: { create: r.stateAmounts.map((s) => ({ state: s.state, monthlyAmount: s.monthlyAmount })) },
+      },
+    });
   const payroll = await tx.payrollRule.findMany({ where: { organizationId: fromOrgId } });
   for (const r of payroll)
     await tx.payrollRule.create({
