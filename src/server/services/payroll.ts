@@ -48,6 +48,7 @@ import { hourlyDecreaseFinding, hourlyFindings, hourlyRateConflict, isHourlyOn, 
 import { loadRateBook } from "./rates";
 import { employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from "./statutory";
 import { enforceVerifiedRules } from "./statutory-verification";
+import { assertPayrollSetupReady } from "./payroll-setup";
 import { carryOverFollowUp } from "@/lib/compliance-findings";
 import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "./policy-gate";
 import { enforceAttendanceApproved } from "./attendance-approval";
@@ -130,6 +131,8 @@ async function assemble(
   period: { id: string; year: number; month: number; startDate: Date; endDate: Date },
   opts: { runId?: string; supplementary?: boolean },
 ) {
+  // Phase A: say, in one message, every rule book the company still lacks for this payroll date, before the first lookup fails on its own.
+  await assertPayrollSetupReady(db, ctx.orgId, period.endDate, periodName(period.year, period.month));
   const [tax, pension, rules, employerCosts] = await Promise.all([
     taxRuleFor(db, ctx.orgId, period.endDate),
     pensionRuleFor(db, ctx.orgId, period.endDate),

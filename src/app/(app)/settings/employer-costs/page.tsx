@@ -56,7 +56,7 @@ export default async function EmployerCostRulesPage() {
           </TBody>
         </Table>
       </Section>
-      {can(ctx.role, "settings.manage") && r && (
+      {can(ctx.role, "settings.manage") && (
         <FormPanel title="Create new version">
           <SmartForm
             columns={3}
@@ -69,7 +69,7 @@ export default async function EmployerCostRulesPage() {
                 required: true,
                 min: 0,
                 max: 100,
-                defaultValue: num(r.itfPct),
+                defaultValue: r ? num(r.itfPct) : undefined,
               },
               {
                 name: "nsitfPct",
@@ -78,7 +78,7 @@ export default async function EmployerCostRulesPage() {
                 required: true,
                 min: 0,
                 max: 100,
-                defaultValue: num(r.nsitfPct),
+                defaultValue: r ? num(r.nsitfPct) : undefined,
               },
               {
                 name: "nhfMedicalPct",
@@ -86,7 +86,7 @@ export default async function EmployerCostRulesPage() {
                 type: "number",
                 min: 0,
                 max: 100,
-                defaultValue: num(r.nhfMedicalPct),
+                defaultValue: r ? num(r.nhfMedicalPct) : undefined,
                 help: "0 = not provided.",
               },
               {
@@ -96,7 +96,7 @@ export default async function EmployerCostRulesPage() {
                 required: true,
                 min: 0,
                 max: 100,
-                defaultValue: num(r.insurancePct),
+                defaultValue: r ? num(r.insurancePct) : undefined,
               },
               {
                 name: "uniformKitsPct",
@@ -105,7 +105,7 @@ export default async function EmployerCostRulesPage() {
                 required: true,
                 min: 0,
                 max: 100,
-                defaultValue: num(r.uniformKitsPct),
+                defaultValue: r ? num(r.uniformKitsPct) : undefined,
                 help: "GUARDING contracts only.",
               },
               {
@@ -115,7 +115,7 @@ export default async function EmployerCostRulesPage() {
                 required: true,
                 min: 0,
                 max: 100,
-                defaultValue: num(r.recruitmentTrainingPct),
+                defaultValue: r ? num(r.recruitmentTrainingPct) : undefined,
               },
               {
                 name: "leaveRelieverPct",
@@ -124,7 +124,7 @@ export default async function EmployerCostRulesPage() {
                 required: true,
                 min: 0,
                 max: 100,
-                defaultValue: num(r.leaveRelieverPct),
+                defaultValue: r ? num(r.leaveRelieverPct) : undefined,
               },
               {
                 name: "outsourcingLeaveAllowancePct",
@@ -133,7 +133,7 @@ export default async function EmployerCostRulesPage() {
                 required: true,
                 min: 0,
                 max: 100,
-                defaultValue: num(r.outsourcingLeaveAllowancePct),
+                defaultValue: r ? num(r.outsourcingLeaveAllowancePct) : undefined,
                 help: "OUTSOURCING contracts only.",
               },
               { name: "effectiveFrom", label: "Effective from", type: "date", required: true },

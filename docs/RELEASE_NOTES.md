@@ -2,7 +2,18 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Not yet merged (branch controls-p6-reconciliation, ONE migration: 20270217090000_prepayment_reconciliation; NOT applied to any database): payroll controls phase 2, piece P6 (two-stage reconciliation)
+## Not yet merged (branch payroll-setup-phase-a, NO migration): payroll setup readiness (Phase A of the platform redesign, docs/plans/payroll-setup-phase-a.md)
+
+**What changed for you.** The error "No payroll rule is configured for this payroll date" no longer appears alone. Before a payroll is calculated, the system checks all four rule books (PAYE tax, pension, payroll, employer cost) for the last day of the period and refuses ONCE, naming every one that is missing, starts after the period, ended before it, or (PAYE only) is switched off, and which Settings screen to open. The Payroll periods and Payroll runs pages show a "Payroll setup" card with the same list and an Open link for each, but only while something is missing. Nothing is shown to a company that is ready.
+- **Payroll rules screen.** A company with no payroll rule now sees the "Create new version" form (before, it saw nothing). It opens with suggested values: calendar-day proration, 8 standard hours, overtime 1.5, deduction limit 33.33%, take-home floor 0, hourly settings and NHF as the form already has them. The policy figures (default operative share, back-office charge, maximum overtime hours) are left BLANK so they must be typed. The card's link adds the start of the first period still to be run as the effective-from date. NOTHING is saved until a person with the settings permission submits the form, and it saves through the same audited action as before.
+- **Employer cost rules screen.** Same fix: a company with none can now add its first version (all fields blank).
+- **No figure changes.** No calculation, rate, posted payroll or verification gate changed; golden datasets and every existing test file that starts a payroll (49 files, 354 tests) pass.
+
+**What it does NOT do (findings, not built).** (1) The PAYE screen can still only add a new version of an existing PAYE rule, so a company with NO PAYE rule must have it copied from its bureau or loaded by support; the message says so. (2) A rule whose first version starts AFTER the period, or a gap between two versions, cannot be fixed from the screen, because a new version can only be added after the latest one; the message says to ask support. Both need your decision before I build them (they touch the statutory creators).
+
+**Tests.** 21 new (8 unit on the rules, 13 integration): all missing, only some missing, starts later, ended, PAYE switched off, agreement with the payroll's own lookups in seven situations, one company never looks ready because of another's rules, a payroll officer is refused the save, read-only (no rule or audit row changes), the saved rule makes the company ready and the payroll starts. Four mutation checks (no pre-check; end date exclusive; no company filter; PAYE active flag ignored) each failed 2 to 6 tests. Typecheck and eslint clean.
+
+## Merged in #363 (ONE migration: 20270217090000_prepayment_reconciliation; applied to the dev database on 2026-12-14): payroll controls phase 2, piece P6 (two-stage reconciliation)
 
 Plan and your answers: docs/plans/payroll-two-stage-reconciliation-p6.md. Requirement 6 and acceptance tests 4 and 7. Where the two stages apply, a payroll is certified twice by two different people: before any money goes out, and after.
 

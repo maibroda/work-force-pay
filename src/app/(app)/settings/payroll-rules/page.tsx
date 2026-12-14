@@ -8,11 +8,38 @@ import { SmartForm } from "@/components/smart-form";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createPayrollRuleAction } from "@/app/actions/payroll";
+import { NHF_STANDARD_RATE_PCT } from "@/lib/payroll/standard-rates";
+import { startParam, startingPayrollRule, type PayrollRuleFormValues } from "@/lib/payroll/setup-readiness";
 
-export default async function PayrollRulesPage() {
+export default async function PayrollRulesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const ctx = await requirePage("payroll.view");
+  const sp = await searchParams;
   const rules = await listPayrollRules(ctx);
-  const r = rules[0];
+  const latest = rules[0];
+  // A company with no payroll rule yet sees a form with SUGGESTED values (policy figures blank); nothing is saved until a person with the settings permission submits it.
+  const r: PayrollRuleFormValues = latest
+    ? {
+        prorationBasis: latest.prorationBasis,
+        defaultOperativeSharePct: num(latest.defaultOperativeSharePct),
+        standardHoursPerDay: num(latest.standardHoursPerDay),
+        overtimeMultiplier: num(latest.overtimeMultiplier),
+        maxOvertimeHoursPerMonth: num(latest.maxOvertimeHoursPerMonth),
+        maxDeductionPctOfGross: num(latest.maxDeductionPctOfGross),
+        backOfficeChargePct: num(latest.backOfficeChargePct),
+        nhfEmployeeRatePct: num(latest.nhfEmployeeRatePct),
+        minTakeHomePctOfGross: num(latest.minTakeHomePctOfGross),
+        hourlyMinMonthlyPay: num(latest.hourlyMinMonthlyPay),
+        hourlyLeavePct: num(latest.hourlyLeavePct),
+        hourlyLeaveBasis: latest.hourlyLeaveBasis,
+        hourlyAverageMonths: latest.hourlyAverageMonths,
+        hourlyAverageBasis: latest.hourlyAverageBasis,
+        hourlyAverageWeekday: latest.hourlyAverageWeekday,
+        hourlyAverageWeekend: latest.hourlyAverageWeekend,
+        hourlyAverageHoliday: latest.hourlyAverageHoliday,
+        requirePayeState: latest.requirePayeState,
+      }
+    : startingPayrollRule(NHF_STANDARD_RATE_PCT);
+  const start = startParam(sp.start);
   return (
     <>
       <PageHeader
@@ -67,12 +94,12 @@ export default async function PayrollRulesPage() {
           </TBody>
         </Table>
       </Section>
-      {can(ctx.role, "settings.manage") && r && (
+      {can(ctx.role, "settings.manage") && (
         <FormPanel title="Create new version">
           <SmartForm
             columns={3}
             fields={[
-              { name: "version", label: "Version", required: true },
+              { name: "version", label: "Version", required: true, defaultValue: latest ? undefined : "1.0" },
               {
                 name: "prorationBasis",
                 label: "Proration basis",
@@ -89,35 +116,35 @@ export default async function PayrollRulesPage() {
                 label: "Default operative share %",
                 type: "number",
                 required: true,
-                defaultValue: num(r.defaultOperativeSharePct),
+                defaultValue: r.defaultOperativeSharePct,
               },
               {
                 name: "standardHoursPerDay",
                 label: "Standard hours / day",
                 type: "number",
                 required: true,
-                defaultValue: num(r.standardHoursPerDay),
+                defaultValue: r.standardHoursPerDay,
               },
               {
                 name: "overtimeMultiplier",
                 label: "Overtime multiplier",
                 type: "number",
                 required: true,
-                defaultValue: num(r.overtimeMultiplier),
+                defaultValue: r.overtimeMultiplier,
               },
               {
                 name: "maxOvertimeHoursPerMonth",
                 label: "Max overtime hours / month",
                 type: "number",
                 required: true,
-                defaultValue: num(r.maxOvertimeHoursPerMonth),
+                defaultValue: r.maxOvertimeHoursPerMonth,
               },
               {
                 name: "maxDeductionPctOfGross",
                 label: "Max deductions % of earnings (warning)",
                 type: "number",
                 required: true,
-                defaultValue: num(r.maxDeductionPctOfGross),
+                defaultValue: r.maxDeductionPctOfGross,
               },
               {
                 name: "backOfficeChargePct",
@@ -126,7 +153,7 @@ export default async function PayrollRulesPage() {
                 required: true,
                 min: 0,
                 max: 100,
-                defaultValue: num(r.backOfficeChargePct),
+                defaultValue: r.backOfficeChargePct,
               },
               {
                 name: "nhfEmployeeRatePct",
@@ -134,7 +161,7 @@ export default async function PayrollRulesPage() {
                 type: "number",
                 min: 0,
                 max: 100,
-                defaultValue: num(r.nhfEmployeeRatePct),
+                defaultValue: r.nhfEmployeeRatePct,
                 help: "The National Housing Fund is voluntary: this rate (2.5 as shipped) is taken ONLY from employees marked as contributing, as its own deduction, and is remitted by the end of the month. Set 0 to stop offering it.",
               },
               {
@@ -143,7 +170,7 @@ export default async function PayrollRulesPage() {
                 type: "number",
                 min: 0,
                 max: 100,
-                defaultValue: num(r.minTakeHomePctOfGross),
+                defaultValue: r.minTakeHomePctOfGross,
                 help: "0 = no floor. Above 0, loan and salary-advance recoveries are limited so net pay is not taken below this share of gross; the part not taken stays owed on the loan and is scheduled again next month. Penalties and other deductions are never reduced. A client-specific policy, not a statutory one.",
                 span: 3,
               },
@@ -152,7 +179,7 @@ export default async function PayrollRulesPage() {
                 label: "Minimum monthly pay for staff paid by the hour (₦)",
                 type: "number",
                 min: 0,
-                defaultValue: num(r.hourlyMinMonthlyPay),
+                defaultValue: r.hourlyMinMonthlyPay,
                 help: "0 = no check. A figure you or your adviser enter: no figure is built in. Above 0, the payroll raises a warning for anyone paid only by the hour whose pay from hours in the month is below it. It is a warning only: pay is never blocked or changed.",
                 span: 3,
               },
@@ -162,7 +189,7 @@ export default async function PayrollRulesPage() {
                 type: "number",
                 min: 0,
                 max: 100,
-                defaultValue: num(r.hourlyLeavePct),
+                defaultValue: r.hourlyLeavePct,
                 help: "0 = none. A figure you or your adviser enter: no figure is built in. Above 0, a person paid by the hour is paid this percentage of the pay for every hour they work, as their annual leave pay, from the day they complete the annual-leave service period in the leave policy (12 months as shipped). It is part of their gross, and shown on the payslip as Leave pay.",
                 span: 3,
               },
@@ -214,7 +241,7 @@ export default async function PayrollRulesPage() {
                 help: "Off (the default): a worker with PAYE and no state is a warning and their PAYE goes on a 'State not recorded' line. On: it is a critical finding that blocks approval until the state is set, or Finance overrides it with a reason.",
                 span: 3,
               },
-              { name: "effectiveFrom", label: "Effective from", type: "date", required: true },
+              { name: "effectiveFrom", label: "Effective from", type: "date", required: true, defaultValue: start },
             ]}
             action={createPayrollRuleAction}
           />
