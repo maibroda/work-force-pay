@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-329 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+331 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -21,6 +21,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | isProduction | Boolean |  | A company a SUPER ADMINISTRATOR has marked as a production company (legal governance, piece G2): the activation gate then guards the switches of hourly pay and of the recovery of overpaid holiday pay. A bureau's client with an ACTIVE engagement is production without this flag (the existing definition). Never set by the seed, never read for or against the demonstration flag. |
 | productionSetBy | String |  |  |
 | productionSetAt | DateTime |  |  |
+| minimumWageApplies | Boolean |  | Whether the statutory minimum wage applies to this company (bulk onboarding 3b, slice 1b-B). Default ON. Nothing reads it until the payroll gate requires the minimum wage (slice 1b-C); changing it will need a reason, an audit entry and a second authorised person (built with the screens, slice 1b-D), so no screen or service can change it yet. |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 | policyActivations | → PolicyActivation[] |  |  |
@@ -107,6 +108,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | otherEarnings | → OtherEarning[] |  |  |
 | taxRules | → TaxRule[] |  |  |
 | pensionRules | → PensionRule[] |  |  |
+| minimumWageRules | → MinimumWageRule[] |  |  |
 | payrollRules | → PayrollRule[] |  |  |
 | employerCostRules | → EmployerCostRule[] |  |  |
 | paymentBatches | → PaymentBatch[] |  |  |
@@ -3234,6 +3236,41 @@ Recurring payroll deductions applied automatically on every REGULAR run — dist
 | effectiveFrom | DateTime | yes |  |
 | effectiveTo | DateTime |  |  |
 | createdAt | DateTime |  |  |
+
+### MinimumWageRule
+
+The statutory minimum wage, one effective-dated version per row (bulk onboarding 3b, slice 1b-B; docs/plans/minimum-wage-verified-gate.md). Held in the bureau's own organization as the master and copied to each client by publishing a verified release, like the pension rule. The amount is a monthly figure in naira to the kobo; there is no figure in code. What it says is pinned by a fingerprint (src/lib/minimum-wage.ts) that HR and Finance sign.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| version | String | yes |  |
+| jurisdiction | String |  |  |
+| monthlyAmount | Decimal | yes |  |
+| countedComponents | String[] |  | The pay component codes that count towards the floor; empty means the whole gross counts. Chosen by the adviser. |
+| componentsConfirmed | Boolean |  | The adviser's choice of components has been confirmed. The rule cannot be signed until it is true. |
+| categories | String[] |  | The employee categories the rule covers; empty means everyone. |
+| exemptionsNote | String |  | Who is exempt and why. Part of what is verified. |
+| effectiveFrom | DateTime | yes |  |
+| effectiveTo | DateTime |  |  |
+| createdBy | String | yes |  |
+| createdByUserId | String |  |  |
+| createdAt | DateTime |  |  |
+| stateAmounts | → MinimumWageStateAmount[] |  |  |
+
+### MinimumWageStateAmount
+
+A different monthly amount for one state, decided by the state of the SITE a person works at. Part of what is verified.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| ruleId | String | yes |  |
+| rule | → MinimumWageRule |  |  |
+| state | String | yes |  |
+| monthlyAmount | Decimal | yes |  |
 
 ### PayrollRule
 
@@ -8628,7 +8665,7 @@ What was found for one control. "In place" means the control was seen operating,
 
 ### RuleKind
 
-`TAX`, `PENSION`, `EMPLOYER_COST`
+`TAX`, `PENSION`, `EMPLOYER_COST`, `MINIMUM_WAGE`
 
 ### RuleReleaseStatus
 

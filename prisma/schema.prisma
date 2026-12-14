@@ -652,6 +652,9 @@ model Organization {
   isProduction      Boolean   @default(false)
   productionSetBy   String?
   productionSetAt   DateTime?
+  /// Whether the statutory minimum wage applies to this company (bulk onboarding 3b, slice 1b-B). Default ON. Nothing reads it until the payroll gate requires the minimum wage (slice 1b-C); changing it will need a
+  /// reason, an audit entry and a second authorised person (built with the screens, slice 1b-D), so no screen or service can change it yet.
+  minimumWageApplies Boolean @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -739,6 +742,7 @@ model Organization {
   otherEarnings             OtherEarning[]
   taxRules                  TaxRule[]
   pensionRules              PensionRule[]
+  minimumWageRules          MinimumWageRule[]
   payrollRules              PayrollRule[]
   employerCostRules         EmployerCostRule[]
   paymentBatches            PaymentBatch[]
@@ -1880,6 +1884,8 @@ enum RuleKind {
   TAX
   PENSION
   EMPLOYER_COST
+  /// The statutory minimum wage (the pay floor), verified by HR and Finance like the other kinds. NOT the PAYE low-earner exemption. Required by the payroll gate only from slice 1b-C.
+  MINIMUM_WAGE
 }
 
 enum RuleReleaseStatus {
@@ -4451,6 +4457,45 @@ model PensionRule {
   effectiveFrom    DateTime     @db.Date
   effectiveTo      DateTime?    @db.Date
   createdAt        DateTime     @default(now())
+}
+
+/// The statutory minimum wage, one effective-dated version per row (bulk onboarding 3b, slice 1b-B; docs/plans/minimum-wage-verified-gate.md). Held in the bureau's own organization as the master and copied to each client by
+/// publishing a verified release, like the pension rule. The amount is a monthly figure in naira to the kobo; there is no figure in code. What it says is pinned by a fingerprint (src/lib/minimum-wage.ts) that HR and Finance sign.
+model MinimumWageRule {
+  id                  String                   @id @default(cuid())
+  organizationId      String
+  organization        Organization             @relation(fields: [organizationId], references: [id])
+  version             String
+  jurisdiction        String                   @default("Federal Republic of Nigeria")
+  monthlyAmount       Decimal                  @db.Decimal(14, 2)
+  /// The pay component codes that count towards the floor; empty means the whole gross counts. Chosen by the adviser.
+  countedComponents   String[]
+  /// The adviser's choice of components has been confirmed. The rule cannot be signed until it is true.
+  componentsConfirmed Boolean                  @default(false)
+  /// The employee categories the rule covers; empty means everyone.
+  categories          String[]
+  /// Who is exempt and why. Part of what is verified.
+  exemptionsNote      String                   @default("")
+  effectiveFrom       DateTime                 @db.Date
+  effectiveTo         DateTime?                @db.Date
+  createdBy           String
+  createdByUserId     String?
+  createdAt           DateTime                 @default(now())
+  stateAmounts        MinimumWageStateAmount[]
+
+  @@unique([organizationId, version])
+  @@index([organizationId, effectiveFrom])
+}
+
+/// A different monthly amount for one state, decided by the state of the SITE a person works at. Part of what is verified.
+model MinimumWageStateAmount {
+  id            String          @id @default(cuid())
+  ruleId        String
+  rule          MinimumWageRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  state         String
+  monthlyAmount Decimal         @db.Decimal(14, 2)
+
+  @@unique([ruleId, state])
 }
 
 model PayrollRule {
