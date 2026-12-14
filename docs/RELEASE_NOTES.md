@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch min-wage-1b-b, ONE migration: 20270217090000_minimum_wage_rule; NOT applied to the dev database): the minimum wage in the rule library (bulk onboarding 3b, slice 1b-B)
+
+- The statutory minimum wage can now be held as data in the bureau's rule library: entered by the bureau (`createMinimumWageRule`), proposed with a source, **signed by HR and Finance (neither the proposer)**, and published as an exact copy into each client's own tables; a client onboarded later starts with the published copy. A rule **cannot be signed until the pay components that count are confirmed** (founder decision, 2026-12-13). A figure, state amount or component changed after proposing or signing makes the next signature or the publication refuse. A client cannot enter or change it.
+- **Nothing changes for payroll.** The gate still asks for PAYE, pension and employer contributions only, so no company is blocked by the minimum wage yet (slice 1b-C, only on the founder's word). Nothing reads the new company setting `minimumWageApplies` (default ON), and nothing can change it yet: the change needs a reason, an audit entry and a second authorised person, built with the screens (slice 1b-D) and before the gate reads it.
+- No screen yet (1b-D). Component codes are checked for shape only, because a bureau rule spans clients whose salary structures differ.
+- **Migration:** a new rule kind, two new tables (`MinimumWageRule`, `MinimumWageStateAmount`), the company setting, and checks (amount above zero, no end before start). `down.sql` refuses to run while any minimum wage rule or release exists or any company switched the setting off. Rehearsed on a scratch copy of the seeded test database: refused with data, ran when clear, re-applied. Prisma reports no difference between the SQL and the schema.
+- Tests: 22 new integration tests (`tests/integration/minimum-wage-library.test.ts`). Explain-back: docs/plans/minimum-wage-1b-b-explain-back.md.
+
 ## Not yet merged (branch controls-p6-reconciliation, ONE migration: 20270217090000_prepayment_reconciliation; NOT applied to any database): payroll controls phase 2, piece P6 (two-stage reconciliation)
 
 Plan and your answers: docs/plans/payroll-two-stage-reconciliation-p6.md. Requirement 6 and acceptance tests 4 and 7. Where the two stages apply, a payroll is certified twice by two different people: before any money goes out, and after.
@@ -30,7 +38,7 @@ Plan and your answers: docs/plans/payroll-payment-integrity-p5.md. Requirements 
 - **Database (not applied to the dev database; needs your go):** four nullable columns on the payroll run, one retry link on payment transactions, one new payment status REJECTED, two new tables (payment exceptions, payment outcomes) with checks and triggers, and a reversible down script. Reversing it refuses while any payment is REJECTED and loses the exceptions, outcomes and fingerprints.
 - **Proof:** unit tests for the rules (`payment-integrity.test.ts`, 21) and integration tests (`payment-integrity.test.ts`, 36). I switched four checks off by hand, one at a time (lock check, hold at batch creation, hold at release, "failed counts as settled"), and the tests failed each time.
 
-## Not yet merged (branch min-wage-1b-a, NO migration): the minimum wage as a fourth kind of verified rule, pure code only (bulk onboarding 3b, slice 1b-A)
+## Merged in #362 (branch min-wage-1b-a, NO migration): the minimum wage as a fourth kind of verified rule, pure code only (bulk onboarding 3b, slice 1b-A)
 
 - New `src/lib/minimum-wage.ts`: what a minimum-wage rule looks like, a fingerprint of it (so HR and Finance sign exactly one thing), whether it can be saved and whether it can be signed (not until the pay components that count are confirmed), which floor applies to a person (the SITE's state, else the national amount; optional categories), the pay that counts, and exact-kobo comparison against the floor. No figure is in the code.
 - `src/lib/rule-verification.ts`: `MINIMUM_WAGE` is a fourth kind, and `requiredKindsFor` adds it for a company the minimum wage applies to. **Nothing calls it yet and the payroll gate still asks for PAYE, pension and employer contributions only, so no payroll result changes and no company is blocked.** The gate starts requiring it only in slice 1b-C, on the founder's word (docs/plans/minimum-wage-verified-gate.md).
