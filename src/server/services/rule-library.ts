@@ -10,13 +10,17 @@ import type { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
 import { iso } from "@/lib/dates";
 import { num } from "@/lib/money";
+import { checkMinimumWageRule, minimumWageFingerprint, signingProblems, type MinimumWageRuleInput } from "@/lib/minimum-wage";
+import { koboToString, toKobo } from "@/lib/money-exact";
+import { normaliseState } from "@/lib/nigeria-states";
 import { overlappingVersion } from "@/lib/paye-dates";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { minimumWageRuleToInput, type MinimumWageRow } from "./minimum-wage-rules";
 
-export const RULE_KINDS = ["TAX", "PENSION", "EMPLOYER_COST"] as const;
+export const RULE_KINDS = ["TAX", "PENSION", "EMPLOYER_COST", "MINIMUM_WAGE"] as const;
 export type RuleKindName = (typeof RULE_KINDS)[number];
-export const RULE_KIND_LABELS: Record<RuleKindName, string> = { TAX: "PAYE (income tax)", PENSION: "Pension", EMPLOYER_COST: "Employer contributions" };
+export const RULE_KIND_LABELS: Record<RuleKindName, string> = { TAX: "PAYE (income tax)", PENSION: "Pension", EMPLOYER_COST: "Employer contributions", MINIMUM_WAGE: "Statutory minimum wage (pay floor)" };
 
 const dayBefore = (d: Date) => new Date(d.getTime() - 86400000);
 const day = (d: Date | null) => (d ? iso(d) : "");
@@ -24,7 +28,7 @@ const day = (d: Date | null) => (d ? iso(d) : "");
 // ─────────────────────────────── The master rule and its fingerprint ───────────────────────────────
 
 type MasterTax = Prisma.TaxRuleGetPayload<{ include: { bands: true; reliefs: true; exemptions: true } }>;
-export type Master = { kind: "TAX"; row: MasterTax } | { kind: "PENSION"; row: Prisma.PensionRuleGetPayload<object> } | { kind: "EMPLOYER_COST"; row: Prisma.EmployerCostRuleGetPayload<object> };
+export type Master = { kind: "TAX"; row: MasterTax } | { kind: "PENSION"; row: Prisma.PensionRuleGetPayload<object> } | { kind: "EMPLOYER_COST"; row: Prisma.EmployerCostRuleGetPayload<object> } | { kind: "MINIMUM_WAGE"; row: MinimumWageRow };
 
 async function loadMaster(client: Tx | typeof db, bureauId: string, kind: RuleKindName, ruleId: string): Promise<Master | null> {
   if (kind === "TAX") {
@@ -35,12 +39,17 @@ async function loadMaster(client: Tx | typeof db, bureauId: string, kind: RuleKi
     const row = await client.pensionRule.findFirst({ where: { id: ruleId, organizationId: bureauId } });
     return row ? { kind, row } : null;
   }
+  if (kind === "MINIMUM_WAGE") {
+    const row = await client.minimumWageRule.findFirst({ where: { id: ruleId, organizationId: bureauId }, include: { stateAmounts: true } });
+    return row ? { kind, row } : null;
+  }
   const row = await client.employerCostRule.findFirst({ where: { id: ruleId, organizationId: bureauId } });
   return row ? { kind, row } : null;
 }
 
 /** Everything that decides what a rule does, and nothing that merely records its life (end dates, timestamps, ids). */
 export function fingerprintOf(m: Master): string {
+  if (m.kind === "MINIMUM_WAGE") return minimumWageFingerprint(minimumWageRuleToInput(m.row));
   let body: unknown;
   if (m.kind === "TAX") {
     const r = m.row;
@@ -71,7 +80,14 @@ export function fingerprintOf(m: Master): string {
   return createHash("sha256").update(JSON.stringify([m.kind, body])).digest("hex");
 }
 
-export const labelOf = (m: Master) => (m.kind === "TAX" ? `PAYE ${m.row.code} v${m.row.version}` : m.kind === "PENSION" ? `Pension v${m.row.version}` : `Employer contributions v${m.row.version}`);
+export const labelOf = (m: Master) =>
+  m.kind === "TAX"
+    ? `PAYE ${m.row.code} v${m.row.version}`
+    : m.kind === "PENSION"
+      ? `Pension v${m.row.version}`
+      : m.kind === "MINIMUM_WAGE"
+        ? `Minimum wage (pay floor) v${m.row.version}`
+        : `Employer contributions v${m.row.version}`;
 
 async function bureauOf(ctx: Ctx) {
   const org = await db.organization.findUnique({ where: { id: ctx.homeOrgId ?? ctx.orgId } });
@@ -130,6 +146,11 @@ export async function verifyRelease(ctx: Ctx, releaseId: string, note: string) {
     if (rel.verifications.some((x) => x.slot === slot)) throw new BusinessError(`${slot === "HR" ? "HR" : "Finance"} has already verified this rule.`);
     const master = await loadMaster(tx, bureau.id, rel.kind, rel.ruleId);
     if (!master || fingerprintOf(master) !== rel.checksum) throw new BusinessError("The rule in the bureau's tables no longer matches what was proposed. Withdraw this release and propose it again.");
+    // the minimum wage cannot be signed until the pay components that count towards it are confirmed (the founder's answer, 2026-12-13)
+    if (master.kind === "MINIMUM_WAGE") {
+      const problems = signingProblems(minimumWageRuleToInput(master.row));
+      if (problems.length) throw new BusinessError(`This rule cannot be signed yet. ${problems.join(" ")}`);
+    }
     await tx.ruleVerification.create({ data: { releaseId, slot, verifierName: ctx.name, verifierUserId: ctx.userId, note: note.trim(), checksum: rel.checksum } });
     const both = rel.verifications.length + 1 >= 2;
     if (both) await tx.ruleRelease.update({ where: { id: releaseId }, data: { status: "VERIFIED" } });
@@ -151,6 +172,69 @@ export async function withdrawRelease(ctx: Ctx, releaseId: string, reason: strin
 }
 
 // ─────────────────────────────── Publishing ───────────────────────────────
+
+// ─────────────────────────────── Entering the minimum wage ───────────────────────────────
+
+const amountText = z.union([z.string(), z.number()]);
+export const minimumWageRuleSchema = z.object({
+  version: z.string(),
+  effectiveFrom: z.string(),
+  jurisdiction: z.string(),
+  monthlyAmount: amountText,
+  stateAmounts: z.array(z.object({ state: z.string(), monthlyAmount: amountText })).default([]),
+  countedComponents: z.array(z.string()).default([]),
+  componentsConfirmed: z.boolean(),
+  categories: z.array(z.string()).default([]),
+  exemptionsNote: z.string().default(""),
+});
+
+const tidyText = (s: string) => s.trim().replace(/\s+/g, " ");
+const codeText = (s: string) => tidyText(s).toUpperCase();
+
+/**
+ * The bureau enters a version of the statutory minimum wage in its own tables (the master set). It reaches clients only through a release that HR and Finance both sign. A client cannot enter or change it:
+ * its copy is published by the bureau. A new version ends the open one the day before it starts; the figures are kept to the kobo and nothing here knows the amount.
+ */
+export async function createMinimumWageRule(ctx: Ctx, raw: MinimumWageRuleInput) {
+  assertCan(ctx, "rules.manage");
+  await assertNotBureauManaged(db, ctx.orgId, "Minimum wage rules");
+  const bureau = await bureauOf(ctx);
+  const v = minimumWageRuleSchema.parse(raw);
+  const problems = checkMinimumWageRule(v);
+  if (problems.length) throw new BusinessError(problems.join(" "));
+  const from = new Date(`${v.effectiveFrom}T00:00:00Z`);
+  return db.$transaction(async (tx) => {
+    const version = tidyText(v.version);
+    if (await tx.minimumWageRule.findFirst({ where: { organizationId: bureau.id, version } })) throw new BusinessError(`A minimum wage rule with version "${version}" already exists. Use a new version label.`);
+    const open = await tx.minimumWageRule.findMany({ where: { organizationId: bureau.id, effectiveTo: null } });
+    if (open.some((o) => o.effectiveFrom >= from)) throw new BusinessError("An open minimum wage rule already starts on or after this date.");
+    const clash = overlappingVersion(await tx.minimumWageRule.findMany({ where: { organizationId: bureau.id, effectiveTo: { not: null } } }), from);
+    if (clash) throw new BusinessError(`Minimum wage version ${clash.version} is already in force on some of the same days (${day(clash.effectiveFrom)} to ${day(clash.effectiveTo)}).`);
+    for (const o of open) await tx.minimumWageRule.update({ where: { id: o.id }, data: { effectiveTo: dayBefore(from) } });
+    const rule = await tx.minimumWageRule.create({
+      data: {
+        organizationId: bureau.id,
+        version,
+        jurisdiction: tidyText(v.jurisdiction),
+        monthlyAmount: koboToString(toKobo(v.monthlyAmount)),
+        countedComponents: [...new Set(v.countedComponents.map(codeText))],
+        componentsConfirmed: v.componentsConfirmed,
+        categories: [...new Set(v.categories.map(codeText))],
+        exemptionsNote: tidyText(v.exemptionsNote),
+        effectiveFrom: from,
+        createdBy: ctx.name,
+        createdByUserId: ctx.userId,
+        stateAmounts: { create: v.stateAmounts.map((s) => ({ state: normaliseState(s.state)!, monthlyAmount: koboToString(toKobo(s.monthlyAmount)) })) },
+      },
+    });
+    await logAudit(
+      { ...ctx, orgId: bureau.id },
+      { action: "MINIMUM_WAGE_RULE_CREATE", entity: "MinimumWageRule", entityId: rule.id, oldValue: open.map((o) => ({ id: o.id, version: o.version })), newValue: { version, effectiveFrom: v.effectiveFrom, monthlyAmount: koboToString(toKobo(v.monthlyAmount)), states: v.stateAmounts.length, componentsConfirmed: v.componentsConfirmed } },
+      tx,
+    );
+    return rule;
+  });
+}
 
 type Outcome = { clientId: string; clientName: string; outcome: "PUBLISHED" | "ALREADY_HELD" | "FAILED"; message?: string };
 
@@ -186,6 +270,23 @@ async function installInto(tx: Tx, m: Master, clientId: string): Promise<"PUBLIS
     if (clash) throw new BusinessError(`The client already has pension version ${clash.version} in force on some of the same days (${day(clash.effectiveFrom)} to ${day(clash.effectiveTo)}).`);
     for (const o of open) await tx.pensionRule.update({ where: { id: o.id }, data: { effectiveTo: end } });
     await tx.pensionRule.create({ data: { organizationId: clientId, version: r.version, employeeRate: r.employeeRate, employerRate: r.employerRate, pensionableCodes: r.pensionableCodes, effectiveFrom: from, effectiveTo: r.effectiveTo } });
+    return "PUBLISHED";
+  }
+  if (m.kind === "MINIMUM_WAGE") {
+    const r = m.row;
+    if (await tx.minimumWageRule.findFirst({ where: { organizationId: clientId, version: r.version } })) return "ALREADY_HELD";
+    const open = await tx.minimumWageRule.findMany({ where: { organizationId: clientId, effectiveTo: null } });
+    if (open.some((o) => o.effectiveFrom >= from)) throw new BusinessError("The client already has an open minimum wage rule starting on or after this date.");
+    const clash = overlappingVersion(await tx.minimumWageRule.findMany({ where: { organizationId: clientId, effectiveTo: { not: null } } }), from);
+    if (clash) throw new BusinessError(`The client already has minimum wage version ${clash.version} in force on some of the same days (${day(clash.effectiveFrom)} to ${day(clash.effectiveTo)}).`);
+    for (const o of open) await tx.minimumWageRule.update({ where: { id: o.id }, data: { effectiveTo: end } });
+    await tx.minimumWageRule.create({
+      data: {
+        organizationId: clientId, version: r.version, jurisdiction: r.jurisdiction, monthlyAmount: r.monthlyAmount, countedComponents: r.countedComponents, componentsConfirmed: r.componentsConfirmed,
+        categories: r.categories, exemptionsNote: r.exemptionsNote, effectiveFrom: from, effectiveTo: r.effectiveTo, createdBy: r.createdBy, createdByUserId: r.createdByUserId,
+        stateAmounts: { create: r.stateAmounts.map((s) => ({ state: s.state, monthlyAmount: s.monthlyAmount })) },
+      },
+    });
     return "PUBLISHED";
   }
   const r = m.row;
@@ -276,10 +377,11 @@ export async function releasableRules(ctx: Ctx) {
   assertCan(ctx, "rules.manage");
   if (!(await inBureau(ctx))) return [];
   const bureau = await bureauOf(ctx);
-  const [tax, pension, employer, live] = await Promise.all([
+  const [tax, pension, employer, minimumWage, live] = await Promise.all([
     db.taxRule.findMany({ where: { organizationId: bureau.id }, orderBy: { effectiveFrom: "desc" } }),
     db.pensionRule.findMany({ where: { organizationId: bureau.id }, orderBy: { effectiveFrom: "desc" } }),
     db.employerCostRule.findMany({ where: { organizationId: bureau.id }, orderBy: { effectiveFrom: "desc" } }),
+    db.minimumWageRule.findMany({ where: { organizationId: bureau.id }, orderBy: { effectiveFrom: "desc" } }),
     db.ruleRelease.findMany({ where: { bureauOrganizationId: bureau.id, status: { in: ["PROPOSED", "VERIFIED", "PUBLISHED"] } }, select: { ruleId: true } }),
   ]);
   const taken = new Set(live.map((l) => l.ruleId));
@@ -287,6 +389,7 @@ export async function releasableRules(ctx: Ctx) {
     ...tax.map((r) => ({ kind: "TAX" as const, id: r.id, label: `PAYE ${r.code} v${r.version}`, effectiveFrom: r.effectiveFrom })),
     ...pension.map((r) => ({ kind: "PENSION" as const, id: r.id, label: `Pension v${r.version}`, effectiveFrom: r.effectiveFrom })),
     ...employer.map((r) => ({ kind: "EMPLOYER_COST" as const, id: r.id, label: `Employer contributions v${r.version}`, effectiveFrom: r.effectiveFrom })),
+    ...minimumWage.map((r) => ({ kind: "MINIMUM_WAGE" as const, id: r.id, label: `Minimum wage (pay floor) v${r.version}`, effectiveFrom: r.effectiveFrom })),
   ].filter((r) => !taken.has(r.id));
 }
 
@@ -315,16 +418,17 @@ export async function getRelease(ctx: Ctx, releaseId: string) {
  */
 export async function startingRuleIds(tx: Tx, bureauId: string): Promise<Set<string>> {
   const today = new Date(iso(new Date()) + "T00:00:00Z");
-  const [tax, pension, employer, releases] = await Promise.all([
+  const [tax, pension, employer, minimumWage, releases] = await Promise.all([
     tx.taxRule.findMany({ where: { organizationId: bureauId }, select: { id: true, effectiveFrom: true } }),
     tx.pensionRule.findMany({ where: { organizationId: bureauId }, select: { id: true, effectiveFrom: true } }),
     tx.employerCostRule.findMany({ where: { organizationId: bureauId }, select: { id: true, effectiveFrom: true } }),
+    tx.minimumWageRule.findMany({ where: { organizationId: bureauId }, select: { id: true, effectiveFrom: true } }),
     tx.ruleRelease.findMany({ where: { bureauOrganizationId: bureauId }, select: { ruleId: true, status: true } }),
   ]);
   const published = new Set(releases.filter((r) => r.status === "PUBLISHED").map((r) => r.ruleId));
   const released = new Set(releases.map((r) => r.ruleId));
   const ids = new Set<string>();
-  for (const r of [...tax, ...pension, ...employer]) if (published.has(r.id) || (!released.has(r.id) && r.effectiveFrom <= today)) ids.add(r.id);
+  for (const r of [...tax, ...pension, ...employer, ...minimumWage]) if (published.has(r.id) || (!released.has(r.id) && r.effectiveFrom <= today)) ids.add(r.id);
   return ids;
 }
 
