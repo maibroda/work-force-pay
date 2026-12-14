@@ -60,6 +60,7 @@ export const PERMISSIONS = [
   "payroll.review", // checks a calculated payroll before it is submitted; never the preparer. Payroll Administrator and Finance only: NOT administrators
   "payroll.review.setting", // platform administrator only: whether a company must review its payrolls (a company administrator cannot switch it off)
   "payment.manage",
+  "payroll.reconcile", // certifies a payroll's reconciliation: before payment, and after it (the tie-out). Finance and the company administrator; never the payroll officer who prepares, never platform staff
   "reports.view",
   "analytics.view",
   "metric.target.manage", // set a target for an analytics metric (recruitment time to fill, time to hire, cost per hire, offer acceptance rate): the HR administrator and the company administrators (HR analytics A4). A target is a number to compare with; it changes no record
@@ -186,7 +187,7 @@ const READ_ALL: Permission[] = [
 ];
 
 /** Routine payroll transactions the Platform Administrator does not hold (decision D1, 2026-12-11): calculate, enter and approve inputs, approve, lock, override a validation issue, pay. */
-export const PLATFORM_ADMIN_NO_PAYROLL: Permission[] = ["payroll.run", "payroll.inputs", "payroll.inputs.approve", "payroll.approve", "payroll.lock", "payroll.override", "payment.manage"];
+export const PLATFORM_ADMIN_NO_PAYROLL: Permission[] = ["payroll.run", "payroll.inputs", "payroll.inputs.approve", "payroll.approve", "payroll.lock", "payroll.override", "payment.manage", "payroll.reconcile"];
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
@@ -342,6 +343,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "reconciliation.waiver",
     "reconciliation.finding.raise",
     "payment.manage",
+    "payroll.reconcile",
     "settlement.approve",
     "loan.approve",
     "employee.approve",

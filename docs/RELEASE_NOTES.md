@@ -2,7 +2,21 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Not yet merged (branch controls-p5-plan, ONE migration: 20270216090000_payment_integrity; NOT applied to the dev database): payroll controls phase 2, piece P5 (payment integrity)
+## Not yet merged (branch controls-p6-reconciliation, ONE migration: 20270217090000_prepayment_reconciliation; NOT applied to any database): payroll controls phase 2, piece P6 (two-stage reconciliation)
+
+Plan and your answers: docs/plans/payroll-two-stage-reconciliation-p6.md. Requirement 6 and acceptance tests 4 and 7. Where the two stages apply, a payroll is certified twice by two different people: before any money goes out, and after.
+
+- **Stage 1, reconciled before payment (new).** Someone who did not prepare, submit or approve the payroll certifies that the payslips, the ledger and the payments about to be made agree to the kobo, in total AND line by line (a swap between two people who are paid different amounts is caught even when the totals are equal), and that the bank payment file holds the same people and amount (plus anyone left out of it). Where the company has already paid another payroll by file, a file must exist. It is refused after any batch has been released, with an open critical finding, with an open payment hold, or when the payroll is no longer what was approved. It records who and when on the payroll (three new columns) and in the audit log; the payroll's status does not change.
+- **No release without it.** `markBatchPaid` refuses until stage 1 is certified, with a plain reason. A waiver is not a certificate.
+- **Stage 2, reconciled after payment (the existing tie-out, tightened).** Where the two stages apply, the bank figure is what is PROVED paid: a bank statement line, or a person's manual confirmation that carries the bank's own reference. Marking a batch paid is not proof. It needs stage 1, no payment outstanding, failed or rejected, and not the person who released a payment (the company's only payroll user excepted, as before). Only this makes the payroll Reconciled.
+- **Confirming a paid payment.** A statement line (or a manual mark with the bank's reference) for a payment that is already paid adds evidence and changes nothing else.
+- **A new right, `payroll.reconcile`,** for both stages: Finance and the Company Administrator; not the Payroll Administrator, not the HR Administrator, not platform staff.
+- **Open critical findings now stop payments being made or released** in every company (until now they stopped only the tie-out, the waiver and period close).
+- **Who it applies to.** Only where payroll controls are on and the payroll was approved after P5 (it carries an approved fingerprint). A company without controls, and a payroll approved earlier, keep the single tie-out they had.
+- **Screen.** The payroll's Payment and tie-out panel shows stage 1, a "Certify reconciled before payment" button and, after payment, the evidenced bank figure.
+- **Not changed.** Pay, tax, the ledger postings, the waiver, period close and archiving. Not built: the way to correct a rejected payment, waiver evidence and owner (P7), switching existing companies on (P8).
+
+## Merged in #361 (ONE migration: 20270216090000_payment_integrity; applied to the dev database on 2026-12-13): payroll controls phase 2, piece P5 (payment integrity)
 
 Plan and your answers: docs/plans/payroll-payment-integrity-p5.md. Requirements 5a to 5e. Nothing is paid differently when nothing is wrong; what changes is what stops a payment that is wrong.
 

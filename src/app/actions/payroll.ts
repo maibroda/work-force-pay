@@ -312,6 +312,17 @@ export async function recordTieOutAction(id: string) {
     ["/payroll", "/payments"],
   );
 }
+/** Stage 1 of the two-stage reconciliation: certifies the payroll as reconciled BEFORE payment. Until it is done no batch can be released. */
+export async function certifyPrePaymentAction(id: string) {
+  return act(
+    "payroll.reconcile",
+    async (ctx) => {
+      await tieOut.certifyPrePayment(ctx, id);
+      return { message: "Certified as reconciled before payment. The payment batches can now be released." };
+    },
+    ["/payroll", "/payments"],
+  );
+}
 const ticked = (x: unknown) => x === true || x === "on" || x === "true";
 export async function requestExceptionAction(runId: string, v: V) {
   return act("payroll.exception.request", async (ctx) => {

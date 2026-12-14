@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createEmployee } from "@/server/services/employees";
 import { approveRun, lockRun, submitForApproval } from "@/server/services/payroll";
-import { createPaymentBatches, markBatchPaid } from "@/server/services/payments";
+import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
 import { listRunStatusEvents } from "@/server/services/run-status";
-import { recordTieOut } from "@/server/services/payroll-tie-out";
+import { certifyPrePayment, recordTieOut } from "@/server/services/payroll-tie-out";
 import { periodFor, transitionPeriod } from "@/server/services/periods";
 import { assertReadyToClose, evaluateClose, waiveCheck } from "@/server/services/period-close";
 import { approveWaiver, liveWaiverForRun, requestWaiver } from "@/server/services/reconciliation-waiver";
@@ -16,6 +16,14 @@ import { isolatedOrg } from "../helpers";
  * the authorised close of an accounting period. Invented data only.
  */
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
+
+/** The bank statement for every batch of a payroll, with the bank's own reference for each payment: the proof that the money was paid, which the second stage of reconciliation needs (payroll controls P6). */
+async function loadStatements(by: Parameters<typeof reconcileBatch>[0], runId: string) {
+  for (const b of await db.paymentBatch.findMany({ where: { runId } })) {
+    const list = await db.paymentTransaction.findMany({ where: { batchId: b.id } });
+    await reconcileBatch(by, b.id, ["account_number,amount,reference,status", ...list.map((x, n) => `${x.accountNumber},${x.amount.toFixed(2)},STMT-${b.id.slice(-4)}-${n},PAID`)].join("\n"));
+  }
+}
 
 /** Two people, two banks, locked and posted to the ledger; July 2026. Optionally paid and tied out. */
 async function world(opts: { paid?: boolean; tiedOut?: boolean; controlsOn?: boolean } = {}) {
@@ -52,7 +60,10 @@ async function world(opts: { paid?: boolean; tiedOut?: boolean; controlsOn?: boo
   // the payroll controls are switched on once the payroll is posted, so the review step does not get in the way of building it
   if (opts.controlsOn) await db.organization.update({ where: { id: t.org.id }, data: { payrollReviewRequired: true } });
   const batches = await createPaymentBatches(releaser, run.id);
+  // with payroll controls on, nothing is released until someone independent certifies the payroll before payment, and it is reconciled after payment only on proof (payroll controls P6)
+  if (opts.controlsOn && (opts.paid || opts.tiedOut)) await certifyPrePayment(tier, run.id);
   if (opts.paid) for (const b of batches) await markBatchPaid(releaser, b.id);
+  if (opts.tiedOut && opts.controlsOn) await loadStatements(tier, run.id);
   if (opts.tiedOut) await recordTieOut(tier, run.id);
   const accounting = await periodFor(db, t.org.id, day("2026-07-31"));
   const read = () => db.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
@@ -147,6 +158,7 @@ describe("the period-close check: payroll runs reconciled or waived", () => {
 
   it("lets it close once the payroll is tied out, or its waiver is approved by a second person", async () => {
     const tied = await world({ paid: true, controlsOn: true });
+    await loadStatements(tied.tier, tied.run.id);
     await recordTieOut(tied.tier, tied.run.id);
     await tied.softClose();
     await tied.close();

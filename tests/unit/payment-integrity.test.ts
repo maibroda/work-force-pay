@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fingerprintOf, fingerprintProblem, releaseProblem, type PayableLine } from "@/lib/payroll/payment-fingerprint";
 import { bankDetailProblem, holdReasonProblem, paymentExceptions, type CheckedLine } from "@/lib/payroll/payment-exceptions";
-import { batchStateOf, canRetry, outcomeAllowed, statementOutcome } from "@/lib/payroll/payment-outcome";
+import { batchStateOf, canRetry, confirmsPaid, outcomeAllowed, statementOutcome } from "@/lib/payroll/payment-outcome";
 import { asKobo } from "@/lib/money-exact";
 
 const line = (n: number, over: Partial<PayableLine> = {}): PayableLine => ({ recordId: `r${n}`, employeeId: `e${n}`, netKobo: asKobo(100_000 * n), bankName: "GTBank", accountKey: `key${n}`, ...over });
@@ -127,5 +127,17 @@ describe("what happened to each payment", () => {
     expect(statementOutcome("")).toBeNull();
     expect(statementOutcome(undefined)).toBeNull();
     expect(statementOutcome("maybe")).toBe("UNKNOWN");
+  });
+});
+
+describe("confirming a payment that is already paid (payroll controls P6)", () => {
+  it("is only a paid payment given a paid outcome again: it adds evidence and changes no status", () => {
+    expect(confirmsPaid("PAID", "PAID")).toBe(true);
+    expect(confirmsPaid("PENDING", "PAID")).toBe(false);
+    expect(confirmsPaid("FAILED", "PAID")).toBe(false);
+    expect(confirmsPaid("PAID", "FAILED")).toBe(false);
+    // a paid payment still cannot be changed to anything else
+    expect(outcomeAllowed("PAID", "PAID")).toBe(false);
+    expect(outcomeAllowed("PAID", "FAILED")).toBe(false);
   });
 });

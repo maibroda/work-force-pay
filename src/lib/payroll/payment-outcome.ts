@@ -18,6 +18,9 @@ export function outcomeAllowed(from: TransactionState, to: PaymentOutcome): bool
   return false;
 }
 
+/** Whether this is a CONFIRMATION: a payment already paid (the batch was released) gets a bank statement line or the bank's own reference as evidence. Its status does not change. */
+export const confirmsPaid = (from: TransactionState, to: PaymentOutcome): boolean => from === "PAID" && to === "PAID";
+
 /** A batch from its payments: PAID when every one is paid; FAILED when none is outstanding and some failed or were rejected; PENDING otherwise. */
 export function batchStateOf(states: readonly TransactionState[]): BatchState {
   if (states.length === 0) return "PENDING";
