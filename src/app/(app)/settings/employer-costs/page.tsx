@@ -1,6 +1,7 @@
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { listEmployerCostRules } from "@/server/services/statutory";
+import { nearestVersion, startParam } from "@/lib/payroll/setup-readiness";
 import { fmtDate } from "@/lib/dates";
 import { num } from "@/lib/money";
 import { FormPanel, PageHeader, Section } from "@/components/page";
@@ -9,10 +10,13 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createEmployerCostRuleAction } from "@/app/actions/payroll";
 
-export default async function EmployerCostRulesPage() {
+export default async function EmployerCostRulesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const ctx = await requirePage("payroll.view");
+  const sp = await searchParams;
   const rules = await listEmployerCostRules(ctx);
-  const r = rules[0];
+  const start = startParam(sp.start);
+  const end = startParam(sp.end);
+  const r = (start ? nearestVersion(rules, new Date(`${start}T00:00:00Z`)) : null) ?? rules[0];
   return (
     <>
       <PageHeader
@@ -136,7 +140,8 @@ export default async function EmployerCostRulesPage() {
                 defaultValue: r ? num(r.outsourcingLeaveAllowancePct) : undefined,
                 help: "OUTSOURCING contracts only.",
               },
-              { name: "effectiveFrom", label: "Effective from", type: "date", required: true },
+              { name: "effectiveFrom", label: "Effective from", type: "date", required: true, defaultValue: start },
+              { name: "effectiveTo", label: "Effective to (only to fill a gap in the dates; leave blank otherwise)", type: "date", defaultValue: end, help: "Filled in when you came from the Payroll setup card: the last day no version covers. A version with an end date changes no other version and cannot reach a payroll that is already approved or locked." },
             ]}
             action={createEmployerCostRuleAction}
           />

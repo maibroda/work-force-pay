@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
 import { d } from "@/lib/dates";
 import { createPeriod, runPayroll } from "@/server/services/payroll";
-import { copyStatutoryRules, createPayrollRule, employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from "@/server/services/statutory";
+import { copyStatutoryRules, createEmployerCostRule, createPayrollRule, createPensionRule, createTaxRuleVersion, employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from "@/server/services/statutory";
 import { payrollSetupStatus, setupDateFor } from "@/server/services/payroll-setup";
 import { isolatedOrg, uid } from "../helpers";
 
@@ -75,7 +75,7 @@ describe("a rule book that exists but does not cover the date", () => {
     await db.payrollRule.updateMany({ where: { organizationId: orgId }, data: { effectiveFrom: d(`${Y + 3}-01-01`) } });
     const p = await createPeriod(payroll, Y, 7);
     const err = await runPayroll(payroll, p.id).then(() => null, (e: Error) => e);
-    expect(err!.message).toMatch(/Payroll rule: no version covers 31 Jul 2087; the next one starts on 01 Jan 2090/);
+    expect(err!.message).toMatch(/Payroll rule: no version covers 01 Jul 2087 to 31 Dec 2089; the next one starts on 01 Jan 2090/);
   });
 
   it("an employer cost rule that ended before the period is refused, saying when it ended", async () => {
@@ -170,5 +170,127 @@ describe("adding the missing payroll rule", () => {
     await db.payrollRule.deleteMany({ where: { organizationId: orgId } });
     await expect(createPayrollRule(payroll, rule(`${Y}-07-01`))).rejects.toThrow();
     expect(await db.payrollRule.count({ where: { organizationId: orgId } })).toBe(0);
+  });
+});
+
+/**
+ * FILLING A GAP (the founder's approval of 2026-12-14): a version with an end date, added to dates no version covers. It changes no existing version, cannot overlap one, cannot reach an
+ * approved or locked period, needs the settings permission and is audited.
+ */
+describe("filling a gap in the dates a rule book covers", () => {
+  const payrollRule = (effectiveFrom: string, effectiveTo?: string) => ({ version: `fill ${effectiveFrom}`, prorationBasis: "CALENDAR_DAYS" as const, defaultOperativeSharePct: 60, standardHoursPerDay: 8, overtimeMultiplier: 1.5, maxOvertimeHoursPerMonth: 40, maxDeductionPctOfGross: 33.33, backOfficeChargePct: 10, effectiveFrom, effectiveTo });
+  const employerRule = (effectiveFrom: string, effectiveTo?: string) => ({ version: `fill ${effectiveFrom}`, itfPct: 1, nsitfPct: 1, nhfMedicalPct: 0, insurancePct: 1, uniformKitsPct: 1, recruitmentTrainingPct: 1, leaveRelieverPct: 1, outsourcingLeaveAllowancePct: 1, effectiveFrom, effectiveTo });
+  const pensionRule = (effectiveFrom: string, effectiveTo?: string) => ({ version: `fill ${effectiveFrom}`, employeeRate: 8, employerRate: 10, pensionableCodes: ["BASIC"], effectiveFrom, effectiveTo });
+  const taxRule = (effectiveFrom: string, effectiveTo?: string) => ({ code: "PAYE-FILL", name: "Test PAYE fill", version: `fill ${effectiveFrom}`, effectiveFrom, effectiveTo, bands: [{ lowerBound: 0, upperBound: null, rate: 10 }], reliefs: [], exemptions: [] });
+  const snapshot = async (orgId: string) => JSON.stringify([await db.taxRule.findMany({ where: { organizationId: orgId }, orderBy: { id: "asc" }, select: { id: true, effectiveFrom: true, effectiveTo: true, active: true } }), await db.pensionRule.findMany({ where: { organizationId: orgId }, orderBy: { id: "asc" }, select: { id: true, effectiveFrom: true, effectiveTo: true } }), await db.payrollRule.findMany({ where: { organizationId: orgId }, orderBy: { id: "asc" }, select: { id: true, effectiveFrom: true, effectiveTo: true } }), await db.employerCostRule.findMany({ where: { organizationId: orgId }, orderBy: { id: "asc" }, select: { id: true, effectiveFrom: true, effectiveTo: true } })]);
+
+  it("the check reports the exact uncovered dates and the link that opens the form with them", async () => {
+    const { orgId, payroll } = await company(true);
+    await db.payrollRule.updateMany({ where: { organizationId: orgId }, data: { effectiveFrom: d(`${Y}-12-01`) } });
+    const s = await payrollSetupStatus(payroll, JULY_END, d(`${Y}-07-01`));
+    const item = s.items.find((i) => i.kind === "PAYROLL")!;
+    expect(item.gap).toEqual({ from: d(`${Y}-07-01`), to: d(`${Y}-11-30`) });
+    expect(item.fixHref).toBe(`/settings/payroll-rules?start=${Y}-07-01&end=${Y}-11-30`);
+    expect(item.text).toMatch(/no version covers 01 Jul 2087 to 30 Nov 2087; the next one starts on 01 Dec 2087/);
+  });
+
+  it("a payroll rule that starts after the period: the gap is filled in the screen's own way, nothing existing changes, and the payroll then runs", async () => {
+    const { orgId, payroll, admin } = await company(true);
+    await db.payrollRule.updateMany({ where: { organizationId: orgId }, data: { effectiveFrom: d(`${Y}-12-01`) } });
+    const p = await createPeriod(payroll, Y, 7);
+    const before = await db.payrollRule.findMany({ where: { organizationId: orgId } });
+    await expect(runPayroll(payroll, p.id)).rejects.toThrow(/no version covers 01 Jul 2087 to 30 Nov 2087/);
+    const filler = await createPayrollRule(admin, payrollRule(`${Y}-07-01`, `${Y}-11-30`));
+    expect(filler.effectiveTo?.toISOString().slice(0, 10)).toBe(`${Y}-11-30`);
+    const after = await db.payrollRule.findMany({ where: { organizationId: orgId, id: { in: before.map((b) => b.id) } } });
+    expect(after.map((a) => [a.id, a.effectiveFrom.toISOString(), a.effectiveTo])).toEqual(before.map((b) => [b.id, b.effectiveFrom.toISOString(), b.effectiveTo]));
+    expect(await runPayroll(payroll, p.id)).toBeTruthy();
+    const audit = await db.auditLog.findFirstOrThrow({ where: { organizationId: orgId, action: "PAYROLL_RULE_CHANGE", entityId: filler.id } });
+    expect(JSON.stringify(audit.newValue)).toContain("gapFill");
+  });
+
+  it("works for all four rule books: a gap between two versions of each is filled and the check agrees with the lookups", async () => {
+    const { orgId, payroll, admin } = await company(true);
+    // each book: the one version ends 31 Mar 2087 and a second starts 1 Sep 2087, leaving 1 Apr to 31 Aug uncovered
+    await db.taxRule.updateMany({ where: { organizationId: orgId }, data: { effectiveTo: d(`${Y}-03-31`) } });
+    await db.pensionRule.updateMany({ where: { organizationId: orgId }, data: { effectiveTo: d(`${Y}-03-31`) } });
+    await db.payrollRule.updateMany({ where: { organizationId: orgId }, data: { effectiveTo: d(`${Y}-03-31`) } });
+    await db.employerCostRule.updateMany({ where: { organizationId: orgId }, data: { effectiveTo: d(`${Y}-03-31`) } });
+    await createTaxRuleVersion(admin, taxRule(`${Y}-09-01`));
+    await createPensionRule(admin, pensionRule(`${Y}-09-01`));
+    await createPayrollRule(admin, payrollRule(`${Y}-09-01`));
+    await createEmployerCostRule(admin, employerRule(`${Y}-09-01`));
+    const s = await payrollSetupStatus(payroll, JULY_END, d(`${Y}-04-01`));
+    expect(s.items.map((i) => i.state)).toEqual(["STARTS_LATER", "STARTS_LATER", "STARTS_LATER", "STARTS_LATER"]);
+    for (const i of s.items) expect(i.gap).toEqual({ from: d(`${Y}-04-01`), to: d(`${Y}-08-31`) });
+    const prior = await snapshot(orgId);
+    await createTaxRuleVersion(admin, taxRule(`${Y}-04-01`, `${Y}-08-31`));
+    await createPensionRule(admin, pensionRule(`${Y}-04-01`, `${Y}-08-31`));
+    await createPayrollRule(admin, payrollRule(`${Y}-04-01`, `${Y}-08-31`));
+    await createEmployerCostRule(admin, employerRule(`${Y}-04-01`, `${Y}-08-31`));
+    const status = await payrollSetupStatus(payroll, JULY_END, d(`${Y}-04-01`));
+    expect(status.ready).toBe(true);
+    expect(Object.values(await found(orgId)).every(Boolean)).toBe(true);
+    // each new version is BOUNDED: it ends on the last uncovered day, so it cannot reach the version that follows
+    const ver = `fill ${Y}-04-01`;
+    const ends = [(await db.taxRule.findFirstOrThrow({ where: { organizationId: orgId, version: ver } })).effectiveTo, (await db.pensionRule.findFirstOrThrow({ where: { organizationId: orgId, version: ver } })).effectiveTo, (await db.payrollRule.findFirstOrThrow({ where: { organizationId: orgId, version: ver } })).effectiveTo, (await db.employerCostRule.findFirstOrThrow({ where: { organizationId: orgId, version: ver } })).effectiveTo];
+    for (const e of ends) expect(e?.toISOString().slice(0, 10)).toBe(`${Y}-08-31`);
+    // the four new rows are the only difference: every earlier row is as it was
+    const now = JSON.parse(await snapshot(orgId)) as Array<Array<{ id: string }>>;
+    const was = JSON.parse(prior) as Array<Array<{ id: string }>>;
+    now.forEach((rows, k) => { expect(rows.length).toBe(was[k].length + 1); for (const r of was[k]) expect(rows.find((x) => x.id === r.id)).toEqual(r); });
+  });
+
+  it("is refused when it overlaps an existing version, even by a day, and nothing is created", async () => {
+    const { orgId, admin } = await company(true);
+    await db.payrollRule.updateMany({ where: { organizationId: orgId }, data: { effectiveFrom: d(`${Y}-12-01`) } });
+    const before = await snapshot(orgId);
+    await expect(createPayrollRule(admin, payrollRule(`${Y}-07-01`, `${Y}-12-01`))).rejects.toThrow(/overlap payroll rule version/);
+    await expect(createEmployerCostRule(admin, employerRule(`${Y}-07-01`, `${Y}-12-01`))).rejects.toThrow(/overlap employer cost rule version/);
+    await expect(createPensionRule(admin, pensionRule(`${Y}-07-01`, `${Y}-12-01`))).rejects.toThrow(/overlap pension rule version/);
+    await expect(createTaxRuleVersion(admin, taxRule(`${Y}-07-01`, `${Y}-12-01`))).rejects.toThrow(/overlap PAYE rule version/);
+    expect(await snapshot(orgId)).toBe(before);
+  });
+
+  it("is refused when the end is before the start", async () => {
+    const { admin } = await company(true);
+    await expect(createPayrollRule(admin, payrollRule(`${Y}-08-01`, `${Y}-07-01`))).rejects.toThrow(/before the start date/);
+  });
+
+  it("is refused when it reaches a period whose payroll is already approved or locked", async () => {
+    const { orgId, payroll, admin } = await company(true);
+    await db.payrollRule.updateMany({ where: { organizationId: orgId }, data: { effectiveFrom: d(`${Y}-12-01`) } });
+    const may = await createPeriod(payroll, Y, 5);
+    await db.payrollPeriod.update({ where: { id: may.id }, data: { status: "LOCKED" } });
+    const before = await snapshot(orgId);
+    await expect(createPayrollRule(admin, payrollRule(`${Y}-04-01`, `${Y}-11-30`))).rejects.toThrow(/include May 2087.*already approved or locked.*01 Jun 2087 or later/);
+    expect(await snapshot(orgId)).toBe(before);
+    // starting after the locked period is allowed
+    await expect(createPayrollRule(admin, payrollRule(`${Y}-06-01`, `${Y}-11-30`))).resolves.toBeTruthy();
+  });
+
+  it("needs the settings permission: a payroll officer is refused", async () => {
+    const { orgId, payroll } = await company(true);
+    await db.payrollRule.updateMany({ where: { organizationId: orgId }, data: { effectiveFrom: d(`${Y}-12-01`) } });
+    await expect(createPayrollRule(payroll, payrollRule(`${Y}-07-01`, `${Y}-11-30`))).rejects.toThrow();
+    await expect(createEmployerCostRule(payroll, employerRule(`${Y}-07-01`, `${Y}-11-30`))).rejects.toThrow();
+  });
+
+  it("another company's versions neither block nor are touched by a fill", async () => {
+    const a = await company(true);
+    const b = await company(true);
+    await db.payrollRule.updateMany({ where: { organizationId: a.orgId }, data: { effectiveFrom: d(`${Y}-12-01`) } });
+    const bBefore = await snapshot(b.orgId);
+    await expect(createPayrollRule(a.admin, payrollRule(`${Y}-07-01`, `${Y}-11-30`))).resolves.toBeTruthy(); // B's rule (2020 onwards) overlaps these dates, but is B's
+    expect(await snapshot(b.orgId)).toBe(bBefore);
+  });
+
+  it("a blank end date is the ordinary new version, as before", async () => {
+    const { orgId, admin } = await company(true);
+    await createPayrollRule(admin, { ...payrollRule(`${Y}-09-01`), effectiveTo: "" });
+    const rows = await db.payrollRule.findMany({ where: { organizationId: orgId }, orderBy: { effectiveFrom: "asc" } });
+    expect(rows).toHaveLength(2);
+    expect(rows[0].effectiveTo?.toISOString().slice(0, 10)).toBe(`${Y}-08-31`);
+    expect(rows[1].effectiveTo).toBeNull();
   });
 });
