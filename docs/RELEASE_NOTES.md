@@ -2,13 +2,21 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Not yet merged (branch min-wage-1b-a, NO migration): the minimum wage as a fourth kind of verified rule, pure code only (bulk onboarding 3b, slice 1b-A)
+## Not yet merged (branch controls-p6-reconciliation, ONE migration: 20270217090000_prepayment_reconciliation; NOT applied to any database): payroll controls phase 2, piece P6 (two-stage reconciliation)
 
-- New `src/lib/minimum-wage.ts`: what a minimum-wage rule looks like, a fingerprint of it (so HR and Finance sign exactly one thing), whether it can be saved and whether it can be signed (not until the pay components that count are confirmed), which floor applies to a person (the SITE's state, else the national amount; optional categories), the pay that counts, and exact-kobo comparison against the floor. No figure is in the code.
-- `src/lib/rule-verification.ts`: `MINIMUM_WAGE` is a fourth kind, and `requiredKindsFor` adds it for a company the minimum wage applies to. **Nothing calls it yet and the payroll gate still asks for PAYE, pension and employer contributions only, so no payroll result changes and no company is blocked.** The gate starts requiring it only in slice 1b-C, on the founder's word (docs/plans/minimum-wage-verified-gate.md).
-- Tests: 35 new unit tests (25 in a new file, 10 added to the verification tests); the gate and rule-library integration tests are unchanged and pass. Explain-back: docs/plans/minimum-wage-1b-a-explain-back.md.
+Plan and your answers: docs/plans/payroll-two-stage-reconciliation-p6.md. Requirement 6 and acceptance tests 4 and 7. Where the two stages apply, a payroll is certified twice by two different people: before any money goes out, and after.
 
-## Not yet merged (branch controls-p5-plan, ONE migration: 20270216090000_payment_integrity; NOT applied to the dev database): payroll controls phase 2, piece P5 (payment integrity)
+- **Stage 1, reconciled before payment (new).** Someone who did not prepare, submit or approve the payroll certifies that the payslips, the ledger and the payments about to be made agree to the kobo, in total AND line by line (a swap between two people who are paid different amounts is caught even when the totals are equal), and that the bank payment file holds the same people and amount (plus anyone left out of it). Where the company has already paid another payroll by file, a file must exist. It is refused after any batch has been released, with an open critical finding, with an open payment hold, or when the payroll is no longer what was approved. It records who and when on the payroll (three new columns) and in the audit log; the payroll's status does not change.
+- **No release without it.** `markBatchPaid` refuses until stage 1 is certified, with a plain reason. A waiver is not a certificate.
+- **Stage 2, reconciled after payment (the existing tie-out, tightened).** Where the two stages apply, the bank figure is what is PROVED paid: a bank statement line, or a person's manual confirmation that carries the bank's own reference. Marking a batch paid is not proof. It needs stage 1, no payment outstanding, failed or rejected, and not the person who released a payment (the company's only payroll user excepted, as before). Only this makes the payroll Reconciled.
+- **Confirming a paid payment.** A statement line (or a manual mark with the bank's reference) for a payment that is already paid adds evidence and changes nothing else.
+- **A new right, `payroll.reconcile`,** for both stages: Finance and the Company Administrator; not the Payroll Administrator, not the HR Administrator, not platform staff.
+- **Open critical findings now stop payments being made or released** in every company (until now they stopped only the tie-out, the waiver and period close).
+- **Who it applies to.** Only where payroll controls are on and the payroll was approved after P5 (it carries an approved fingerprint). A company without controls, and a payroll approved earlier, keep the single tie-out they had.
+- **Screen.** The payroll's Payment and tie-out panel shows stage 1, a "Certify reconciled before payment" button and, after payment, the evidenced bank figure.
+- **Not changed.** Pay, tax, the ledger postings, the waiver, period close and archiving. Not built: the way to correct a rejected payment, waiver evidence and owner (P7), switching existing companies on (P8).
+
+## Merged in #361 (ONE migration: 20270216090000_payment_integrity; applied to the dev database on 2026-12-13): payroll controls phase 2, piece P5 (payment integrity)
 
 Plan and your answers: docs/plans/payroll-payment-integrity-p5.md. Requirements 5a to 5e. Nothing is paid differently when nothing is wrong; what changes is what stops a payment that is wrong.
 
@@ -21,6 +29,12 @@ Plan and your answers: docs/plans/payroll-payment-integrity-p5.md. Requirements 
 - **The demonstration company's seed** holds deliberate duplicate-data cases (a shared account, a person with no bank details); the seed now releases the hold each month, as a company administrator would, with a written reason. One existing bank-file test did the same in its setup; no assertion was changed.
 - **Database (not applied to the dev database; needs your go):** four nullable columns on the payroll run, one retry link on payment transactions, one new payment status REJECTED, two new tables (payment exceptions, payment outcomes) with checks and triggers, and a reversible down script. Reversing it refuses while any payment is REJECTED and loses the exceptions, outcomes and fingerprints.
 - **Proof:** unit tests for the rules (`payment-integrity.test.ts`, 21) and integration tests (`payment-integrity.test.ts`, 36). I switched four checks off by hand, one at a time (lock check, hold at batch creation, hold at release, "failed counts as settled"), and the tests failed each time.
+
+## Not yet merged (branch min-wage-1b-a, NO migration): the minimum wage as a fourth kind of verified rule, pure code only (bulk onboarding 3b, slice 1b-A)
+
+- New `src/lib/minimum-wage.ts`: what a minimum-wage rule looks like, a fingerprint of it (so HR and Finance sign exactly one thing), whether it can be saved and whether it can be signed (not until the pay components that count are confirmed), which floor applies to a person (the SITE's state, else the national amount; optional categories), the pay that counts, and exact-kobo comparison against the floor. No figure is in the code.
+- `src/lib/rule-verification.ts`: `MINIMUM_WAGE` is a fourth kind, and `requiredKindsFor` adds it for a company the minimum wage applies to. **Nothing calls it yet and the payroll gate still asks for PAYE, pension and employer contributions only, so no payroll result changes and no company is blocked.** The gate starts requiring it only in slice 1b-C, on the founder's word (docs/plans/minimum-wage-verified-gate.md).
+- Tests: 35 new unit tests (25 in a new file, 10 added to the verification tests); the gate and rule-library integration tests are unchanged and pass. Explain-back: docs/plans/minimum-wage-1b-a-explain-back.md.
 
 ## Merged in #359 (branch controls-p4-review-record, ONE migration: 20270215090000_payroll_review_record; applied to the dev database on 2026-12-13): payroll controls phase 2, piece P4 (the payroll review record)
 

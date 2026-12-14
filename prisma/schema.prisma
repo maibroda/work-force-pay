@@ -4053,6 +4053,10 @@ model PayrollRun {
   archivedBy                     String?
   archivedByUserId               String?
   archivedPeriodId               String?
+  /// Certified as reconciled BEFORE payment (payroll controls P6): the payslips, the ledger and the payments about to be released agree, line by line, and someone who did not prepare, submit or approve the payroll said so. Set only by the pre-payment certification, all three together. The payroll's status does not change with it; Reconciled is only the after-payment stage.
+  prePaymentReconciledBy         String?
+  prePaymentReconciledByUserId   String?
+  prePaymentReconciledAt         DateTime?
   /// What was approved to be paid (payroll controls P5): a digest of the payable lines, how many people, and the total net pay. Set at approval, checked at lock, when payment batches are made and when they are released. Empty for a payroll approved before P5.
   approvedFingerprint            String?
   approvedCount                  Int?

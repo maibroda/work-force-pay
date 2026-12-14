@@ -10,16 +10,17 @@ import { ActionButton } from "@/components/action-button";
 import { Section } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, THead, TH, TR } from "@/components/ui/table";
-import { recordTieOutAction } from "@/app/actions/payroll";
+import { certifyPrePaymentAction, recordTieOutAction } from "@/app/actions/payroll";
 
 const PAYMENT_TONE: Record<PaymentState, "gray" | "blue" | "amber" | "green" | "red"> = { UNPAID: "gray", PROCESSING: "blue", PARTIALLY_PAID: "amber", PAID: "green", FAILED: "red" };
 
-type Run = { id: string; status: string; tieOutBy: string | null; tieOutAt: Date | null };
+type Run = { id: string; status: string; tieOutBy: string | null; tieOutAt: Date | null; prePaymentReconciledBy: string | null; prePaymentReconciledAt: Date | null };
 
 /** The payment state, and the three-way tie-out: payslips, ledger and bank payments, equal to the kobo. Shown once the payroll is locked. */
-export function TieOutPanel({ ctx, run, figures, paymentState }: { ctx: Ctx; run: Run; figures: TieOutFigureSet; paymentState: PaymentState }) {
+export function TieOutPanel({ ctx, run, figures, paymentState, twoStage }: { ctx: Ctx; run: Run; figures: TieOutFigureSet; paymentState: PaymentState; twoStage: boolean }) {
   const tied = runStatusRank(run.status) >= runStatusRank("RECONCILED");
-  const canRecord = can(ctx.role, "payment.manage") && !tied && isRunFrom(run.status, "LOCKED");
+  const canRecord = can(ctx.role, twoStage ? "payroll.reconcile" : "payment.manage") && !tied && isRunFrom(run.status, "LOCKED") && (!twoStage || run.prePaymentReconciledAt !== null);
+  const canCertify = twoStage && can(ctx.role, "payroll.reconcile") && run.status === "LOCKED" && run.prePaymentReconciledAt === null;
   const row = (label: string, k: Kobo | null, note?: string) => (
     <TR>
       <TD>{label}</TD>
@@ -49,9 +50,28 @@ export function TieOutPanel({ ctx, run, figures, paymentState }: { ctx: Ctx; run
         <TBody>
           {row("Payslips (net pay of every employee)", figures.payslips)}
           {row("Ledger (net salaries payable)", figures.ledger)}
-          {row("Bank (payments in the payment batches)", figures.bank)}
+          {row(twoStage ? "Bank (payments proved paid by a bank statement or the bank's reference)" : "Bank (payments in the payment batches)", figures.bank)}
         </TBody>
       </Table>
+      {twoStage && (
+        <div className="mt-3 text-sm">
+          {run.prePaymentReconciledAt ? (
+            <p>
+              Reconciled <b>before payment</b> by <b>{run.prePaymentReconciledBy}</b> on {fmtDate(run.prePaymentReconciledAt)}. The tie-out below is the second stage, after payment, and needs proof that the money was paid.
+            </p>
+          ) : (
+            <p className="text-amber-800">Not yet reconciled before payment. No payment batch can be released until someone who did not prepare, submit or approve this payroll certifies it.</p>
+          )}
+          {canCertify && (
+            <div className="mt-2">
+              <ActionButton action={certifyPrePaymentAction.bind(null, run.id)} variant="outline">
+                Certify reconciled before payment
+              </ActionButton>
+              <p className="mt-1 text-xs text-muted-foreground">Checks the payslips, the ledger and the payments line by line, and the bank file. Every attempt is written to the audit log.</p>
+            </div>
+          )}
+        </div>
+      )}
       {!tied && figures.problems.length > 0 && (
         <ul className="mt-3 list-disc pl-5 text-sm text-amber-800">
           {figures.problems.map((p) => (

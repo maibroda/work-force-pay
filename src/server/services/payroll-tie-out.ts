@@ -15,6 +15,7 @@ import { koboToString, sumKobo, toKobo, type Kobo } from "@/lib/money-exact";
 import { derivePaymentState, type PaymentState } from "@/lib/payroll/payment-state";
 import { compareTieOut, type TieOutResult } from "@/lib/payroll/tie-out";
 import { isRunFrom, runStatusRank } from "@/lib/run-status";
+import { evidencedPaid, fileProblem, lineProblems, prePaymentCertifierProblem, type OutcomeLike } from "@/lib/payroll/prepayment";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { recordRunStatus } from "./run-status";
@@ -22,6 +23,8 @@ import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
 import { completeWaiverFollowUps } from "./reconciliation-follow-up";
 import { payrollReviewRequired } from "./payroll-controls";
 import { payrollControlStaff } from "./payroll-staff";
+import { assertMatchesApproval, openHoldsOf } from "./payment-integrity";
+import { twoStageApplies } from "./prepayment-gate";
 
 const NOT_FOUND = "Payroll run not found.";
 const naira = (k: Kobo) => `₦${koboToString(k)}`;
@@ -41,7 +44,7 @@ export type TieOutFigureSet = {
 };
 
 /** The three figures for one payroll of this company, read now. Nothing is stored. */
-export async function tieOutFigures(orgId: string, runId: string, client: Tx | typeof db = db): Promise<TieOutFigureSet> {
+export async function tieOutFigures(orgId: string, runId: string, client: Tx | typeof db = db, opts: { evidenced?: boolean } = {}): Promise<TieOutFigureSet> {
   const run = await client.payrollRun.findFirst({ where: { id: runId, organizationId: orgId }, select: { id: true, status: true } });
   if (!run) throw new BusinessError(NOT_FOUND);
 
@@ -64,7 +67,7 @@ export async function tieOutFigures(orgId: string, runId: string, client: Tx | t
   // The bank: what the payment batches instruct to be paid.
   const batches = await client.paymentBatch.findMany({
     where: { runId, organizationId: orgId },
-    select: { totalAmount: true, transactions: { select: { amount: true, retries: { select: { id: true }, take: 1 } } } },
+    select: { totalAmount: true, transactions: { select: { id: true, amount: true, status: true, retries: { select: { id: true }, take: 1 } } } },
   });
   let bank: Kobo | null = null;
   if (!batches.length) problems.push("No payment batches have been made for this payroll yet, so there is no bank figure to compare.");
@@ -73,9 +76,24 @@ export async function tieOutFigures(orgId: string, runId: string, client: Tx | t
     const standing = batches.flatMap((b) => b.transactions.filter((t) => t.retries.length === 0));
     const replaced = batches.flatMap((b) => b.transactions.filter((t) => t.retries.length > 0));
     bank = sumKobo(standing.map((t) => toKobo(t.amount)));
+    if (opts.evidenced) {
+      // after payment (payroll controls P6): the bank figure is what is PROVED paid, not what was instructed. A payment marked paid with its batch is not proof.
+      const events = await client.paymentOutcomeEvent.findMany({ where: { transactionId: { in: standing.map((t) => t.id) } }, select: { transactionId: true, outcome: true, source: true, evidence: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+      const byTxn = new Map<string, OutcomeLike[]>();
+      for (const e of events) byTxn.set(e.transactionId, [...(byTxn.get(e.transactionId) ?? []), e]);
+      const notPaid = standing.filter((t) => t.status !== "PAID");
+      const unproved = standing.filter((t) => t.status === "PAID" && !evidencedPaid(byTxn.get(t.id) ?? []));
+      if (notPaid.length) problems.push(`${notPaid.length} payment${notPaid.length === 1 ? " is" : "s are"} still outstanding, failed or rejected, so the payroll cannot be reconciled after payment yet.`);
+      if (unproved.length)
+        problems.push(`${unproved.length} paid payment${unproved.length === 1 ? " has" : "s have"} no bank evidence yet: load the bank statement, or confirm each with the bank's own reference. Marking a batch paid is not evidence.`);
+      const proved = standing.filter((t) => !notPaid.includes(t) && !unproved.includes(t));
+      if (notPaid.length || unproved.length) bank = null;
+      else bank = sumKobo(proved.map((t) => toKobo(t.amount)));
+    }
+    const standingTotal = sumKobo(standing.map((t) => toKobo(t.amount)));
     const headers = (sumKobo(batches.map((b) => toKobo(b.totalAmount))) - sumKobo(replaced.map((t) => toKobo(t.amount)))) as Kobo;
-    if (headers !== bank) {
-      const damaged = `The payment batch totals (${naira(headers)}) do not equal the payments inside them (${naira(bank)}).`;
+    if (headers !== standingTotal) {
+      const damaged = `The payment batch totals (${naira(headers)}) do not equal the payments inside them (${naira(standingTotal)}).`;
       problems.push(damaged);
       structural.push(damaged);
     }
@@ -105,8 +123,11 @@ export async function paymentStateOfRun(orgId: string, runId: string, client: Tx
  */
 export async function recordTieOut(ctx: Ctx, runId: string) {
   assertCan(ctx, "payment.manage");
-  const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, select: { id: true, status: true } });
+  const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId }, select: { id: true, status: true, approvedFingerprint: true, prePaymentReconciledAt: true } });
   if (!run) throw new BusinessError(NOT_FOUND);
+  // payroll controls P6: where the two stages apply this is stage 2 (after payment): it needs the reconcile right, the stage-1 certificate and proof that every payment was paid
+  const stage2 = await twoStageApplies(ctx.orgId, run);
+  if (stage2) assertCan(ctx, "payroll.reconcile");
   if (runStatusRank(run.status) > runStatusRank("RECONCILED")) throw new BusinessError("This payroll is archived. Reopen the accounting period it was closed in, with a reason, to change it.");
   if (runStatusRank(run.status) >= runStatusRank("RECONCILED")) throw new BusinessError("This payroll has already been tied out.");
   // not yet tied out (checked above) and posted: that is Locked or Paid, whichever the payment has reached
@@ -114,6 +135,8 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
 
   // an open critical finding (suspected fraud, a duplicate payment...) blocks reconciliation, even when the three figures agree
   await assertNoOpenCriticalFindings(ctx.orgId, runId);
+  if (stage2 && !run.prePaymentReconciledAt)
+    throw new BusinessError("This payroll was never certified as reconciled before payment, so it cannot be reconciled after payment. Someone independent has to certify the figures before payment first.");
 
   // Separation of duties (the founder's decision of 2026-12-11): whoever released a payment of this payroll cannot certify its reconciliation. Where payroll controls are on. The one
   // exception is the company's only eligible payroll user, who has nobody else to ask: allowed, and recorded as certified by the releaser.
@@ -127,7 +150,7 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
     }
   }
 
-  const first = await tieOutFigures(ctx.orgId, runId);
+  const first = await tieOutFigures(ctx.orgId, runId, db, { evidenced: stage2 });
   if (first.problems.length) {
     await logAudit(ctx, {
       action: "PAYROLL_TIEOUT_DIFFERENCE",
@@ -142,7 +165,7 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
   await db.$transaction(async (tx) => {
     // read again inside the transaction, so what is recorded is what was found equal at the moment of recording
     await assertNoOpenCriticalFindings(ctx.orgId, runId, tx);
-    const f = await tieOutFigures(ctx.orgId, runId, tx);
+    const f = await tieOutFigures(ctx.orgId, runId, tx, { evidenced: stage2 });
     if (f.problems.length || f.ledger === null || f.bank === null) throw new BusinessError(`The figures changed while the payroll was being tied out. ${f.problems.join(" ")}`.trim());
     const moved = await tx.payrollRun.updateMany({
       where: { id: runId, organizationId: ctx.orgId, status: run.status },
@@ -163,6 +186,91 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
     await logAudit(
       ctx,
       { action: "PAYROLL_TIED_OUT", entity: "PayrollRun", entityId: runId, newValue: { payslips: koboToString(f.payslips), ledger: koboToString(f.ledger), bank: koboToString(f.bank), ...(releaserCertified ? { releaserCertified: true } : {}) } },
+      tx,
+    );
+  });
+}
+
+/**
+ * STAGE 1 of the two-stage reconciliation: certifies that, BEFORE any payment is released, the payslips, the ledger and the payments about to be made agree to the kobo, in total and line
+ * by line, and that the bank payment file (if one is made, or where the company pays by file) holds the same people and amount. By someone who did not prepare, submit or approve the payroll.
+ * It records who and when on the payroll and writes it to the audit log; the payroll's status does not change. Until it is done no batch can be released (markBatchPaid).
+ */
+export async function certifyPrePayment(ctx: Ctx, runId: string) {
+  assertCan(ctx, "payroll.reconcile");
+  const run = await db.payrollRun.findFirst({ where: { id: runId, organizationId: ctx.orgId } });
+  if (!run) throw new BusinessError(NOT_FOUND);
+  if (!(await twoStageApplies(ctx.orgId, run)))
+    throw new BusinessError("Reconciliation before payment applies only where payroll controls are on and the payroll was approved under them. This payroll is reconciled in one step, after payment.");
+  if (run.prePaymentReconciledAt) throw new BusinessError("This payroll has already been certified as reconciled before payment.");
+  if (run.status !== "LOCKED") throw new BusinessError("Only a locked payroll that has not been paid can be certified before payment.");
+  const batchCount = await db.paymentBatch.count({ where: { runId, organizationId: ctx.orgId } });
+  if (!batchCount) throw new BusinessError("There are no payment batches yet. Make the payment batches first so they can be checked.");
+  if (await db.paymentBatch.count({ where: { runId, organizationId: ctx.orgId, paidAt: { not: null } } }))
+    throw new BusinessError("A payment batch of this payroll has already been released, so it is too late to certify it before payment.");
+
+  // who: not the person who prepared, submitted or approved it. The one exception is the company's only payroll user, who has nobody else to ask: allowed and recorded.
+  let soleUser = false;
+  const separation = prePaymentCertifierProblem(ctx.userId, { preparedByUserIds: run.preparedByUserIds, submittedByUserId: run.submittedByUserId, approvedByUserId: run.approvedByUserId });
+  if (separation) {
+    const staff = await payrollControlStaff(ctx.orgId);
+    if (!(staff.length === 1 && staff[0].id === ctx.userId)) throw new BusinessError(separation);
+    soleUser = true;
+  }
+
+  await assertNoOpenCriticalFindings(ctx.orgId, runId);
+  const holds = await openHoldsOf(db, ctx.orgId, runId);
+  if (holds.length) throw new BusinessError(`This payroll has ${holds.length} open payment hold${holds.length === 1 ? "" : "s"}. Each has to be looked at and released first.`);
+  await assertMatchesApproval(ctx, run, "batches");
+
+  const figures = await tieOutFigures(ctx.orgId, runId);
+  const problems = [...figures.problems];
+  const records = await db.payrollRecord.findMany({ where: { runId, organizationId: ctx.orgId }, select: { id: true, netPay: true } });
+  const standing = await db.paymentTransaction.findMany({ where: { organizationId: ctx.orgId, batch: { runId }, retries: { none: {} } }, select: { recordId: true, amount: true, employee: { select: { employeeNumber: true } } } });
+  const payLines = standing.map((t) => ({ recordId: t.recordId, amountKobo: toKobo(t.amount) }));
+  problems.push(...lineProblems(records.map((r) => ({ recordId: r.id, netKobo: toKobo(r.netPay) })), payLines));
+
+  // the bank payment file: the latest one made for this payroll must hold the same people and amount (plus those left out of it, who are paid another way). A file is required
+  // where this company has already paid another payroll by file.
+  const latest = await db.paymentFileExport.findFirst({ where: { runId, organizationId: ctx.orgId }, orderBy: { createdAt: "desc" } });
+  const usesFiles = (await db.paymentFileExport.count({ where: { organizationId: ctx.orgId, runId: { not: runId } } })) > 0;
+  const paymentsTotal = sumKobo(payLines.map((p) => p.amountKobo));
+  let file = null;
+  if (latest) {
+    const left = new Set((Array.isArray(latest.excluded) ? latest.excluded : []).map((x) => String((x as { employeeNumber?: unknown }).employeeNumber ?? "")));
+    const leftOut = standing.filter((t) => left.has(t.employee.employeeNumber));
+    file = { rows: latest.rowCount, totalKobo: toKobo(latest.totalAmount), leftOutCount: left.size, leftOutKobo: sumKobo(leftOut.map((t) => toKobo(t.amount))) };
+  }
+  const fileIssue = fileProblem(file, { count: payLines.length, totalKobo: paymentsTotal }, usesFiles);
+  if (fileIssue) problems.push(fileIssue);
+
+  if (problems.length) {
+    await logAudit(ctx, {
+      action: "PAYROLL_PREPAYMENT_DIFFERENCE",
+      entity: "PayrollRun",
+      entityId: runId,
+      newValue: { payslipsKobo: figures.payslips, ledgerKobo: figures.ledger, paymentsKobo: paymentsTotal, lines: payLines.length },
+      reason: problems.join(" "),
+    });
+    throw new BusinessError(`This payroll cannot be certified before payment. ${problems.join(" ")}`);
+  }
+  const ledger = figures.ledger;
+  if (ledger === null) throw new BusinessError("This payroll has not been posted to the ledger.");
+
+  await db.$transaction(async (tx) => {
+    const moved = await tx.payrollRun.updateMany({
+      where: { id: runId, organizationId: ctx.orgId, status: "LOCKED", prePaymentReconciledAt: null },
+      data: { prePaymentReconciledBy: ctx.name, prePaymentReconciledByUserId: ctx.userId, prePaymentReconciledAt: new Date() },
+    });
+    if (moved.count !== 1) throw new BusinessError("The payroll changed while it was being certified. Open it again.");
+    await logAudit(
+      ctx,
+      {
+        action: "PAYROLL_PREPAYMENT_CERTIFIED",
+        entity: "PayrollRun",
+        entityId: runId,
+        newValue: { payslips: koboToString(figures.payslips), ledger: koboToString(ledger), payments: koboToString(paymentsTotal), lines: payLines.length, file: Boolean(file), ...(soleUser ? { soleUser: true } : {}) },
+      },
       tx,
     );
   });

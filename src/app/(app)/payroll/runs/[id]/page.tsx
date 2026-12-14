@@ -17,6 +17,7 @@ import { findingsForRun } from "@/server/services/reconciliation-findings";
 import { materialityThreshold, tieOutGap } from "@/lib/payroll/reconciliation-waiver";
 import { liveExceptionForRun, soleOperatorEligibility } from "@/server/services/sole-operator";
 import { paymentStateOfRun, tieOutFigures } from "@/server/services/payroll-tie-out";
+import { twoStageApplies } from "@/server/services/prepayment-gate";
 import { mayReviewOwnPayroll } from "@/server/services/payroll-staff";
 import { PayslipDelivery } from "./payslip-delivery";
 import { ClientApprovalPanel } from "./client-approval-panel";
@@ -78,7 +79,9 @@ export default async function RunPage({
   const waitingDays = await attendanceWaiting(ctx.orgId, run.period.startDate, run.period.endDate); // zero unless the company requires attendance approval
   const controlPolicy = recon && can(ctx.role, "settings.manage") ? { policy: recon.policy, reconciliationRequired: recon.reconciliationRequired } : null;
   const posted = isRunFrom(run.status, "LOCKED");
-  const tieFigures = posted ? await tieOutFigures(ctx.orgId, id) : null;
+  // payroll controls P6: where the two stages apply the bank figure shown is what is PROVED paid, and stage 1 has to be certified before payment
+  const twoStage = posted ? await twoStageApplies(ctx.orgId, run) : false;
+  const tieFigures = posted ? await tieOutFigures(ctx.orgId, id, undefined, { evidenced: twoStage }) : null;
   const payState = posted ? await paymentStateOfRun(ctx.orgId, id) : null;
   const soleException = await liveExceptionForRun(ctx.orgId, id);
   const runWaiver = posted ? await liveWaiverForRun(ctx.orgId, id) : null;
@@ -295,7 +298,7 @@ export default async function RunPage({
           that accounting period, with a reason: it then goes back to the status it had. A correction after that is a separate payroll run, never an edit of this one.
         </p>
       )}
-      {tieFigures && payState && <TieOutPanel ctx={ctx} run={run} figures={tieFigures} paymentState={payState} />}
+      {tieFigures && payState && <TieOutPanel ctx={ctx} run={run} figures={tieFigures} paymentState={payState} twoStage={twoStage} />}
       {tieFigures && (
         <WaiverPanel
           ctx={ctx}
