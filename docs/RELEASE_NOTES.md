@@ -2,7 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Not yet merged (branch min-wage-1b-b, ONE migration: 20270217090000_minimum_wage_rule; NOT applied to the dev database): the minimum wage in the rule library (bulk onboarding 3b, slice 1b-B)
+## Not yet merged (branch min-wage-1b-d1, ONE migration: 20270218090000_minimum_wage_setting_change; NOT applied to the dev database): the minimum wage setting and its second person, service only (bulk onboarding 3b, slice 1b-D1)
+
+- A company's "the statutory minimum wage applies" setting (default ON) can now be changed only through a record. **Switching it OFF** is asked for by someone with the settings right, with a reason of at least 20 characters, and applied only when a **different person who holds the new right `minimumwage.setting.approve`** approves; **switching it back ON** is direct, with a reason. Every attempt is kept, declined ones too; two people deciding at once cannot both win.
+- **Who holds what:** the settings right is held only by the Company Administrator and the platform administrator, so a second Company Administrator is needed to approve; a company with one administrator cannot switch the requirement off. The new approve right is the Company Administrator's by default and **never the platform administrator's**; a custom role can grant it to a named person.
+- The audit log gets four actions (requested, approved, declined, switched on) that carry ids and the new value, never the typed reasons.
+- **Nothing changes for payroll:** nothing reads the setting yet (the gate, slice 1b-C). No screen yet (slice 1b-D2).
+- **Migration:** one table and one enum, with checks (reason length, a decider on every decision, the asker cannot decide their own switch-off) and one waiting request per company. `down.sql` refuses to run while any record exists. Rehearsed on a scratch copy of the seeded test database.
+- Tests: 18 new integration tests (`tests/integration/minimum-wage-setting.test.ts`). Explain-back: docs/plans/minimum-wage-1b-d1-explain-back.md.
+
+## Merged in #364 (branch min-wage-1b-b, ONE migration: 20270217090000_minimum_wage_rule; NOT applied to the dev database): the minimum wage in the rule library (bulk onboarding 3b, slice 1b-B)
 
 - The statutory minimum wage can now be held as data in the bureau's rule library: entered by the bureau (`createMinimumWageRule`), proposed with a source, **signed by HR and Finance (neither the proposer)**, and published as an exact copy into each client's own tables; a client onboarded later starts with the published copy. A rule **cannot be signed until the pay components that count are confirmed** (founder decision, 2026-12-13). A figure, state amount or component changed after proposing or signing makes the next signature or the publication refuse. A client cannot enter or change it.
 - **Nothing changes for payroll.** The gate still asks for PAYE, pension and employer contributions only, so no company is blocked by the minimum wage yet (slice 1b-C, only on the founder's word). Nothing reads the new company setting `minimumWageApplies` (default ON), and nothing can change it yet: the change needs a reason, an audit entry and a second authorised person, built with the screens (slice 1b-D) and before the gate reads it.
