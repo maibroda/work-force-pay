@@ -316,9 +316,23 @@ export async function publishRelease(ctx: Ctx, releaseId: string, clientIds?: st
   const rel = await db.ruleRelease.findFirst({ where: { id: releaseId, bureauOrganizationId: bureau.id }, include: { verifications: true } });
   if (!rel) throw new BusinessError("Rule release not found.");
   if (rel.status !== "VERIFIED" && rel.status !== "PUBLISHED") throw new BusinessError("Only a rule release verified by both HR and Finance can be published.");
-  const master = await loadMaster(db, bureau.id, rel.kind, rel.ruleId);
+  let master = await loadMaster(db, bureau.id, rel.kind, rel.ruleId);
   if (!master || fingerprintOf(master) !== rel.checksum || rel.verifications.some((x) => x.checksum !== rel.checksum))
     throw new BusinessError("The rule in the bureau's tables no longer matches what was verified, so it can't be published. Withdraw this release and propose it again.");
+
+  // A first PAYE rule is saved as a DRAFT (switched off). Publishing is the moment it goes live: both signatures are in and it still matches what they signed, so it is switched on here, in the
+  // bureau's own tables, before it is copied to the clients (docs/plans/first-paye-setup.md). It is never switched on by anything else.
+  if (master.kind === "TAX" && !master.row.active) {
+    const m = master.row;
+    const clash = await db.taxRule.findFirst({
+      where: { organizationId: bureau.id, active: true, id: { not: m.id }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gte: m.effectiveFrom } }] }, ...(m.effectiveTo ? [{ effectiveFrom: { lte: m.effectiveTo } }] : [])] },
+      select: { version: true },
+    });
+    if (clash) throw new BusinessError(`The bureau now has another active PAYE rule (version ${clash.version}) in force on some of the same days, so this draft cannot be switched on. Withdraw this release.`);
+    await db.taxRule.update({ where: { id: m.id }, data: { active: true } });
+    await logAudit({ ...ctx, orgId: bureau.id }, { action: "TAX_RULE_ACTIVATED", entity: "TaxRule", entityId: m.id, newValue: { label: rel.label, version: m.version, effectiveFrom: iso(m.effectiveFrom), releaseId: rel.id, verifiedBy: rel.verifications.map((x) => ({ slot: x.slot, name: x.verifierName })) } });
+    master = { ...master, row: { ...m, active: true } };
+  }
 
   const clients = await db.organization.findMany({
     where: { bureauOrganizationId: bureau.id, ...(clientIds?.length ? { id: { in: clientIds } } : {}), engagement: { status: { not: "ENDED" } }, rulePublications: { none: { releaseId } } },
@@ -419,7 +433,8 @@ export async function getRelease(ctx: Ctx, releaseId: string) {
 export async function startingRuleIds(tx: Tx, bureauId: string): Promise<Set<string>> {
   const today = new Date(iso(new Date()) + "T00:00:00Z");
   const [tax, pension, employer, minimumWage, releases] = await Promise.all([
-    tx.taxRule.findMany({ where: { organizationId: bureauId }, select: { id: true, effectiveFrom: true } }),
+    // a switched-off PAYE rule is a draft awaiting verification: it is never handed to a new client
+    tx.taxRule.findMany({ where: { organizationId: bureauId, active: true }, select: { id: true, effectiveFrom: true } }),
     tx.pensionRule.findMany({ where: { organizationId: bureauId }, select: { id: true, effectiveFrom: true } }),
     tx.employerCostRule.findMany({ where: { organizationId: bureauId }, select: { id: true, effectiveFrom: true } }),
     tx.minimumWageRule.findMany({ where: { organizationId: bureauId }, select: { id: true, effectiveFrom: true } }),

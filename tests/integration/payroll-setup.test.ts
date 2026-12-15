@@ -287,6 +287,9 @@ describe("filling a gap in the dates a rule book covers", () => {
 
   it("a blank end date is the ordinary new version, as before", async () => {
     const { orgId, admin } = await company(true);
+    // exactly one open rule to start from (the copied demo rules vary with whatever other tests have done to the demo company)
+    await db.payrollRule.deleteMany({ where: { organizationId: orgId } });
+    await db.payrollRule.create({ data: { organizationId: orgId, version: "base", effectiveFrom: d("2020-01-01") } });
     await createPayrollRule(admin, { ...payrollRule(`${Y}-09-01`), effectiveTo: "" });
     const rows = await db.payrollRule.findMany({ where: { organizationId: orgId }, orderBy: { effectiveFrom: "asc" } });
     expect(rows).toHaveLength(2);

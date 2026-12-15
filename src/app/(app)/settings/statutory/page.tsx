@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { listPensionRules, listTaxRules } from "@/server/services/statutory";
@@ -28,6 +29,11 @@ export default async function StatutoryPage({ searchParams }: { searchParams: Pr
         title="Statutory rules"
         description="PAYE and pension rules are versioned data. A change creates a new version and end-dates the old one; historic payroll keeps the version it used."
       />
+      {tax.length === 0 && (
+        <p className="mb-3 rounded border px-3 py-2 text-sm">
+          No PAYE rule has been set up for this company. <Link className="underline" href="/settings/statutory/setup-paye">Set up PAYE</Link>.
+        </p>
+      )}
       <Section title="PAYE rule versions" flush>
         <Table>
           <THead>
