@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-331 tables and 244 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+332 tables and 245 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -109,6 +109,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | taxRules | → TaxRule[] |  |  |
 | pensionRules | → PensionRule[] |  |  |
 | minimumWageRules | → MinimumWageRule[] |  |  |
+| minimumWageSettingChanges | → MinimumWageSettingChange[] |  |  |
 | payrollRules | → PayrollRule[] |  |  |
 | employerCostRules | → EmployerCostRule[] |  |  |
 | paymentBatches | → PaymentBatch[] |  |  |
@@ -3259,6 +3260,26 @@ The statutory minimum wage, one effective-dated version per row (bulk onboarding
 | createdByUserId | String |  |  |
 | createdAt | DateTime |  |  |
 | stateAmounts | → MinimumWageStateAmount[] |  |  |
+
+### MinimumWageSettingChange
+
+A request to change a company's "the statutory minimum wage applies" setting, and the record of every change (bulk onboarding 3b, slice 1b-D1). Switching it OFF is asked for here and applied only when a DIFFERENT person who holds the right to approve decides; switching it back ON is direct and is recorded here as APPLIED. Every attempt is kept, declined ones too. Reasons live on this record, never in the audit log.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| requestedApplies | Boolean | yes | The value the setting is asked to take: false = switch the requirement OFF, true = switch it back ON. |
+| status | MinimumWageChangeStatus |  |  |
+| reason | String | yes |  |
+| requestedBy | String | yes |  |
+| requestedByUserId | String | yes |  |
+| requestedAt | DateTime |  |  |
+| decidedBy | String |  |  |
+| decidedByUserId | String |  |  |
+| decidedAt | DateTime |  |  |
+| decisionReason | String |  |  |
 
 ### MinimumWageStateAmount
 
@@ -8730,6 +8751,12 @@ The two sign-offs a statutory rate change needs before it reaches any client: on
 The follow-up of a compliance finding in a payroll (piece G4). For tracking only: none of them clears the finding.
 
 `OPEN`, `IN_PROGRESS`, `WAITING_FOR_ADVICE`, `ACTION_TAKEN`
+
+### MinimumWageChangeStatus
+
+REQUESTED waits for a second person; APPLIED = the setting was changed (approved, or switched back on directly); DECLINED = the approver said no.
+
+`REQUESTED`, `APPLIED`, `DECLINED`
 
 ### InvoiceDeductionType
 

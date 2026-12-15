@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch min-wage-1b-d1, ONE migration: 20270218090000_minimum_wage_setting_change; NOT applied to the dev database): the minimum wage setting and its second person, service only (bulk onboarding 3b, slice 1b-D1)
+
+- A company's "the statutory minimum wage applies" setting (default ON) can now be changed only through a record. **Switching it OFF** is asked for by someone with the settings right, with a reason of at least 20 characters, and applied only when a **different person who holds the new right `minimumwage.setting.approve`** approves; **switching it back ON** is direct, with a reason. Every attempt is kept, declined ones too; two people deciding at once cannot both win.
+- **Who holds what:** the settings right is held only by the Company Administrator and the platform administrator, so a second Company Administrator is needed to approve; a company with one administrator cannot switch the requirement off. The new approve right is the Company Administrator's by default and **never the platform administrator's**; a custom role can grant it to a named person.
+- The audit log gets four actions (requested, approved, declined, switched on) that carry ids and the new value, never the typed reasons.
+- **Nothing changes for payroll:** nothing reads the setting yet (the gate, slice 1b-C). No screen yet (slice 1b-D2).
+- **Migration:** one table and one enum, with checks (reason length, a decider on every decision, the asker cannot decide their own switch-off) and one waiting request per company. `down.sql` refuses to run while any record exists. Rehearsed on a scratch copy of the seeded test database.
+- Tests: 18 new integration tests (`tests/integration/minimum-wage-setting.test.ts`). Explain-back: docs/plans/minimum-wage-1b-d1-explain-back.md.
+
 ## Not yet merged (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
 
 **What changed for you.** A bureau with no PAYE rule now has a guided screen, Settings, Statutory rules, Set up PAYE (also linked from the Payroll setup card). Six steps: the source and legal basis, the effective date, the schedule (bands, reliefs, exemptions and filing dates, typed as lines), a check, a sample month, and save as a draft.
@@ -36,7 +45,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **Tests.** 21 new (8 unit on the rules, 13 integration): all missing, only some missing, starts later, ended, PAYE switched off, agreement with the payroll's own lookups in seven situations, one company never looks ready because of another's rules, a payroll officer is refused the save, read-only (no rule or audit row changes), the saved rule makes the company ready and the payroll starts. Four mutation checks (no pre-check; end date exclusive; no company filter; PAYE active flag ignored) each failed 2 to 6 tests. Typecheck and eslint clean.
 
-## Not yet merged (branch min-wage-1b-b, ONE migration: 20270217090000_minimum_wage_rule; NOT applied to the dev database): the minimum wage in the rule library (bulk onboarding 3b, slice 1b-B)
+## Merged in #364 (branch min-wage-1b-b, ONE migration: 20270217090000_minimum_wage_rule; NOT applied to the dev database): the minimum wage in the rule library (bulk onboarding 3b, slice 1b-B)
 
 - The statutory minimum wage can now be held as data in the bureau's rule library: entered by the bureau (`createMinimumWageRule`), proposed with a source, **signed by HR and Finance (neither the proposer)**, and published as an exact copy into each client's own tables; a client onboarded later starts with the published copy. A rule **cannot be signed until the pay components that count are confirmed** (founder decision, 2026-12-13). A figure, state amount or component changed after proposing or signing makes the next signature or the publication refuse. A client cannot enter or change it.
 - **Nothing changes for payroll.** The gate still asks for PAYE, pension and employer contributions only, so no company is blocked by the minimum wage yet (slice 1b-C, only on the founder's word). Nothing reads the new company setting `minimumWageApplies` (default ON), and nothing can change it yet: the change needs a reason, an audit entry and a second authorised person, built with the screens (slice 1b-D) and before the gate reads it.
@@ -1421,6 +1430,7 @@ Nothing visible changes for anyone yet: nothing sets the new status or the new p
 - **Personal data:** a person's entries and their replies are part of the **copy of their data** they can ask for (never an entry voided as a mistake), and when an employee is **erased** the words in every entry, reply and void reason are removed (the shape stays: that an entry existed, its kind and date; the audit log is untouched). **Audit:** every step by ids only, never what a note, reply or reason says.
 - **Migration (reversible):** one enum and one new table. Round-tripped (up, down, up) on a copy of the seeded database: employees unchanged, schema identical. Explain-back note: `docs/plans/continuous-feedback-explain-back.md`.
 - Tests (written first): `tests/unit/feedback.test.ts` (8), `tests/integration/feedback.test.ts` (17, including the copy of their data and the erasure); the navigation tests list the three new pages. **Not built (listed in the plan):** peer and client feedback, requests for feedback, notifications, links to a KPI or criterion, and any analytics.
+
 ## Merged in #164 (one migration: 20261129090000_performance_improvement_plans)
 
 - **Performance management, step (b): a structured performance improvement plan (PIP)** (the founder's go of 2026-11-07; plan: `docs/plans/performance-improvement-plan.md`). HR (**Improvement plans**, under Performance management) drafts a plan for one active employee: the **concerns**, **start and end dates**, a **plan owner** who reviews progress, and one or more **objectives** (the gap, the measurable target, the support the company gives, a due date). HR **submits** it; **a second person starts it**. The plan owner records a **review** at each milestone; the owner or HR **proposes an outcome** and **a second person approves it**.
