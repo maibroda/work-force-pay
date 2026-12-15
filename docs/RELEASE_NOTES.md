@@ -2,6 +2,19 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch industry-templates, NO migration): starter lists of job categories for your line of work (Phase G, first slice; plan docs/plans/industry-templates.md)
+
+**What changed for you.** On Employees, Employee categories there is a new section, "Start from a list for your line of work": Security services, Cleaning and facility services, Driver outsourcing, and Administrative and office staffing. Each shows its job names and how many it would add; one button adds them.
+- **Labels only.** A list is a code, a name and a one-line description. It has no pay, rate, percentage or term in it (a test fails if one ever does). Adding it can never change what anyone is paid.
+- **Nothing of yours is changed.** A category is skipped, and listed as skipped, if its code or its name is already there. Adding the same list twice adds nothing. Anything you add can be edited like any other category.
+- **Audited.** One audit entry says which list was added, which categories it created and which it skipped.
+- Needs the same permission as adding a category by hand (manage employees).
+- **Please check the lists.** The four lines of work and every name are suggestions of mine, not rules. Correct them and I will change them.
+- **Finding.** The audit asked where "guard" is assumed in logic: nowhere in logic (categories are your own rows). The word appears only in a few user-facing messages and an import example; I have not changed those.
+- Not included: salary structures, rates or leave policies per industry (they carry pay consequences and need your figures), and a guided new-company setup.
+
+**Tests.** 8 unit (lists well formed and labels-only; the plan skips by code or name, ignoring case; twice adds nothing), 9 integration (adds as ordinary categories with name and description, audited, idempotent, existing never changed, employees and rates untouched, permission, unknown list refused, company isolation, the page's preview writes nothing). Nine mutations caught (one slipped through at first and now has a test). Typecheck and lint clean; 270 unit, golden and related integration files passed. Not checked in a browser. The full local suite was not run.
+
 ## Not yet merged (branch navigation-redesign, NO migration): "What needs you" on the dashboard (Phase F, plan docs/plans/navigation-and-home.md)
 
 **What changed for you.** The top of the Dashboard now lists what is waiting on you, each as a sentence and a link: attendance days to approve, pay rate proposals to decide, bank, tax or pension change requests to decide, training requests waiting for HR, and open data access requests (with how many are overdue, shown first).
