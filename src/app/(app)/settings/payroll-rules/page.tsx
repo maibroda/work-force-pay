@@ -9,13 +9,16 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createPayrollRuleAction } from "@/app/actions/payroll";
 import { NHF_STANDARD_RATE_PCT } from "@/lib/payroll/standard-rates";
-import { startParam, startingPayrollRule, type PayrollRuleFormValues } from "@/lib/payroll/setup-readiness";
+import { nearestVersion, startParam, startingPayrollRule, type PayrollRuleFormValues } from "@/lib/payroll/setup-readiness";
 
 export default async function PayrollRulesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const ctx = await requirePage("payroll.view");
   const sp = await searchParams;
   const rules = await listPayrollRules(ctx);
-  const latest = rules[0];
+  const start = startParam(sp.start);
+  const end = startParam(sp.end);
+  // coming from the Payroll setup card: start the new version's values from the version nearest the gap, not from the newest
+  const latest = (start ? nearestVersion(rules, new Date(`${start}T00:00:00Z`)) : null) ?? rules[0];
   // A company with no payroll rule yet sees a form with SUGGESTED values (policy figures blank); nothing is saved until a person with the settings permission submits it.
   const r: PayrollRuleFormValues = latest
     ? {
@@ -39,7 +42,6 @@ export default async function PayrollRulesPage({ searchParams }: { searchParams:
         requirePayeState: latest.requirePayeState,
       }
     : startingPayrollRule(NHF_STANDARD_RATE_PCT);
-  const start = startParam(sp.start);
   return (
     <>
       <PageHeader
@@ -242,6 +244,7 @@ export default async function PayrollRulesPage({ searchParams }: { searchParams:
                 span: 3,
               },
               { name: "effectiveFrom", label: "Effective from", type: "date", required: true, defaultValue: start },
+              { name: "effectiveTo", label: "Effective to (only to fill a gap in the dates; leave blank otherwise)", type: "date", defaultValue: end, help: "Filled in when you came from the Payroll setup card: the last day no version covers. A version with an end date changes no other version and cannot reach a payroll that is already approved or locked." },
             ]}
             action={createPayrollRuleAction}
           />
