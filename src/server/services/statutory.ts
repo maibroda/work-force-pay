@@ -6,6 +6,7 @@ import { toKobo } from "@/lib/money-exact";
 import { overlappingVersion, validateTiming } from "@/lib/paye-dates";
 import { NHF_STANDARD_RATE_PCT } from "@/lib/payroll/standard-rates";
 import type { TaxRuleDef } from "@/lib/payroll/paye";
+import { fillProblem, type Labelled } from "@/lib/payroll/setup-readiness";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { assertNotBureauManaged } from "./rule-library";
@@ -233,6 +234,8 @@ export async function listTaxRules(ctx: Ctx) {
 
 const blankToNull = (v: unknown) => (v === "" || v === undefined || v === null ? null : v);
 const optionalNumber = z.preprocess(blankToNull, z.coerce.number().nullable());
+/** The last day of a version added to fill a gap: a blank box means the ordinary new version. */
+const optionalDate = z.preprocess((v) => (v === "" || v === null ? undefined : v), z.string().min(10).optional());
 
 export const taxRuleSchema = z.object({
   code: z.string().trim().min(2),
@@ -240,6 +243,8 @@ export const taxRuleSchema = z.object({
   version: z.string().trim().min(1),
   legalBasis: z.string().optional(),
   effectiveFrom: z.string().min(10),
+  /** Only to FILL A GAP: the last day of a version added inside dates no version covers (see fillProblem). Blank = the ordinary new version that follows the latest one. */
+  effectiveTo: optionalDate,
   /** PAYE filing dates and the late penalty: rule data from the adviser's verified values; blank = not set. */
   payeDueDay: optionalNumber.optional(),
   annualReturnMonth: optionalNumber.optional(),
@@ -289,8 +294,10 @@ export async function createTaxRuleVersion(ctx: Ctx, raw: z.input<typeof taxRule
   const timingProblems = validateTiming(timing);
   if (timingProblems.length) throw new BusinessError(timingProblems.join(" "));
   const from = d(v.effectiveFrom);
+  const toDate = v.effectiveTo ? d(v.effectiveTo) : null;
   return db.$transaction(async (tx) => {
-    const open = await tx.taxRule.findMany({
+    if (toDate) await assertFillFits(tx, ctx.orgId, (await tx.taxRule.findMany({ where: { organizationId: ctx.orgId, active: true }, select: { version: true, effectiveFrom: true, effectiveTo: true } })).map((r) => ({ label: `PAYE rule version ${r.version}`, from: r.effectiveFrom, to: r.effectiveTo })), from, toDate);
+    const open = toDate ? [] : await tx.taxRule.findMany({
       where: { organizationId: ctx.orgId, effectiveTo: null, active: true },
     });
     for (const r of open) {
@@ -316,6 +323,7 @@ export async function createTaxRuleVersion(ctx: Ctx, raw: z.input<typeof taxRule
         version: v.version,
         legalBasis: v.legalBasis,
         effectiveFrom: from,
+        effectiveTo: toDate,
         payeDueDay: timing.dueDay,
         annualReturnMonth: timing.annualReturnMonth,
         annualReturnDay: timing.annualReturnDay,
@@ -369,6 +377,7 @@ export const pensionRuleSchema = z.object({
   employerRate: z.coerce.number().min(0).max(100),
   pensionableCodes: z.array(z.string().min(2)).min(1),
   effectiveFrom: z.string().min(10),
+  effectiveTo: optionalDate,
 });
 
 export async function createPensionRule(ctx: Ctx, raw: z.input<typeof pensionRuleSchema>) {
@@ -376,8 +385,10 @@ export async function createPensionRule(ctx: Ctx, raw: z.input<typeof pensionRul
   await assertNotBureauManaged(db, ctx.orgId, "Pension rules");
   const v = pensionRuleSchema.parse(raw);
   const from = d(v.effectiveFrom);
+  const toDate = v.effectiveTo ? d(v.effectiveTo) : null;
   return db.$transaction(async (tx) => {
-    const open = await tx.pensionRule.findMany({ where: { organizationId: ctx.orgId, effectiveTo: null } });
+    if (toDate) await assertFillFits(tx, ctx.orgId, (await tx.pensionRule.findMany({ where: { organizationId: ctx.orgId }, select: { version: true, effectiveFrom: true, effectiveTo: true } })).map((r) => ({ label: `pension rule version ${r.version}`, from: r.effectiveFrom, to: r.effectiveTo })), from, toDate);
+    const open = toDate ? [] : await tx.pensionRule.findMany({ where: { organizationId: ctx.orgId, effectiveTo: null } });
     for (const r of open) {
       if (r.effectiveFrom >= from)
         throw new BusinessError("An open pension rule already starts on or after this date.");
@@ -394,6 +405,7 @@ export async function createPensionRule(ctx: Ctx, raw: z.input<typeof pensionRul
         employerRate: v.employerRate,
         pensionableCodes: v.pensionableCodes.map((c) => c.toUpperCase()),
         effectiveFrom: from,
+        effectiveTo: toDate,
       },
     });
     await logAudit(
@@ -409,6 +421,13 @@ export async function createPensionRule(ctx: Ctx, raw: z.input<typeof pensionRul
     );
     return rule;
   });
+}
+
+/** A version added to fill a gap must fit entirely in uncovered dates and must not reach an approved or locked period (see fillProblem). Throws one plain sentence. */
+async function assertFillFits(tx: Tx, orgId: string, existing: Labelled[], from: Date, to: Date) {
+  const periods = await tx.payrollPeriod.findMany({ where: { organizationId: orgId, status: { in: ["APPROVED", "LOCKED", "PAID", "CLOSED"] } }, select: { name: true, startDate: true, endDate: true } });
+  const problem = fillProblem(existing, periods.map((p) => ({ name: p.name, start: p.startDate, end: p.endDate })), from, to);
+  if (problem) throw new BusinessError(problem);
 }
 
 export async function listPayrollRules(ctx: Ctx) {
@@ -448,14 +467,24 @@ export const payrollRuleSchema = z.object({
   hourlyMinMonthlyPay: z.coerce.number().min(0).max(1_000_000_000).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 0.001, "Use naira and kobo: at most two decimal places.").default(0),
   requirePayeState: z.preprocess((v) => v === true || v === "true" || v === "on", z.boolean()).default(false),
   effectiveFrom: z.string().min(10),
+  effectiveTo: optionalDate,
 });
 
 export async function createPayrollRule(ctx: Ctx, raw: z.input<typeof payrollRuleSchema>) {
   assertCan(ctx, "settings.manage");
-  const v = payrollRuleSchema.parse(raw);
+  const { effectiveTo: toRaw, ...v } = payrollRuleSchema.parse(raw);
   if (!v.hourlyAverageWeekday && !v.hourlyAverageWeekend && !v.hourlyAverageHoliday) throw new BusinessError("At least one kind of day (weekday, weekend, public holiday) must count towards the average of earnings.");
   const from = d(v.effectiveFrom);
   return db.$transaction(async (tx) => {
+    if (toRaw) {
+      // fill a gap: a bounded version in dates no version covers; nothing existing is changed
+      const to = d(toRaw);
+      const all = await tx.payrollRule.findMany({ where: { organizationId: ctx.orgId }, select: { version: true, effectiveFrom: true, effectiveTo: true } });
+      await assertFillFits(tx, ctx.orgId, all.map((r) => ({ label: `payroll rule version ${r.version}`, from: r.effectiveFrom, to: r.effectiveTo })), from, to);
+      const filler = await tx.payrollRule.create({ data: { organizationId: ctx.orgId, ...v, effectiveFrom: from, effectiveTo: to } });
+      await logAudit(ctx, { action: "PAYROLL_RULE_CHANGE", entity: "PayrollRule", entityId: filler.id, oldValue: [], newValue: { ...filler, gapFill: true } }, tx);
+      return filler;
+    }
     const open = await tx.payrollRule.findMany({ where: { organizationId: ctx.orgId, effectiveTo: null } });
     for (const r of open) {
       if (r.effectiveFrom >= from)
@@ -501,14 +530,23 @@ export const employerCostRuleSchema = z.object({
   leaveRelieverPct: z.coerce.number().min(0).max(100),
   outsourcingLeaveAllowancePct: z.coerce.number().min(0).max(100),
   effectiveFrom: z.string().min(10),
+  effectiveTo: optionalDate,
 });
 
 /** Adds a NEW employer-cost rule version; the previous open version is end-dated, never edited. */
 export async function createEmployerCostRule(ctx: Ctx, raw: z.input<typeof employerCostRuleSchema>) {
   assertCan(ctx, "settings.manage");
-  const v = employerCostRuleSchema.parse(raw);
+  const { effectiveTo: toRaw, ...v } = employerCostRuleSchema.parse(raw);
   const from = d(v.effectiveFrom);
   return db.$transaction(async (tx) => {
+    if (toRaw) {
+      const to = d(toRaw);
+      const all = await tx.employerCostRule.findMany({ where: { organizationId: ctx.orgId }, select: { version: true, effectiveFrom: true, effectiveTo: true } });
+      await assertFillFits(tx, ctx.orgId, all.map((r) => ({ label: `employer cost rule version ${r.version}`, from: r.effectiveFrom, to: r.effectiveTo })), from, to);
+      const filler = await tx.employerCostRule.create({ data: { organizationId: ctx.orgId, ...v, effectiveFrom: from, effectiveTo: to } });
+      await logAudit(ctx, { action: "EMPLOYER_COST_RULE_CHANGE", entity: "EmployerCostRule", entityId: filler.id, oldValue: [], newValue: { ...filler, gapFill: true } }, tx);
+      return filler;
+    }
     const open = await tx.employerCostRule.findMany({
       where: { organizationId: ctx.orgId, effectiveTo: null },
     });

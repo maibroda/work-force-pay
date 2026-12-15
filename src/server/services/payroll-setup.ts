@@ -21,20 +21,20 @@ async function spansOf(client: Db, orgId: string) {
   return { TAX: tax.map(span), PENSION: pension.map(span), PAYROLL: payroll.map(span), EMPLOYER_COST: employer.map(span) };
 }
 
-export async function setupItemsFor(client: Db, orgId: string, date: Date): Promise<SetupItem[]> {
-  return setupItems(await spansOf(client, orgId), date);
+export async function setupItemsFor(client: Db, orgId: string, date: Date, floor: Date | null = null): Promise<SetupItem[]> {
+  return setupItems(await spansOf(client, orgId), date, floor);
 }
 
 /** For the Payroll pages: whoever may see payroll sees whether the company is ready for a payroll ending on this date. */
-export async function payrollSetupStatus(ctx: Ctx, date: Date) {
+export async function payrollSetupStatus(ctx: Ctx, date: Date, floor: Date | null = null) {
   assertCan(ctx, "payroll.view");
-  const items = await setupItemsFor(db, ctx.orgId, date);
+  const items = await setupItemsFor(db, ctx.orgId, date, floor);
   return { items, ready: setupReady(items) };
 }
 
 /** Throws one refusal naming every missing rule book, or returns when all four are in place. Used before a payroll is assembled. */
-export async function assertPayrollSetupReady(client: Db, orgId: string, date: Date, periodName: string | null): Promise<void> {
-  const text = setupRefusal(await setupItemsFor(client, orgId, date), periodName, date);
+export async function assertPayrollSetupReady(client: Db, orgId: string, date: Date, periodName: string | null, floor: Date | null = null): Promise<void> {
+  const text = setupRefusal(await setupItemsFor(client, orgId, date, floor), periodName, date);
   if (text) throw new BusinessError(text);
 }
 

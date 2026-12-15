@@ -132,7 +132,7 @@ async function assemble(
   opts: { runId?: string; supplementary?: boolean },
 ) {
   // Phase A: say, in one message, every rule book the company still lacks for this payroll date, before the first lookup fails on its own.
-  await assertPayrollSetupReady(db, ctx.orgId, period.endDate, periodName(period.year, period.month));
+  await assertPayrollSetupReady(db, ctx.orgId, period.endDate, periodName(period.year, period.month), period.startDate);
   const [tax, pension, rules, employerCosts] = await Promise.all([
     taxRuleFor(db, ctx.orgId, period.endDate),
     pensionRuleFor(db, ctx.orgId, period.endDate),

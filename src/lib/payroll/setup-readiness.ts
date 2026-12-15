@@ -5,7 +5,7 @@
  * one date, which of the four are in place and, for each that is not, why and where to fix it, in plain words. It mirrors the lookups in statutory.ts (an active PAYE rule; a start on
  * or before the date and no end, or an end on or after it) and changes no figure.
  */
-import { fmtDate } from "../dates";
+import { fmtDate, iso } from "../dates";
 
 export type SetupKind = "TAX" | "PENSION" | "PAYROLL" | "EMPLOYER_COST";
 export const SETUP_KINDS: readonly SetupKind[] = ["TAX", "PENSION", "PAYROLL", "EMPLOYER_COST"];
@@ -13,7 +13,9 @@ export const SETUP_KINDS: readonly SetupKind[] = ["TAX", "PENSION", "PAYROLL", "
 /** One version of a rule book. `active` only matters for PAYE rules (an inactive PAYE rule is never used). */
 export type Span = { from: Date; to: Date | null; active?: boolean };
 export type SetupState = "OK" | "MISSING" | "STARTS_LATER" | "ENDED" | "INACTIVE";
-export type SetupItem = { kind: SetupKind; name: string; state: SetupState; text: string; href: string; where: string };
+/** The exact days no version covers, from the first uncovered day to the day before the next version starts (null = no later version, so the new version simply follows the last one). */
+export type Gap = { from: Date; to: Date | null };
+export type SetupItem = { kind: SetupKind; name: string; state: SetupState; text: string; href: string; where: string; gap: Gap | null; fixHref: string };
 
 const NAMES: Record<SetupKind, string> = { TAX: "PAYE tax rule", PENSION: "Pension rule", PAYROLL: "Payroll rule", EMPLOYER_COST: "Employer cost rule" };
 const WHERE: Record<SetupKind, { href: string; where: string }> = {
@@ -30,29 +32,50 @@ export function covers(s: Span, date: Date): boolean {
   return day(s.from) <= day(date) && (s.to === null || day(s.to) >= day(date));
 }
 
-function itemFor(kind: SetupKind, all: readonly Span[], date: Date): SetupItem {
+const DAY = 86_400_000;
+const plusDays = (d: Date, n: number) => new Date(day(d) + n * DAY);
+
+/**
+ * The exact uncovered stretch around a date: from the day after the previous version ended (or, with none, the `floor`: the first day that may still be changed) to the day before the next
+ * version starts. Never earlier than `floor`. Null when a version covers the date.
+ */
+export function coverageGap(spans: readonly Span[], date: Date, floor: Date | null = null): Gap | null {
+  if (spans.some((s) => covers(s, date))) return null;
+  const before = spans.filter((s) => s.to !== null && day(s.to) < day(date));
+  const after = spans.filter((s) => day(s.from) > day(date));
+  let from = before.length ? plusDays(before.reduce((a, b) => (day(a.to!) >= day(b.to!) ? a : b)).to!, 1) : (floor ?? date);
+  if (floor && day(from) < day(floor)) from = floor;
+  const next = after.length ? after.reduce((a, b) => (day(a.from) <= day(b.from) ? a : b)) : null;
+  return { from, to: next ? plusDays(next.from, -1) : null };
+}
+
+const range = (g: Gap) => (g.to ? `${fmtDate(g.from)} to ${fmtDate(g.to)}` : `${fmtDate(g.from)} onwards`);
+
+function itemFor(kind: SetupKind, all: readonly Span[], date: Date, floor: Date | null): SetupItem {
   const base = { kind, name: NAMES[kind], ...WHERE[kind] };
+  const fix = (gap: Gap | null) => (gap ? `${WHERE[kind].href}?start=${iso(gap.from)}${gap.to ? `&end=${iso(gap.to)}` : ""}` : WHERE[kind].href);
   // a PAYE rule that is switched off is never used by the payroll
   const spans = kind === "TAX" ? all.filter((s) => s.active !== false) : all;
-  if (spans.some((s) => covers(s, date))) return { ...base, state: "OK", text: `${NAMES[kind]}: in place on ${fmtDate(date)}.` };
+  if (spans.some((s) => covers(s, date))) return { ...base, state: "OK", gap: null, fixHref: base.href, text: `${NAMES[kind]}: in place on ${fmtDate(date)}.` };
+  const gap = coverageGap(spans, date, floor);
   if (all.length === 0 && kind === "TAX")
-    return { ...base, state: "MISSING", text: `${NAMES[kind]}: none has been set up for this company. ${WHERE[kind].where} can only add a new version of an existing PAYE rule, so the first one has to be loaded for you (copied from your bureau, or by support).` };
+    return { ...base, state: "MISSING", gap, fixHref: base.href, text: `${NAMES[kind]}: none has been set up for this company. ${WHERE[kind].where} can only add a new version of an existing PAYE rule, so the first one has to be loaded for you (copied from your bureau, or by support).` };
   if (all.length === 0)
-    return { ...base, state: "MISSING", text: `${NAMES[kind]}: none has been set up for this company. Open ${WHERE[kind].where} and add one that starts on or before ${fmtDate(date)}.` };
+    return { ...base, state: "MISSING", gap, fixHref: fix(gap), text: `${NAMES[kind]}: none has been set up for this company. Open ${WHERE[kind].where} and add one that starts on or before ${fmtDate(date)}.` };
   if (kind === "TAX" && spans.length === 0)
-    return { ...base, state: "INACTIVE", text: `${NAMES[kind]}: every version is switched off, so none can be used. Open ${WHERE[kind].where} and make one active that covers ${fmtDate(date)}.` };
+    return { ...base, state: "INACTIVE", gap, fixHref: base.href, text: `${NAMES[kind]}: every version is switched off, so none can be used. Open ${WHERE[kind].where} and make one active that covers ${fmtDate(date)}.` };
   const later = spans.filter((s) => day(s.from) > day(date));
   if (later.length) {
     const next = later.reduce((a, b) => (day(a.from) <= day(b.from) ? a : b));
-    return { ...base, state: "STARTS_LATER", text: `${NAMES[kind]}: no version covers ${fmtDate(date)}; the next one starts on ${fmtDate(next.from)}. ${WHERE[kind].where} can only add a version after the latest one, so the start date of that next version has to be corrected: ask support to do it.` };
+    return { ...base, state: "STARTS_LATER", gap, fixHref: fix(gap), text: `${NAMES[kind]}: no version covers ${range(gap!)}; the next one starts on ${fmtDate(next.from)}. Open ${WHERE[kind].where} to add a version for exactly those dates (its values start from the nearest version; check them before you save).` };
   }
   const last = spans.reduce((a, b) => ((a.to === null ? Infinity : day(a.to)) >= (b.to === null ? Infinity : day(b.to)) ? a : b));
-  return { ...base, state: "ENDED", text: `${NAMES[kind]}: the last version ended on ${last.to ? fmtDate(last.to) : "an unknown date"}, before ${fmtDate(date)}. Open ${WHERE[kind].where} and add a new version.` };
+  return { ...base, state: "ENDED", gap, fixHref: fix(gap), text: `${NAMES[kind]}: the last version ended on ${last.to ? fmtDate(last.to) : "an unknown date"}, before ${fmtDate(date)}. Open ${WHERE[kind].where} and add a new version starting ${fmtDate(gap!.from)}.` };
 }
 
 /** The four rule books for one date, in a fixed order. */
-export function setupItems(spans: Record<SetupKind, readonly Span[]>, date: Date): SetupItem[] {
-  return SETUP_KINDS.map((k) => itemFor(k, spans[k] ?? [], date));
+export function setupItems(spans: Record<SetupKind, readonly Span[]>, date: Date, floor: Date | null = null): SetupItem[] {
+  return SETUP_KINDS.map((k) => itemFor(k, spans[k] ?? [], date, floor));
 }
 
 export const setupReady = (items: readonly SetupItem[]): boolean => items.every((i) => i.state === "OK");
@@ -123,4 +146,31 @@ export function startParam(v: string | undefined): string | undefined {
   if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return undefined;
   const t = new Date(`${v}T00:00:00Z`);
   return Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== v ? undefined : v;
+}
+
+/** One existing version, named for a message. */
+export type Labelled = { label: string; from: Date; to: Date | null };
+export type FrozenPeriod = { name: string; start: Date; end: Date };
+
+/**
+ * Whether a version added to FILL A GAP (a start and an end date) fits: the end is not before the start; it overlaps no existing version (so no existing version is changed, and no later
+ * rule is silently applied to dates another version already covers); and it reaches no period that is already approved or locked (a rule added now never applies to a payroll that has
+ * been approved). Null when it fits, else one plain sentence.
+ */
+export function fillProblem(existing: readonly Labelled[], frozen: readonly FrozenPeriod[], from: Date, to: Date): string | null {
+  if (day(to) < day(from)) return `The end date ${fmtDate(to)} is before the start date ${fmtDate(from)}.`;
+  const clash = existing.find((e) => day(e.from) <= day(to) && (e.to === null || day(e.to) >= day(from)));
+  if (clash)
+    return `Those dates overlap ${clash.label} (${fmtDate(clash.from)} to ${clash.to ? fmtDate(clash.to) : "no end"}). A version added to fill a gap must fit entirely inside the dates no version covers; no existing version is changed.`;
+  const locked = frozen.find((p) => day(p.start) <= day(to) && day(p.end) >= day(from));
+  if (locked) return `Those dates include ${locked.name}, whose payroll is already approved or locked. A rule added now cannot apply to it: start the new version on ${fmtDate(plusDays(locked.end, 1))} or later.`;
+  return null;
+}
+
+/** The version closest to a gap, to start the new version's values from: the one that ended just before it, else the one that starts just after it. Nothing else is chosen for you. */
+export function nearestVersion<T extends { effectiveFrom: Date; effectiveTo: Date | null }>(items: readonly T[], start: Date): T | null {
+  const before = items.filter((i) => i.effectiveTo !== null && day(i.effectiveTo) < day(start));
+  if (before.length) return before.reduce((a, b) => (day(a.effectiveTo!) >= day(b.effectiveTo!) ? a : b));
+  const after = items.filter((i) => day(i.effectiveFrom) > day(start));
+  return after.length ? after.reduce((a, b) => (day(a.effectiveFrom) <= day(b.effectiveFrom) ? a : b)) : null;
 }

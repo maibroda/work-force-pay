@@ -9,12 +9,19 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createPensionRuleAction } from "@/app/actions/payroll";
 import { TaxRuleForm } from "./tax-rule-form";
+import { nearestVersion, startParam } from "@/lib/payroll/setup-readiness";
 
-export default async function StatutoryPage() {
+export default async function StatutoryPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const ctx = await requirePage("payroll.view");
   const [tax, pension] = await Promise.all([listTaxRules(ctx), listPensionRules(ctx)]);
   const manage = can(ctx.role, "settings.manage");
-  const current = tax.find((t) => !t.effectiveTo) ?? tax[0];
+  const sp = await searchParams;
+  const start = startParam(sp.start);
+  const end = startParam(sp.end);
+  const at = start ? new Date(`${start}T00:00:00Z`) : null;
+  // coming from the Payroll setup card: start the new version's values from the version nearest the gap
+  const current = (at ? nearestVersion(tax, at) : null) ?? tax.find((t) => !t.effectiveTo) ?? tax[0];
+  const nearestPension = (at ? nearestVersion(pension, at) : null) ?? null;
   return (
     <>
       <PageHeader
@@ -79,6 +86,8 @@ export default async function StatutoryPage() {
       {manage && current && (
         <FormPanel title="Create new PAYE rule version">
           <TaxRuleForm
+            start={start}
+            end={end}
             current={{
               code: current.code,
               name: current.name,
@@ -149,23 +158,24 @@ export default async function StatutoryPage() {
                 label: "Employee rate %",
                 type: "number",
                 required: true,
-                defaultValue: 8,
+                defaultValue: nearestPension ? num(nearestPension.employeeRate) : 8,
               },
               {
                 name: "employerRate",
                 label: "Employer rate %",
                 type: "number",
                 required: true,
-                defaultValue: 10,
+                defaultValue: nearestPension ? num(nearestPension.employerRate) : 10,
               },
               {
                 name: "pensionableCodes",
                 label: "Pensionable component codes (comma separated)",
                 required: true,
-                defaultValue: "BASIC,HOUSING,TRANSPORT",
+                defaultValue: nearestPension ? nearestPension.pensionableCodes.join(",") : "BASIC,HOUSING,TRANSPORT",
                 span: 2,
               },
-              { name: "effectiveFrom", label: "Effective from", type: "date", required: true },
+              { name: "effectiveFrom", label: "Effective from", type: "date", required: true, defaultValue: start },
+              { name: "effectiveTo", label: "Effective to (only to fill a gap in the dates; leave blank otherwise)", type: "date", defaultValue: end, help: "Filled in when you came from the Payroll setup card: the last day no version covers. A version with an end date changes no other version and cannot reach a payroll that is already approved or locked." },
             ]}
             action={createPensionRuleAction}
           />
