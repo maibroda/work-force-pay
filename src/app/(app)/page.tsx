@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { getSession, requirePage } from "@/lib/auth/session";
 import { dashboard } from "@/server/services/analytics";
 import { activationSummary } from "@/server/services/clients";
+import { waitingOnMe } from "@/server/services/waiting-on-me";
+import { WaitingOnMe } from "@/components/waiting-on-me";
 import { db } from "@/lib/db";
 import { compactNaira, naira, num } from "@/lib/money";
 import { PageHeader, Section, Stat, StatGrid } from "@/components/page";
@@ -16,7 +18,7 @@ export default async function DashboardPage() {
   if (session?.role === "BUSINESS_DEV") redirect("/crm");
   if (session && (session.role === "SALES_REP" || session.role === "SALES_MANAGER" || session.role === "ACCOUNT_MANAGER")) redirect("/sales/tasks");
   const ctx = await requirePage("dashboard.view");
-  const [dash, act] = await Promise.all([dashboard(ctx), activationSummary(ctx)]);
+  const [dash, act, waiting] = await Promise.all([dashboard(ctx), activationSummary(ctx), waitingOnMe(ctx)]);
   const run = dash.run;
   const issues = run
     ? await db.payrollValidationIssue.groupBy({
@@ -48,6 +50,7 @@ export default async function DashboardPage() {
           )
         }
       />
+      <WaitingOnMe items={waiting} />
       <StatGrid cols={4}>
         <Stat label="Total employees" value={dash.employees} sub={`${dash.activeEmployees} active`} />
         <Stat label="Active clients" value={dash.activeClients} />
