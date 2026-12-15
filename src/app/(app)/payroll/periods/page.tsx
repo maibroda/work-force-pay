@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createPeriodAction, runPayrollAction } from "@/app/actions/payroll";
 import { closePeriodAction } from "@/app/actions/accounting";
+import { PayrollSetupCard } from "../setup-card";
 
 export default async function PeriodsPage() {
   const ctx = await requirePage("payroll.view");
@@ -21,6 +22,7 @@ export default async function PeriodsPage() {
         title="Payroll periods"
         description="OPEN → PENDING VALIDATION → PENDING APPROVAL → APPROVED → LOCKED → PAID → CLOSED. Payroll can be recalculated repeatedly while the period is open. Locking (or closing) a period posts its payroll heads to the general ledger."
       />
+      <PayrollSetupCard ctx={ctx} />
       {can(ctx.role, "payroll.run") && (
         <FormPanel title="Open a payroll period">
           <SmartForm
