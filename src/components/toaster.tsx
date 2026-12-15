@@ -1,13 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
 import { CheckCircle2, XCircle } from "lucide-react";
+import type { Problem } from "@/lib/problem";
+import { ProblemNotice } from "./problem-notice";
 
-type Toast = { id: number; ok: boolean; text: string };
+type Toast = { id: number; ok: boolean; text: string; problem?: Problem | null };
 const listeners = new Set<(t: Toast) => void>();
 let seq = 0;
 
-export function toast(ok: boolean, text: string) {
-  const t = { id: ++seq, ok, text };
+/** `problem` is what the server knew about a refusal (title, cause, next step, fix link); passed when the action's result has one. Without it the toast is the plain message, as before. */
+export function toast(ok: boolean, text: string, problem?: Problem | null) {
+  const t = { id: ++seq, ok, text, problem };
   listeners.forEach((l) => l(t));
 }
 
@@ -16,7 +19,7 @@ export function Toaster() {
   useEffect(() => {
     const l = (t: Toast) => {
       setItems((x) => [...x, t]);
-      setTimeout(() => setItems((x) => x.filter((i) => i.id !== t.id)), t.ok ? 3500 : 8000);
+      setTimeout(() => setItems((x) => x.filter((i) => i.id !== t.id)), t.ok ? 3500 : t.problem?.fixPath ? 25000 : 8000);
     };
     listeners.add(l);
     return () => {
@@ -39,7 +42,7 @@ export function Toaster() {
           ) : (
             <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
           )}
-          <span>{t.text}</span>
+          {t.ok ? <span>{t.text}</span> : <ProblemNotice message={t.text} problem={t.problem} compact />}
         </div>
       ))}
     </div>

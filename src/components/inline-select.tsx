@@ -32,7 +32,7 @@ export function InlineSelect({
         const next = e.target.value;
         start(async () => {
           const r = await action(next);
-          toast(r.ok, r.ok ? (r.message ?? "Saved.") : (r.error ?? "Failed."));
+          toast(r.ok, r.ok ? (r.message ?? "Saved.") : (r.error ?? "Failed."), r.problem);
           if (r.ok) router.refresh();
         });
       }}

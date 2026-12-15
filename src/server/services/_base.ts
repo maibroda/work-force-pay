@@ -3,14 +3,18 @@ import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
 import { ForbiddenError, type Permission } from "@/lib/auth/permissions";
 import { canCtx } from "@/lib/hr-functions";
+import type { Problem } from "@/lib/problem";
 
 export type Tx = Prisma.TransactionClient | PrismaClient;
 export { db };
 
+/** A refusal for a reason a person can act on. The message is what has always been shown; the optional problem adds a title, cause, next step and a fix link (src/lib/problem.ts). */
 export class BusinessError extends Error {
-  constructor(message: string) {
+  readonly problem?: Problem;
+  constructor(message: string, problem?: Problem) {
     super(message);
     this.name = "BusinessError";
+    this.problem = problem;
   }
 }
 
