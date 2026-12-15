@@ -11,6 +11,7 @@ import * as soleOp from "@/server/services/sole-operator";
 import * as waivers from "@/server/services/reconciliation-waiver";
 import * as findings from "@/server/services/reconciliation-findings";
 import * as stat from "@/server/services/statutory";
+import * as payeSetup from "@/server/services/paye-setup";
 const act = actFor("payroll.ts");
 
 type V = Record<string, unknown>;
@@ -502,6 +503,31 @@ export async function markRemittedAction(id: string, reference?: string) {
       await pay.markRemitted(ctx, id, reference ?? "");
     },
     ["/payments"],
+  );
+}
+
+/** Guided first PAYE setup, step 4: what is wrong with the schedule typed in. Writes nothing. */
+export async function checkPayeSetupAction(raw: V) {
+  return act("settings.manage", async (ctx) => {
+    const r = await payeSetup.checkPayeSetup(ctx, raw);
+    return { message: r.errors.length ? `${r.errors.length} problem(s) to fix.` : "No problems found.", data: r };
+  });
+}
+
+/** Step 5: a sample month worked by the payroll's own function. Writes nothing. */
+export async function previewPayeSetupAction(raw: V, sample: V) {
+  return act("settings.manage", async (ctx) => ({ message: "Sample worked. Nothing was saved.", data: await payeSetup.previewPayeSetup(ctx, raw, sample) }));
+}
+
+/** Step 6: save as a draft (switched off). It goes live only after HR and Finance verify it and it is published. */
+export async function saveDraftPayeAction(raw: V) {
+  return act(
+    "settings.manage",
+    async (ctx) => {
+      await payeSetup.saveDraftPaye(ctx, raw);
+      return { message: "Saved as a draft. It is switched off until HR and Finance have verified it and it has been published." };
+    },
+    ["/settings/statutory", "/settings/statutory/setup-paye", "/payroll/periods", "/payroll/runs"],
   );
 }
 
