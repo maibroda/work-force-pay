@@ -245,6 +245,8 @@ export const taxRuleSchema = z.object({
   effectiveFrom: z.string().min(10),
   /** Only to FILL A GAP: the last day of a version added inside dates no version covers (see fillProblem). Blank = the ordinary new version that follows the latest one. */
   effectiveTo: optionalDate,
+  /** Save the FIRST PAYE rule switched off (a draft), to be switched on only once HR and Finance have verified it (docs/plans/first-paye-setup.md). */
+  draft: z.boolean().optional(),
   /** PAYE filing dates and the late penalty: rule data from the adviser's verified values; blank = not set. */
   payeDueDay: optionalNumber.optional(),
   annualReturnMonth: optionalNumber.optional(),
@@ -295,7 +297,10 @@ export async function createTaxRuleVersion(ctx: Ctx, raw: z.input<typeof taxRule
   if (timingProblems.length) throw new BusinessError(timingProblems.join(" "));
   const from = d(v.effectiveFrom);
   const toDate = v.effectiveTo ? d(v.effectiveTo) : null;
+  if (v.draft && toDate) throw new BusinessError("A draft is only for the first PAYE rule, so it cannot have an end date.");
   return db.$transaction(async (tx) => {
+    if (v.draft && (await tx.taxRule.count({ where: { organizationId: ctx.orgId, active: true } })) > 0)
+      throw new BusinessError("A draft is only for the first PAYE rule, and this company already has an active PAYE rule. Add a new version in the ordinary way.");
     if (toDate) await assertFillFits(tx, ctx.orgId, (await tx.taxRule.findMany({ where: { organizationId: ctx.orgId, active: true }, select: { version: true, effectiveFrom: true, effectiveTo: true } })).map((r) => ({ label: `PAYE rule version ${r.version}`, from: r.effectiveFrom, to: r.effectiveTo })), from, toDate);
     const open = toDate ? [] : await tx.taxRule.findMany({
       where: { organizationId: ctx.orgId, effectiveTo: null, active: true },
@@ -324,6 +329,7 @@ export async function createTaxRuleVersion(ctx: Ctx, raw: z.input<typeof taxRule
         legalBasis: v.legalBasis,
         effectiveFrom: from,
         effectiveTo: toDate,
+        active: !v.draft,
         payeDueDay: timing.dueDay,
         annualReturnMonth: timing.annualReturnMonth,
         annualReturnDay: timing.annualReturnDay,

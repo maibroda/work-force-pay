@@ -53,17 +53,18 @@ const range = (g: Gap) => (g.to ? `${fmtDate(g.from)} to ${fmtDate(g.to)}` : `${
 
 function itemFor(kind: SetupKind, all: readonly Span[], date: Date, floor: Date | null): SetupItem {
   const base = { kind, name: NAMES[kind], ...WHERE[kind] };
+  const SETUP_PAYE = "/settings/statutory/setup-paye";
   const fix = (gap: Gap | null) => (gap ? `${WHERE[kind].href}?start=${iso(gap.from)}${gap.to ? `&end=${iso(gap.to)}` : ""}` : WHERE[kind].href);
   // a PAYE rule that is switched off is never used by the payroll
   const spans = kind === "TAX" ? all.filter((s) => s.active !== false) : all;
   if (spans.some((s) => covers(s, date))) return { ...base, state: "OK", gap: null, fixHref: base.href, text: `${NAMES[kind]}: in place on ${fmtDate(date)}.` };
   const gap = coverageGap(spans, date, floor);
   if (all.length === 0 && kind === "TAX")
-    return { ...base, state: "MISSING", gap, fixHref: base.href, text: `${NAMES[kind]}: none has been set up for this company. ${WHERE[kind].where} can only add a new version of an existing PAYE rule, so the first one has to be loaded for you (copied from your bureau, or by support).` };
+    return { ...base, state: "MISSING", gap, fixHref: SETUP_PAYE, text: `${NAMES[kind]}: none has been set up for this company. A bureau sets up its first one on ${WHERE[kind].where}, Set up PAYE; a bureau's client gets it when the bureau publishes it from its rule library.` };
   if (all.length === 0)
     return { ...base, state: "MISSING", gap, fixHref: fix(gap), text: `${NAMES[kind]}: none has been set up for this company. Open ${WHERE[kind].where} and add one that starts on or before ${fmtDate(date)}.` };
   if (kind === "TAX" && spans.length === 0)
-    return { ...base, state: "INACTIVE", gap, fixHref: base.href, text: `${NAMES[kind]}: every version is switched off, so none can be used. Open ${WHERE[kind].where} and make one active that covers ${fmtDate(date)}.` };
+    return { ...base, state: "INACTIVE", gap, fixHref: kind === "TAX" ? SETUP_PAYE : base.href, text: `${NAMES[kind]}: every version is switched off, so none can be used (a draft that has not been verified and published). Open ${WHERE[kind].where}, Set up PAYE, to see what it is waiting for.` };
   const later = spans.filter((s) => day(s.from) > day(date));
   if (later.length) {
     const next = later.reduce((a, b) => (day(a.from) <= day(b.from) ? a : b));

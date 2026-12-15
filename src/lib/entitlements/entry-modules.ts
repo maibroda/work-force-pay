@@ -336,6 +336,7 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/settings/security": "core",
   "/settings/sensitive-access": "core",
   "/settings/statutory": "payroll",
+  "/settings/statutory/setup-paye": "payroll",
   "/settings/entitlements": "core",
   "/settings/module-requests": "core",
   "/settings/price-book": "core",

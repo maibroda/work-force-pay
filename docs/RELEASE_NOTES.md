@@ -2,6 +2,20 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
+
+**What changed for you.** A bureau with no PAYE rule now has a guided screen, Settings, Statutory rules, Set up PAYE (also linked from the Payroll setup card). Six steps: the source and legal basis, the effective date, the schedule (bands, reliefs, exemptions and filing dates, typed as lines), a check, a sample month, and save as a draft.
+- **No tax figure is built in.** Every number is typed from your adviser's source. The sample screens show invented placeholders only. A test fails if any file other than the seed-data file mentions the old seed bands.
+- **The check names the problem and the figures**: a gap or overlap between bands (both limits named), a first band that does not start at 0, a missing legal basis, a version label already used, a rate or money amount with too many decimals.
+- **The sample month is worked by the payroll's own function** on figures you invent. Nothing is saved by the check or the sample.
+- **Saving makes a switched-off draft.** The payroll cannot use it (it counts as "switched off" on the setup card). It is audited. Only a company's FIRST PAYE rule can be a draft; a company that already has an active rule adds versions as before.
+- **Verification and switching on stay in the rule library.** The screen shows a checklist: put forward, signed by HR, signed by Finance, published. Publishing a fully signed draft whose figures still match what was signed switches it on (audited as TAX_RULE_ACTIVATED, with who signed) and gives it to every client. It is refused, and the draft stays off, if another active PAYE rule now covers the same days or the figures changed after signing.
+- **Who it is for:** a bureau (or its own company). A bureau's client is told its bureau publishes PAYE from the library; a company that is neither a bureau nor a client is told it cannot set one up here (decided: standalone companies are not supported for now).
+- A new client is never given a draft (the starting-rules list now takes active PAYE rules only).
+- Anyone with the settings permission can save a draft; anyone with the rule-library permission can put it forward and publish it, as before.
+
+**Tests.** 25 + 6 unit (validation, preview, line reading), 8 integration on the draft rules and 10 on the whole path (eligibility, check and preview write nothing, draft off, signatures required, publish switches on and copies to clients, overlap refusal, changed-after-signing refusal, permissions). Nine mutations caught (publish not switching on, new clients receiving drafts, overlap check removed, draft flag ignored, band-gap check removed, client not refused, permission removed, preview on a bad schedule, activation skipped). Typecheck and lint clean. The full local suite was not run; 279 test files (unit, golden, 63 payroll and library integration files) were run and the only three failures were fixed (two page-registration guards; one count test made self-contained).
+
 ## Not yet merged (branch rule-coverage-fix, NO migration; builds on #365): rules that start too late or leave a gap can now be fixed from the screen (Phase A, part 2; plan docs/plans/rule-coverage-fix.md)
 
 **What changed for you.** The Payroll setup card and the "cannot start" message now give the exact dates no version covers (for example "01 Jul 2087 to 30 Nov 2087; the next one starts on 01 Dec 2087") and an Open link that opens the rule screen with those dates and the values of the nearest version filled in for you to check. No call to support.
