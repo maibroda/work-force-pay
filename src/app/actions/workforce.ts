@@ -1,6 +1,7 @@
 "use server";
 import { actFor } from "./_run";
 import * as emp from "@/server/services/employees";
+import { applyIndustryTemplate } from "@/server/services/industry-templates";
 import * as nr from "@/server/services/numbering";
 import * as users from "@/server/services/users";
 import * as tenantOwner from "@/server/services/tenant-owner";
@@ -43,6 +44,17 @@ export async function createOverrideAction(v: V) {
       return { message: "Employee Salary Override recorded (base structure unchanged)." };
     },
     ["/employees"],
+  );
+}
+/** Adds an industry's usual job categories (labels only) in one step; categories already there are left alone. */
+export async function applyIndustryTemplateAction(v: V) {
+  return act(
+    "employee.manage",
+    async (ctx) => {
+      const r = await applyIndustryTemplate(ctx, String((v as { key?: unknown }).key ?? ""));
+      return { message: r.added.length ? `Added ${r.added.length} categories${r.skipped.length ? ` (${r.skipped.length} already there)` : ""}.` : "Nothing to add: they are all there already." };
+    },
+    ["/employees/categories"],
   );
 }
 export async function createCategoryAction(v: V) {
