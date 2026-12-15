@@ -743,6 +743,7 @@ model Organization {
   taxRules                  TaxRule[]
   pensionRules              PensionRule[]
   minimumWageRules          MinimumWageRule[]
+  minimumWageSettingChanges MinimumWageSettingChange[]
   payrollRules              PayrollRule[]
   employerCostRules         EmployerCostRule[]
   paymentBatches            PaymentBatch[]
@@ -4485,6 +4486,34 @@ model MinimumWageRule {
 
   @@unique([organizationId, version])
   @@index([organizationId, effectiveFrom])
+}
+
+/// REQUESTED waits for a second person; APPLIED = the setting was changed (approved, or switched back on directly); DECLINED = the approver said no.
+enum MinimumWageChangeStatus {
+  REQUESTED
+  APPLIED
+  DECLINED
+}
+
+/// A request to change a company's "the statutory minimum wage applies" setting, and the record of every change (bulk onboarding 3b, slice 1b-D1). Switching it OFF is asked for here and applied only when a DIFFERENT person
+/// who holds the right to approve decides; switching it back ON is direct and is recorded here as APPLIED. Every attempt is kept, declined ones too. Reasons live on this record, never in the audit log.
+model MinimumWageSettingChange {
+  id                String                  @id @default(cuid())
+  organizationId    String
+  organization      Organization            @relation(fields: [organizationId], references: [id])
+  /// The value the setting is asked to take: false = switch the requirement OFF, true = switch it back ON.
+  requestedApplies  Boolean
+  status            MinimumWageChangeStatus @default(REQUESTED)
+  reason            String
+  requestedBy       String
+  requestedByUserId String
+  requestedAt       DateTime                @default(now())
+  decidedBy         String?
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  decisionReason    String?
+
+  @@index([organizationId, status])
 }
 
 /// A different monthly amount for one state, decided by the state of the SITE a person works at. Part of what is verified.
