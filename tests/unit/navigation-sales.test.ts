@@ -67,9 +67,9 @@ const FLAGS = [false, true].flatMap((bureau) => [false, true].flatMap((sales) =>
 
 describe("three sidebar groups become three entries; the two Sales areas become one", () => {
   it("has no Bureau group with two Sales groups any more: one entry each, Sales, Bureau and Your payroll, each standing for an area", () => {
-    expect(NAV.filter((g) => g.title === "Sales")).toHaveLength(1);
+    expect(NAV.flatMap((g) => g.items).filter((i) => i.label === "Sales")).toHaveLength(1);
     for (const [title, key] of [["Sales", "sales"], ["Bureau", "bureau"], ["Your payroll", "portal"]] as const) {
-      const g = NAV.find((x) => x.title === title)!;
+      const g = { items: NAV.flatMap((g) => g.items).filter((i) => i.area === key) };
       expect(g.items, title).toHaveLength(1);
       expect(g.items[0], title).toMatchObject({ label: title, area: key });
     }

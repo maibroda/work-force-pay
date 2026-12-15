@@ -26,7 +26,7 @@ const MOVED = [
   "/operations/deployments",
   "/employees/org-chart",
 ];
-const group = NAV.find((g) => g.title === "Workforce / Personnel")!;
+const group = { items: NAV.flatMap((g) => g.items) }; // the whole sidebar: the moved pages must be in no group (the Employees entry now sits under People & Workforce)
 
 describe("the sidebar", () => {
   it("has one Employees entry for all of this, and none of the pages that moved inside it", () => {

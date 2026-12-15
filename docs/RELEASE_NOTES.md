@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch nav-six-groups, NO migration): the six-group menu (plan docs/plans/navigation-six-groups.md)
+
+**What changed for you.** The sidebar's fifteen entries now sit under six headings plus Settings: **Dashboard**; **People & Workforce** (Employees, HR, Operations); **Payroll & Compliance** (Payroll, Compliance); **Business & Contracts** (Clients & contracts, Sales, Bureau); **Finance & Accounting** (Finance, Accounting); **Reports & Analytics** (Reports, Analytics); and **Settings & Administration**. Client portal people still see "Your payroll", and My Workspace is unchanged.
+- **Only the listing changed.** No page, address, permission or module switch moved, so no redirects are needed and nothing a person could open before is lost. A heading is hidden when none of its entries is allowed for that person (their role, the company's modules, bureau or sales switches), and a heading with one allowed entry is a plain link.
+- **Go to search** now shows the new heading as the "where" for each page.
+- **Tests.** A new test pins the seven headings, that each of the old fifteen entries appears exactly once under the heading the plan names, and that every area has an entry. Eight older navigation tests now find an entry by its area instead of by its old heading; they still assert that each area is one entry and loses no page. 106 navigation tests pass.
+- **Not included:** the Core / Outsourcing / Full packages, breadcrumbs, Ctrl+K, "Recently used", and one merged person page. Not checked in a browser.
+- **Defaults I took, please correct:** Operations under People & Workforce; Sales and Bureau under Business & Contracts; Compliance under Payroll.
+
 ## Not yet merged (branch error-log, ONE migration: 20270219090000_error_log; APPLIED to the development database only, after a verified backup): the error log (Phase B, part 2; plan docs/plans/error-log.md)
 
 **What changed for you.** Settings, Audit & security, Error log (for people who can view the audit log). When an action fails for a signed-in person, one counted line is kept: what kind of problem, its code, where it came from, how many times, who, and which day. Read-only; last 7, 30 or 90 days.
