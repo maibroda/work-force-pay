@@ -7,7 +7,8 @@ import { Empty, PageHeader, Section } from "@/components/page";
 import { SmartForm } from "@/components/smart-form";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { proposeReleaseAction } from "@/app/actions/rule-library";
+import { createMinimumWageRuleAction, proposeReleaseAction } from "@/app/actions/rule-library";
+import { MINIMUM_WAGE_TITLE } from "@/lib/minimum-wage-view";
 
 const TONE = { PROPOSED: "amber", VERIFIED: "blue", PUBLISHED: "green", WITHDRAWN: "gray" } as const;
 
@@ -19,11 +20,11 @@ export default async function RuleLibraryPage() {
     <>
       <PageHeader
         title="Statutory rule library"
-        description="The bureau's own PAYE, pension and employer-contribution tables are the master set. A new version reaches clients only after one person from HR and one from Finance have verified it, and neither may be whoever proposed it. Clients cannot change these rules themselves."
+        description="The bureau's own PAYE, pension, employer-contribution and minimum wage tables are the master set. A new version reaches clients only after one person from HR and one from Finance have verified it, and neither may be whoever proposed it. Clients cannot change these rules themselves."
       />
 
       {options.length > 0 && (
-        <Section title="Put a rule version forward" description="Create the new version in the bureau's own tables first (Payroll → PAYE / Pension), then put it forward here with where the rate comes from.">
+        <Section title="Put a rule version forward" description="Create the new version in the bureau's own tables first (Payroll → PAYE / Pension, or the minimum wage form below), then put it forward here with where the rate comes from.">
           <SmartForm
             columns={2}
             submitLabel="Propose for verification"
@@ -32,6 +33,30 @@ export default async function RuleLibraryPage() {
               { name: "rule", label: "Rule version", type: "select", required: true, options: options.map((o) => ({ value: `${o.kind}:${o.id}`, label: `${o.label} — from ${fmtDate(o.effectiveFrom)}` })) },
               { name: "source", label: "Source (law, gazette, circular)", required: true, placeholder: "e.g. Nigeria Tax Act 2025, s. 58; FIRS circular 2026/04" },
               { name: "summary", label: "What changed and why", type: "textarea", required: true, span: 2 },
+            ]}
+          />
+        </Section>
+      )}
+
+      {can(ctx.role, "rules.manage") && (
+        <Section
+          title={`Enter a version of the ${MINIMUM_WAGE_TITLE.toLowerCase()}`}
+          description="This is the pay floor, not the PAYE low-earner exemption. A new version ends the open one the day before it starts. Nothing reaches a client until HR and Finance have both signed it, and it cannot be signed until the adviser has confirmed which pay components count. The amounts below are whatever you type: nothing is filled in for you."
+        >
+          <SmartForm
+            columns={2}
+            submitLabel="Save the version"
+            action={createMinimumWageRuleAction}
+            fields={[
+              { name: "version", label: "Version label", required: true, placeholder: "e.g. 2024.1" },
+              { name: "effectiveFrom", label: "Applies from", type: "date", required: true },
+              { name: "monthlyAmount", label: "National monthly amount (₦)", required: true, placeholder: "e.g. 70000 or 70,000.00", help: "In naira, with at most two decimal places." },
+              { name: "jurisdiction", label: "Jurisdiction", placeholder: "Federal Republic of Nigeria", help: "Left blank, it is the Federal Republic of Nigeria." },
+              { name: "stateAmounts", label: "A different monthly amount for a state (one per line)", type: "textarea", span: 2, placeholder: "Lagos = 85000", help: "The state of the site where the person works decides which amount applies. Leave empty if there are none." },
+              { name: "countedComponents", label: "Pay components that count towards the floor", placeholder: "e.g. BASIC, HOUSING", help: "Codes separated by commas. Empty means the whole gross counts." },
+              { name: "categories", label: "Employee categories covered", placeholder: "e.g. SECURITY, CLEANING", help: "Empty means everyone." },
+              { name: "componentsConfirmed", label: "The adviser has confirmed which pay components count (an empty list means the whole gross)", type: "checkbox", span: 2 },
+              { name: "exemptionsNote", label: "Who is exempt, and why", type: "textarea", span: 2, help: "Part of what HR and Finance verify. At most 500 characters." },
             ]}
           />
         </Section>
