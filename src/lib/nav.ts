@@ -159,6 +159,7 @@ export const PAYROLL_AREA: Area = {
     { group: "Pay setup", href: "/payroll/structures", label: "Salary structures", perm: "structure.view", also: ["/payroll/components"] },
     { group: "Pay setup", href: "/contracts/rates", label: "Contract rates", perm: "client.view" },
     { group: "Pay setup", href: "/settings/statutory", label: "Statutory rules", perm: "payroll.view" },
+    { group: "Pay setup", href: "/settings/minimum-wage", label: "Minimum wage", perm: "payroll.view" },
     { group: "Pay setup", href: "/settings/payroll-rules", label: "Payroll rules", perm: "payroll.view" },
     { group: "Pay setup", href: "/settings/employer-costs", label: "Employer cost rules", perm: "payroll.view" },
     { group: "Pay setup", href: "/settings/recurring-deductions", label: "Recurring deductions", perm: "payroll.view" },

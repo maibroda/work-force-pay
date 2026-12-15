@@ -1,10 +1,26 @@
 "use server";
 import { actFor } from "./_run";
 import * as lib from "@/server/services/rule-library";
+import { BusinessError } from "@/server/services/_base";
+import { minimumWageFormToInput } from "@/lib/minimum-wage-view";
 const act = actFor("rule-library.ts");
 
 type V = Record<string, unknown>;
 const PATHS = ["/bureau/rules"];
+
+/** The bureau enters a version of the statutory minimum wage in its own tables. It reaches clients only after HR and Finance sign it. A form that cannot be read is refused whole: nothing half-read is saved. */
+export async function createMinimumWageRuleAction(v: V) {
+  return act(
+    "rules.manage",
+    async (ctx) => {
+      const read = minimumWageFormToInput(v);
+      if (!read.input) throw new BusinessError(read.problems.join(" "));
+      const rule = await lib.createMinimumWageRule(ctx, read.input);
+      return { message: `Minimum wage version ${rule.version} is entered. Put it forward below so HR and Finance can verify it.` };
+    },
+    PATHS,
+  );
+}
 
 export async function proposeReleaseAction(v: V) {
   return act(
