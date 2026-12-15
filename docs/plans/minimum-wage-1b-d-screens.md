@@ -65,9 +65,14 @@ A new table `MinimumWageSettingChange` (id, company, the value asked for, reason
 
 ## 7. The founder's answers (2026-12-14, all my recommended options)
 
-1. **Approver:** a NEW right, "approve a minimum wage setting change" (`minimumwage.setting.approve`), held by the Company Administrator by default and nobody else; grantable to named people through a custom role. **Not** the platform administrator (consistent with the 2026-12-11 decision that it is not a payroll user and never a hidden extra approver).
+1. **Approver:** a NEW right, "approve a minimum wage setting change" (`minimumwage.setting.approve`), held by the Company Administrator by default and nobody else; ~~grantable to named people through a custom role~~ (**corrected 2026-12-15: there are no custom roles in this codebase, so it cannot be given to a named person today; see section 8**). **Not** the platform administrator (consistent with the 2026-12-11 decision that it is not a payroll user and never a hidden extra approver).
 2. **Switching back ON:** direct, with a reason and an audit entry; no second person. The change is still kept as a record.
 3. **Who asks for OFF:** anyone with the settings right in that company, including bureau staff acting on a client; a different person with the approve right decides.
 4. **Company page:** a new "Minimum wage" entry under Pay setup, next to "Statutory rules" (default taken).
 5. **State amounts on the entry form:** one line each, "Lagos = 85000" (default taken).
 6. **Order:** 1b-D1 (the table, the service, tests) first, then 1b-D2 (the screens). The table's migration is applied only to a private test database until the founder says otherwise.
+
+## 8. Correction and what 1b-D2 found (2026-12-15)
+
+- **No custom roles exist.** Question 1 offered the approve right as "grantable to named people through a custom role", and the founder accepted that wording. I had not checked that the system has custom roles; it does not. The only way to name a person is the policy-grant mechanism (`UserPolicyGrant`, used for the legal reviews and activation approvals), and it is not connected to this right. **Effect today:** only the Company Administrator role can approve switching the requirement off, and a company needs two Company Administrators to use the flow. **Open decision for the founder:** accept that for now, or build a named grant (a small migration and a screen, like the policy grants) in a later slice. Nothing is built for it.
+- **Release page gap closed.** The release page now shows a minimum wage release in full, and offers no sign button while the components are unconfirmed (found in section 1, point 2).
