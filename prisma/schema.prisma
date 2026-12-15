@@ -757,6 +757,7 @@ model Organization {
   paymentTxns               PaymentTransaction[]
   remittances               StatutoryRemittance[]
   auditLogs                 AuditLog[]
+  errorLogs                ErrorLog[]
   subscription              Subscription?
   subscriptionModules       SubscriptionModule[]
   subscriptionEvents        SubscriptionEvent[]
@@ -5193,6 +5194,37 @@ model AuditLog {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, entity, entityId])
+}
+
+/// A counted record of a server action that failed for a signed-in person (docs/plans/error-log.md): one row per person, per wording fingerprint, per UTC day. It holds NO free text: never the message (it can carry
+/// names, numbers and amounts), only the kind, the problem code and its fixed title, where it came from, and a one-way fingerprint. Written only by act(); read with audit.view; nothing deletes it.
+model ErrorLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// The person who hit it. No foreign key, like the audit log, so a user record never blocks or is blocked by this table.
+  userId         String
+  /// The UTC day the failures happened on.
+  day            DateTime     @db.Date
+  /// BUSINESS, INPUT, DUPLICATE, PERMISSION or UNEXPECTED.
+  kind           String
+  /// The structured problem's code, or UNCLASSIFIED.
+  code           String
+  title          String
+  /// The action file it came from, for example payroll.ts.
+  source         String?
+  /// The permission the action needed.
+  permission     String?
+  /// A short one-way hash of the wording with digits and quoted text removed (src/lib/error-log.ts).
+  fingerprint    String
+  /// For an unexpected fault only: the error class name and, for a database error, its code.
+  detail         String?
+  count          Int          @default(1)
+  firstSeenAt    DateTime     @default(now())
+  lastSeenAt     DateTime     @default(now())
+
+  @@unique([organizationId, userId, day, fingerprint])
+  @@index([organizationId, lastSeenAt])
 }
 
 /// One seal per audit row (rule 5: tamper-evident): SHA-256 of the row's canonical content, chained to the previous seal of the same organization

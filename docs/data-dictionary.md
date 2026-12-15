@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-332 tables and 245 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+333 tables and 245 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -123,6 +123,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | paymentTxns | → PaymentTransaction[] |  |  |
 | remittances | → StatutoryRemittance[] |  |  |
 | auditLogs | → AuditLog[] |  |  |
+| errorLogs | → ErrorLog[] |  |  |
 | subscription | → Subscription |  |  |
 | subscriptionModules | → SubscriptionModule[] |  |  |
 | subscriptionEvents | → SubscriptionEvent[] |  |  |
@@ -3844,6 +3845,28 @@ One imported bank statement line. Positive amount = money in, negative = money o
 | metadata | Json |  |  |
 | createdAt | DateTime |  |  |
 | seal | → AuditSeal |  | The tamper-evidence seal (see AuditSeal); absent for a few minutes after the row is written. |
+
+### ErrorLog
+
+A counted record of a server action that failed for a signed-in person (docs/plans/error-log.md): one row per person, per wording fingerprint, per UTC day. It holds NO free text: never the message (it can carry names, numbers and amounts), only the kind, the problem code and its fixed title, where it came from, and a one-way fingerprint. Written only by act(); read with audit.view; nothing deletes it.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| userId | String | yes | The person who hit it. No foreign key, like the audit log, so a user record never blocks or is blocked by this table. |
+| day | DateTime | yes | The UTC day the failures happened on. |
+| kind | String | yes | BUSINESS, INPUT, DUPLICATE, PERMISSION or UNEXPECTED. |
+| code | String | yes | The structured problem's code, or UNCLASSIFIED. |
+| title | String | yes |  |
+| source | String |  | The action file it came from, for example payroll.ts. |
+| permission | String |  | The permission the action needed. |
+| fingerprint | String | yes | A short one-way hash of the wording with digits and quoted text removed (src/lib/error-log.ts). |
+| detail | String |  | For an unexpected fault only: the error class name and, for a database error, its code. |
+| count | Int |  |  |
+| firstSeenAt | DateTime |  |  |
+| lastSeenAt | DateTime |  |  |
 
 ### AuditSeal
 

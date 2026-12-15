@@ -25,6 +25,7 @@ const OLD_SETTINGS: Record<string, Permission> = {
   "/settings/cost-centers": "payroll.view",
   "/settings/numbering": "employee.view",
   "/settings/audit-integrity": "audit.view",
+  "/settings/error-log": "audit.view",
   "/settings/sensitive-access": "audit.view",
 };
 const OLD_ANALYTICS: Record<string, Permission> = {

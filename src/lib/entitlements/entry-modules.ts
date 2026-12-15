@@ -318,6 +318,7 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/settings/appraisal-criteria": "hr",
   "/settings/audit": "core",
   "/settings/audit-integrity": "core",
+  "/settings/error-log": "core",
   "/settings/checklists": "hr",
   "/settings/client-portal": "client_portal",
   "/settings/cost-centers": "analytics",

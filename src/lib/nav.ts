@@ -560,6 +560,7 @@ export const SETTINGS_AREA: Area = {
     { group: "Plan & modules", href: "/settings/module-requests", label: "Module requests", perm: "subscription.manage" },
     { group: "Plan & modules", href: "/settings/price-book", label: "Software price book", perm: "pricebook.manage" },
     { group: "Audit & security", href: "/settings/audit-integrity", label: "Audit integrity", perm: "audit.view" },
+    { group: "Audit & security", href: "/settings/error-log", label: "Error log", perm: "audit.view" },
     { group: "Audit & security", href: "/settings/sensitive-access", label: "Who looked at sensitive details", perm: "audit.view" },
   ],
 };
