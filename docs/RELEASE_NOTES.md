@@ -2,6 +2,19 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch structured-errors, NO migration): errors now say why and where to fix them (Phase B, plan docs/plans/structured-errors.md)
+
+**What changed for you.** When something is refused, the message you already knew is still there, and underneath it, where the system knows more, you now get a short title, the likely reason, what to do next and a button to the screen that fixes it.
+- **Missing rules.** "No payroll rule is configured for this payroll date" (and the PAYE, pension and employer-cost versions) now link to Payroll rules, Statutory rules or Employer cost rules. "Payroll for X cannot start" links to the first rule book that is not in place.
+- **Common refusals** are named in plain words: not found, already decided, no longer open, a reason is needed, a date that isn't valid, dates the wrong way round, an amount that isn't allowed, "someone else has to do this step" (nobody signs off their own work), "you can only do this to your own", and a person who is no longer active. These cover about two in five of the messages in the code.
+- **Permission refused, input invalid, already exists, and unexpected fault** each say what happened and what to try. An unexpected fault still shows no technical detail, and now says "try again".
+- Shown by the pop-up message, the generic forms, action buttons and drop-down changes. Other screens still show the plain message.
+- Nothing about who may do what has changed, and no message text was edited.
+
+**Not done (needs your go):** the error log for administrators (a new table, so a migration), and passing the new detail through about 25 other screens.
+
+**Tests.** 46 unit (wording to problem, nothing over-claimed, explicit beats wording, long messages left alone, the notice as rendered), 16 integration (what an action returns for each kind of failure, the permission refusal still runs nothing, an unexpected fault leaks nothing, each fix link points at a real page). Nine mutations caught. Typecheck and lint clean; 271 unit, golden and integration files run, all passing. Not checked in a browser. The full local suite was not run.
+
 ## Not yet merged (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
 
 **What changed for you.** A bureau with no PAYE rule now has a guided screen, Settings, Statutory rules, Set up PAYE (also linked from the Payroll setup card). Six steps: the source and legal basis, the effective date, the schedule (bands, reliefs, exemptions and filing dates, typed as lines), a check, a sample month, and save as a draft.

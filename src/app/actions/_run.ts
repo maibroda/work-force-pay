@@ -10,6 +10,7 @@ import type { Ctx } from "@/lib/auth/context";
 import { BusinessError } from "@/server/services/_base";
 import { assertEntry } from "@/server/services/entitlement-guard";
 import { logger } from "@/lib/logger";
+import { ALREADY_EXISTS, INPUT_INVALID, PERMISSION_DENIED, UNEXPECTED, problemFor } from "@/lib/problem";
 
 /** Wraps a server action: authorization, error → friendly message, revalidation. Pass permission
  *  `undefined` for self-service actions that only require being logged in (e.g. account security). */
@@ -32,17 +33,20 @@ export async function act(
       return {
         ok: false,
         error: e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; "),
+        problem: INPUT_INVALID,
       };
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
-      return { ok: false, error: "A record with the same unique value already exists." };
+      return { ok: false, error: "A record with the same unique value already exists.", problem: ALREADY_EXISTS };
     // Expected, user-facing errors (business rules / permission checks) — safe to show as-is.
-    if (e instanceof BusinessError || e instanceof ForbiddenError) {
-      return { ok: false, error: e.message };
+    if (e instanceof ForbiddenError) return { ok: false, error: e.message, problem: PERMISSION_DENIED };
+    if (e instanceof BusinessError) {
+      const problem = problemFor(e.message, e.problem);
+      return problem ? { ok: false, error: e.message, problem } : { ok: false, error: e.message };
     }
     // Anything else is unexpected — log/report it in full, but never leak internals to the user.
     logger.error("server_action_failed", { permission, error: e });
     Sentry.captureException(e, { tags: { permission } });
-    return { ok: false, error: "Something went wrong. This has been logged for investigation." };
+    return { ok: false, error: "Something went wrong. This has been logged for investigation.", problem: UNEXPECTED };
   }
 }
 

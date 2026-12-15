@@ -7,7 +7,19 @@ import { overlappingVersion, validateTiming } from "@/lib/paye-dates";
 import { NHF_STANDARD_RATE_PCT } from "@/lib/payroll/standard-rates";
 import type { TaxRuleDef } from "@/lib/payroll/paye";
 import { fillProblem, type Labelled } from "@/lib/payroll/setup-readiness";
+import type { Problem } from "@/lib/problem";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
+
+/** What a person is told when the payroll date is not covered by a rule book: why, and the screen that adds one. The message itself is unchanged. */
+const ruleMissing = (code: string, what: string, fixPath: string, fixLabel: string): Problem => ({
+  code,
+  title: `No ${what} covers this payroll date`,
+  cause: `The company has no ${what} in force on the last day of the payroll period, so the payroll cannot work out pay.`,
+  nextStep: "Add one that covers that day, or open the Payroll setup card to see exactly which dates are missing.",
+  fixPath,
+  fixLabel,
+  retry: false,
+});
 import { logAudit } from "./audit";
 import { assertNotBureauManaged } from "./rule-library";
 
@@ -23,7 +35,7 @@ export async function taxRuleFor(tx: Tx, orgId: string, date: Date) {
     include: { bands: { orderBy: { sortOrder: "asc" } }, reliefs: true, exemptions: true },
     orderBy: { effectiveFrom: "desc" },
   });
-  if (!rule) throw new BusinessError("No active PAYE tax rule is configured for this payroll date.");
+  if (!rule) throw new BusinessError("No active PAYE tax rule is configured for this payroll date.", ruleMissing("RULE_MISSING_TAX", "PAYE rule", "/settings/statutory", "Open Statutory rules"));
   const def: TaxRuleDef = {
     code: rule.code,
     version: rule.version,
@@ -150,7 +162,7 @@ export async function pensionRuleFor(tx: Tx, orgId: string, date: Date) {
     },
     orderBy: { effectiveFrom: "desc" },
   });
-  if (!r) throw new BusinessError("No pension rule is configured for this payroll date.");
+  if (!r) throw new BusinessError("No pension rule is configured for this payroll date.", ruleMissing("RULE_MISSING_PENSION", "pension rule", "/settings/statutory", "Open Statutory rules"));
   return {
     rule: r,
     employeeRate: num(r.employeeRate),
@@ -169,7 +181,7 @@ export async function payrollRuleFor(tx: Tx, orgId: string, date: Date) {
     },
     orderBy: { effectiveFrom: "desc" },
   });
-  if (!r) throw new BusinessError("No payroll rule is configured for this payroll date.");
+  if (!r) throw new BusinessError("No payroll rule is configured for this payroll date.", ruleMissing("RULE_MISSING_PAYROLL", "payroll rule", "/settings/payroll-rules", "Open Payroll rules"));
   return {
     rule: r,
     prorationBasis: r.prorationBasis,
@@ -209,6 +221,7 @@ export async function employerCostRuleFor(tx: Tx, orgId: string, date: Date) {
   if (!r)
     throw new BusinessError(
       "No employer cost rule (ITF / NSITF / insurance / …) is configured for this payroll date.",
+      ruleMissing("RULE_MISSING_EMPLOYER_COST", "employer cost rule", "/settings/employer-costs", "Open Employer cost rules"),
     );
   return {
     rule: r,

@@ -36,7 +36,7 @@ export function ActionButton({
   const fire = (r?: string) =>
     start(async () => {
       const res = await action(r);
-      toast(res.ok, res.ok ? (res.message ?? "Done.") : (res.error ?? "Failed."));
+      toast(res.ok, res.ok ? (res.message ?? "Done.") : (res.error ?? "Failed."), res.problem);
       if (res.ok) {
         setOpen(false);
         setText("");
