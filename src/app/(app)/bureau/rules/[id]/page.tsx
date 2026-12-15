@@ -3,6 +3,8 @@ import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { getRelease, RULE_KIND_LABELS } from "@/server/services/rule-library";
 import { fmtDate, iso } from "@/lib/dates";
+import { describeMinimumWageRule } from "@/lib/minimum-wage-view";
+import { minimumWageRuleToInput } from "@/server/services/minimum-wage-rules";
 import { num } from "@/lib/money";
 import { ActionButton } from "@/components/action-button";
 import { KV, PageHeader, Section } from "@/components/page";
@@ -16,9 +18,11 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
   const r = await getRelease(ctx, id);
   if (!r) notFound();
   const { rel, master, intact, pendingClients } = r;
+  /** For a minimum wage release: exactly what the signers are shown, built from the rule itself. A rule that cannot be signed yet offers no sign button. */
+  const minWage = master?.kind === "MINIMUM_WAGE" ? describeMinimumWageRule(minimumWageRuleToInput(master.row)) : null;
   const slotOf = ctx.role === "HR_ADMIN" ? "HR" : ctx.role === "FINANCE" ? "FINANCE" : null;
   const mine = rel.verifications.some((v) => v.slot === slotOf);
-  const canVerify = can(ctx.role, "rules.verify") && slotOf && rel.status === "PROPOSED" && !mine && rel.proposedByUserId !== ctx.userId;
+  const canVerify = can(ctx.role, "rules.verify") && slotOf && rel.status === "PROPOSED" && !mine && rel.proposedByUserId !== ctx.userId && (minWage?.signable ?? true);
   const canManage = can(ctx.role, "rules.manage");
 
   return (
@@ -117,6 +121,37 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
           )}
           {master.kind === "PENSION" && (
             <KV cols={3} items={[["Employee rate", `${num(master.row.employeeRate)}%`], ["Employer rate", `${num(master.row.employerRate)}%`], ["Pensionable pay", master.row.pensionableCodes.join(", ")]]} />
+          )}
+          {master.kind === "MINIMUM_WAGE" && minWage && (
+            <div className="space-y-4">
+              <p className="text-sm font-medium">{minWage.title}. This is the pay floor, not the PAYE low-earner exemption.</p>
+              {minWage.notices.length > 0 && (
+                <div className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  {minWage.notices.map((n) => (
+                    <p key={n}>{n}</p>
+                  ))}
+                </div>
+              )}
+              <KV cols={3} items={minWage.lines.map((l): [string, string] => [l.label, l.value])} />
+              {minWage.states.length > 0 && (
+                <Table>
+                  <THead>
+                    <TR>
+                      <TH>State (decided by the state of the site)</TH>
+                      <TH className="text-right">Monthly amount</TH>
+                    </TR>
+                  </THead>
+                  <TBody>
+                    {minWage.states.map((x) => (
+                      <TR key={x.state}>
+                        <TD>{x.state}</TD>
+                        <TD className="text-right">{x.amount}</TD>
+                      </TR>
+                    ))}
+                  </TBody>
+                </Table>
+              )}
+            </div>
           )}
           {master.kind === "EMPLOYER_COST" && (
             <KV

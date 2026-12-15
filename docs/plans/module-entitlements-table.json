@@ -1604,6 +1604,13 @@
  },
  {
   "kind": "page",
+  "path": "/settings/minimum-wage",
+  "module": "payroll",
+  "confidence": "sure",
+  "note": ""
+ },
+ {
+  "kind": "page",
   "path": "/settings/statutory",
   "module": "payroll",
   "confidence": "sure",
@@ -1964,6 +1971,13 @@
   "path": "src/app/actions/recurring-journals.ts",
   "module": "accounting",
   "confidence": "decided",
+  "note": ""
+ },
+ {
+  "kind": "actions",
+  "path": "src/app/actions/minimum-wage.ts",
+  "module": "payroll",
+  "confidence": "sure",
   "note": ""
  },
  {
