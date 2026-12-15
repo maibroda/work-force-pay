@@ -10,6 +10,19 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Limits.** It cannot see figure-dependent findings (no rate for the days worked, a negative net pay, large changes from last month); the card says so. It does not yet check probation end dates, pending pay-rate approvals or ended contracts.
 - **Payroll code touched.** The payroll's validation now calls the shared checks and the population query is shared; no calculation changed. 70 files of payroll tests and the golden datasets pass unchanged.
 
+## Not yet merged (branch error-log, ONE migration: 20270219090000_error_log; APPLIED to the development database only, after a verified backup): the error log (Phase B, part 2; plan docs/plans/error-log.md)
+
+**What changed for you.** Settings, Audit & security, Error log (for people who can view the audit log). When an action fails for a signed-in person, one counted line is kept: what kind of problem, its code, where it came from, how many times, who, and which day. Read-only; last 7, 30 or 90 days.
+- **It never stores the message.** A message can contain a name, an employee number or an amount, so only the kind, the code, a title made from the code, the action file, the permission needed and a one-way fingerprint of the wording are kept. A test caught a first version that stored a title built from the message; titles now come from the code alone, and a code that is not a plain identifier is stored as "unclassified".
+- **One line per person, per problem, per day**, with a count, so a failing loop is one row, not thousands.
+- **It can never change what you see.** Recording happens after the result is decided and cannot fail an action.
+- **Not recorded:** failures before anyone is signed in and refusals at the gate (failed sign-ins already have their own audit). A refusal raised inside an action is recorded.
+- **Nothing is deleted, by anyone.** No retention rule yet; you asked to preserve records. Say a period if you want a purge.
+- **Migration.** One new table, additive; no existing row or table is touched. Down is one DROP that refuses to run if the table holds rows. Rehearsed up, down, up on a copy of a verified backup (schema and row counts identical after down; no drift from the model). Applied to the development database only, after backup RP9; production is not touched.
+- Unchanged: the stdout log lines, Sentry reports and the audit log.
+
+**Tests.** 15 unit, 17 integration (a failure leaves one counted row, same wording adds to it, another person or day is another row, no message text stored, successes record nothing, recording can never change the result, scoping and permission, window, constraints, writes nothing elsewhere). Fourteen of fifteen mutations caught (the fifteenth is an equivalent change); four survived at first and now have tests. Typecheck and lint clean; 236 unit, golden and related integration files passed, plus the two guard tests (data dictionary, settings navigation) updated for the new table and page. Not checked in a browser. The full local suite was not run.
+
 ## Not yet merged (branch industry-templates, NO migration): starter lists of job categories for your line of work (Phase G, first slice; plan docs/plans/industry-templates.md)
 
 **What changed for you.** On Employees, Employee categories there is a new section, "Start from a list for your line of work": Security services, Cleaning and facility services, Driver outsourcing, and Administrative and office staffing. Each shows its job names and how many it would add; one button adds them.
