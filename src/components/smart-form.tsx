@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { toast } from "./toaster";
+import { ProblemNotice } from "./problem-notice";
+import type { Problem } from "@/lib/problem";
 
 export interface Field {
   name: string;
@@ -78,6 +80,7 @@ export function SmartForm({
   const router = useRouter();
   const [pending, start] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [serverProblem, setServerProblem] = useState<Problem | null>(null);
   const schema = useMemo(() => buildSchema(fields), [fields]);
   const defaults = useMemo(
     () =>
@@ -98,6 +101,7 @@ export function SmartForm({
 
   const onSubmit = form.handleSubmit((values) => {
     setServerError(null);
+    setServerProblem(null);
     const clean = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v === "" ? undefined : v]));
     start(async () => {
       const r = await action(clean);
@@ -108,7 +112,8 @@ export function SmartForm({
         else router.refresh();
       } else {
         setServerError(r.error ?? "Failed.");
-        toast(false, r.error ?? "Failed.");
+        setServerProblem(r.problem ?? null);
+        toast(false, r.error ?? "Failed.", r.problem);
       }
     });
   });
@@ -175,9 +180,9 @@ export function SmartForm({
         })}
       </div>
       {serverError && (
-        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-          {serverError}
-        </p>
+        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <ProblemNotice message={serverError} problem={serverProblem} />
+        </div>
       )}
       <Button type="submit" disabled={pending}>
         {pending ? "Working…" : submitLabel}

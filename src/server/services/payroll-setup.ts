@@ -34,8 +34,19 @@ export async function payrollSetupStatus(ctx: Ctx, date: Date, floor: Date | nul
 
 /** Throws one refusal naming every missing rule book, or returns when all four are in place. Used before a payroll is assembled. */
 export async function assertPayrollSetupReady(client: Db, orgId: string, date: Date, periodName: string | null, floor: Date | null = null): Promise<void> {
-  const text = setupRefusal(await setupItemsFor(client, orgId, date, floor), periodName, date);
-  if (text) throw new BusinessError(text);
+  const items = await setupItemsFor(client, orgId, date, floor);
+  const text = setupRefusal(items, periodName, date);
+  if (!text) return;
+  const first = items.find((i) => i.state !== "OK");
+  throw new BusinessError(text, {
+    code: "PAYROLL_SETUP_INCOMPLETE",
+    title: "The payroll cannot start yet",
+    cause: "One or more of the four rule books (PAYE, pension, payroll rules, employer costs) does not cover the last day of the period.",
+    nextStep: "Fix the first one below, then open the Payroll setup card for the rest.",
+    fixPath: first?.fixHref,
+    fixLabel: first ? `Fix: ${first.name}` : undefined,
+    retry: false,
+  });
 }
 
 /**

@@ -10,6 +10,17 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Correction:** the 1b-D1 entry said a custom role can give the approve right to a named person. There are no custom roles: only the Company Administrator holds it, so a company needs two Company Administrators. Whether to build a named grant is open.
 - Tests: 39 new (19 view, 11 status including a cross-client isolation case, 9 action and page guards); the navigation guard lists the new page. Explain-back: docs/plans/minimum-wage-1b-d2-explain-back.md.
 
+## Not yet merged (branch navigation-redesign, NO migration): "What needs you" on the dashboard (Phase F, plan docs/plans/navigation-and-home.md)
+
+**What changed for you.** The top of the Dashboard now lists what is waiting on you, each as a sentence and a link: attendance days to approve, pay rate proposals to decide, bank, tax or pension change requests to decide, training requests waiting for HR, and open data access requests (with how many are overdue, shown first).
+- **Only what you can act on.** A queue appears only if your role can open its page and decide in it, and your company's modules include it. Nothing is shown when nothing is waiting.
+- **Never your own work.** Days you recorded, proposals and requests you made, and anything about your own pay or details are not counted for you, the same rule each queue applies when you decide.
+- **Attendance** appears only while the company has attendance approval switched on.
+- **Read-only.** It counts items and writes nothing; no names, amounts or identifiers are read.
+- **Checked and left alone:** the sidebar is already one entry per area (15, not the 316 links the audit counted), with a Go-to search. I recommended against collapsing it into six workspaces. Module requests are not in the panel (only platform staff decide them and they cannot open the dashboard; the layout already has a banner). Payroll approvals and rule verification are not in this first slice.
+
+**Tests.** 8 unit (who sees which queue, wording, ordering), 3 on the rendered panel, 12 integration (every separation rule, legacy attendance rows with no recorder id, company isolation, module gating, read-only). Thirteen mutations caught, including two that first slipped through and now have tests. Typecheck and lint clean; 225 unit, golden and related integration files passed. Not checked in a browser. The full local suite was not run.
+
 ## Not yet merged (branch min-wage-1b-d1, ONE migration: 20270218090000_minimum_wage_setting_change; NOT applied to the dev database): the minimum wage setting and its second person, service only (bulk onboarding 3b, slice 1b-D1)
 
 - A company's "the statutory minimum wage applies" setting (default ON) can now be changed only through a record. **Switching it OFF** is asked for by someone with the settings right, with a reason of at least 20 characters, and applied only when a **different person who holds the new right `minimumwage.setting.approve`** approves; **switching it back ON** is direct, with a reason. Every attempt is kept, declined ones too; two people deciding at once cannot both win.
@@ -18,6 +29,20 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Nothing changes for payroll:** nothing reads the setting yet (the gate, slice 1b-C). No screen yet (slice 1b-D2).
 - **Migration:** one table and one enum, with checks (reason length, a decider on every decision, the asker cannot decide their own switch-off) and one waiting request per company. `down.sql` refuses to run while any record exists. Rehearsed on a scratch copy of the seeded test database.
 - Tests: 18 new integration tests (`tests/integration/minimum-wage-setting.test.ts`). Explain-back: docs/plans/minimum-wage-1b-d1-explain-back.md.
+
+## Not yet merged (branch structured-errors, NO migration): errors now say why and where to fix them (Phase B, plan docs/plans/structured-errors.md)
+
+**What changed for you.** When something is refused, the message you already knew is still there, and underneath it, where the system knows more, you now get a short title, the likely reason, what to do next and a button to the screen that fixes it.
+- **Missing rules.** "No payroll rule is configured for this payroll date" (and the PAYE, pension and employer-cost versions) now link to Payroll rules, Statutory rules or Employer cost rules. "Payroll for X cannot start" links to the first rule book that is not in place.
+- **Common refusals** are named in plain words: not found, already decided, no longer open, a reason is needed, a date that isn't valid, dates the wrong way round, an amount that isn't allowed, "someone else has to do this step" (nobody signs off their own work), "you can only do this to your own", and a person who is no longer active. These cover about two in five of the messages in the code.
+- **Permission refused, input invalid, already exists, and unexpected fault** each say what happened and what to try. An unexpected fault still shows no technical detail, and now says "try again".
+- Shown by the pop-up message, the generic forms, action buttons and drop-down changes. Other screens still show the plain message.
+- Nothing about who may do what has changed, and no message text was edited.
+
+**Not done (needs your go):** the error log for administrators (a new table, so a migration), and passing the new detail through about 25 other screens.
+
+**Tests.** 46 unit (wording to problem, nothing over-claimed, explicit beats wording, long messages left alone, the notice as rendered), 16 integration (what an action returns for each kind of failure, the permission refusal still runs nothing, an unexpected fault leaks nothing, each fix link points at a real page). Nine mutations caught. Typecheck and lint clean; 271 unit, golden and integration files run, all passing. Not checked in a browser. The full local suite was not run.
+
 
 ## Not yet merged (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
 
