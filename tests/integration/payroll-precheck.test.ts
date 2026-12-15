@@ -27,7 +27,10 @@ describe("People check before calculating", () => {
     const hr = await ctxFor("HR_ADMIN");
     const fin = await ctxFor("FINANCE");
     const tag = uid();
-    const [year, month] = [2035, 4];
+    // every test file shares this company's payroll periods, so take the first year after 2100 that has none (a fixed month can already exist, as it did in CI)
+    let year = 2100;
+    while (await db.payrollPeriod.findFirst({ where: { organizationId: admin.orgId, year }, select: { id: true } })) year++;
+    const month = 4;
     const from = iso(monthStart(year, month));
 
     const client = await createClient(admin, { name: `Precheck Client ${tag}` });
