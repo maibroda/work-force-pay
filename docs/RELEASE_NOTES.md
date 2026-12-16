@@ -2,6 +2,18 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch payroll-issue, ONE migration: 20270220090000_payroll_issue; NOT applied to any database yet, waiting for your separate go): Approve and Issue are now two steps (plan docs/plans/payroll-issue-step.md)
+
+**What changed for you.** Finance approving a payroll no longer releases the payslips. A payroll officer presses **Issue payslips** on the payroll page, and only then do employees see their payslips, the client download the register and the payslips zip, and staff zip or email them. The page says "Approved, not yet issued" until then, and "Issued by X on D" afterwards. This is your decision of 2026-12-15: approval authorises payroll, Issue releases payslips, separate permissions, separate audit records.
+- **New permission `payroll.issue`**: the Payroll Administrator and the Company Administrator hold it. Finance (the approver), HR, Auditor, Operations, the platform administrator, employees and client users do not.
+- **Issue is a fact on the payroll, not a new status**, so no report that reads the payroll's status changes. It is set once. A second press changes nothing and says who issued it. There is no "un-issue".
+- **A payroll a person has issued cannot be sent back** ("Return for correction" disappears), because employees may already have read their payslips. Correct it with a supplementary payroll, as before.
+- **The client can still review and approve the payroll before it is issued.** Only the downloads (register and payslips zip) wait for Issue. The staff member who checks figures can still open one payslip before issuing.
+- **One audit entry per issue** (`PAYSLIPS_ISSUED`): ids and counts only, no name or amount, and whether the person who issued also approved it (the small-company case).
+- **Existing data is preserved.** The migration records every payroll already approved or later as "Issued on approval (before the Issue step existed)", so no payslip anyone can read today disappears. That back-fill is the only data change. Such a payroll can still be sent back, which clears the mark.
+- **Migration.** One table (`PayrollRun`): three nullable columns and one CHECK (when and by whom are recorded together). The down script refuses to run if a person has issued any payslips since; back-filled marks alone do not block it.
+- Unchanged: every calculation, the golden datasets, bank files, statutory schedules, the single-payslip view for staff, and the data-access request export.
+
 ## Not yet merged (branch problem-catalog, NO migration): the hand-written problem catalog (Phase B, part 3)
 
 **What changed for you.** When something is refused, the notice can now carry a short reference you can quote (PAY-001, INV-004...), beside the title, the reason, the next step and the button to the screen that fixes it. Your 16 entries are written into the application (src/lib/problem-catalog.ts), together with the classifier you accepted instead of a build-failing test on every thrown code.

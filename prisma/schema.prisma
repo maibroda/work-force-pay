@@ -4031,6 +4031,10 @@ model PayrollRun {
   approvedBy                     String?
   approvedByUserId               String?
   approvedAt                     DateTime?
+  /// The Issue step (docs/plans/payroll-issue-step.md): approval authorises the payroll, ISSUE releases its payslips and register to employees and the client. Unset = not issued. Set once by the issue service, never cleared.
+  payslipsIssuedAt               DateTime?
+  payslipsIssuedBy               String?
+  payslipsIssuedByUserId         String?
   /// Sign-off that this payroll has been reconciled to the previous one. Cleared when the payroll is recalculated.
   reconciledBy                   String?
   reconciledByUserId             String?

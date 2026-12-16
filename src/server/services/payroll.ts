@@ -55,6 +55,7 @@ import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "./poli
 import { enforceAttendanceApproved } from "./attendance-approval";
 import { approvalFingerprint, assertMatchesApproval } from "./payment-integrity";
 import { isRunFrom, runStatusesFrom } from "@/lib/run-status";
+import { sendBackProblem } from "@/lib/payroll/issue";
 
 const FROZEN_STATUSES = ["APPROVED", "LOCKED", "PAID", "CLOSED"] as const;
 const EXITED = ["TERMINATED", "RESIGNED", "EXITED"];
@@ -1408,10 +1409,12 @@ export async function sendRunBack(ctx: Ctx, runId: string, reason: string, audit
   const run = await getRun(ctx, runId);
   if (!["PENDING_APPROVAL", "APPROVED"].includes(run.status))
     throw new BusinessError("Only a payroll awaiting approval (or approved, not locked) can be returned.");
+  const issued = sendBackProblem(run); // payslips a person has issued cannot be recalled (the Issue step)
+  if (issued) throw new BusinessError(issued);
   await db.$transaction(async (tx) => {
     await tx.payrollRun.update({
       where: { id: runId },
-      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null, reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false, selfApprovedException: false },
+      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null, reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false, selfApprovedException: false, payslipsIssuedAt: null, payslipsIssuedBy: null, payslipsIssuedByUserId: null },
     });
     await withdrawExceptionsForRun(ctx, runId, "The payroll was returned for correction.", tx);
     if (run.type === "REGULAR")
@@ -1847,7 +1850,7 @@ export async function getPayslip(ctx: Ctx, recordId: string) {
 export async function employeePayslips(ctx: Ctx, employeeId: string) {
   if (ctx.role === "EMPLOYEE" && ctx.employeeId !== employeeId) return [];
   return db.payrollRecord.findMany({
-    where: { organizationId: ctx.orgId, employeeId, run: { status: { in: runStatusesFrom("APPROVED") } } },
+    where: { organizationId: ctx.orgId, employeeId, run: { status: { in: runStatusesFrom("APPROVED") }, payslipsIssuedAt: { not: null } } }, // approved AND issued (src/lib/payroll/issue.ts)
     include: { run: { include: { period: true } } },
     orderBy: { createdAt: "desc" },
   });

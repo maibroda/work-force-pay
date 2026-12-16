@@ -55,6 +55,7 @@ export const PERMISSIONS = [
   "payroll.inputs", // overtime / arrears / deductions entry
   "payroll.inputs.approve",
   "payroll.approve",
+  "payroll.issue", // release an approved payroll's payslips and register to employees and the client (the Issue step); separate from approving. Payroll Administrator and Company Administrator; not Finance, not the platform administrator
   "payroll.lock",
   "payroll.override", // finance override of critical validation issues
   "payroll.review", // checks a calculated payroll before it is submitted; never the preparer. Payroll Administrator and Finance only: NOT administrators
@@ -188,7 +189,7 @@ const READ_ALL: Permission[] = [
 ];
 
 /** Routine payroll transactions the Platform Administrator does not hold (decision D1, 2026-12-11): calculate, enter and approve inputs, approve, lock, override a validation issue, pay. */
-export const PLATFORM_ADMIN_NO_PAYROLL: Permission[] = ["payroll.run", "payroll.inputs", "payroll.inputs.approve", "payroll.approve", "payroll.lock", "payroll.override", "payment.manage", "payroll.reconcile"];
+export const PLATFORM_ADMIN_NO_PAYROLL: Permission[] = ["payroll.run", "payroll.inputs", "payroll.inputs.approve", "payroll.approve", "payroll.issue", "payroll.lock", "payroll.override", "payment.manage", "payroll.reconcile"];
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
@@ -289,6 +290,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "self.security",
   ],
   PAYROLL_ADMIN: [
+    "payroll.issue",
     "onboarding.manage",
     "onboarding.post",
     "policy.view",
