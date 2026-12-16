@@ -11,6 +11,7 @@ import { Badge, RunStatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 import { clientApproveAction, clientRejectAction } from "@/app/actions/portal";
 import { isRunFrom } from "@/lib/run-status";
+import { isIssued } from "@/lib/payroll/issue";
 
 export default async function PortalPayrollPage({ params }: { params: Promise<{ runId: string }> }) {
   const ctx = await requirePage("portal.view");
@@ -48,7 +49,10 @@ export default async function PortalPayrollPage({ params }: { params: Promise<{ 
         }
       />
 
-      {isRunFrom(run.status, "APPROVED") && can(ctx.role, "portal.download") && (
+      {isRunFrom(run.status, "APPROVED") && !isIssued(run) && can(ctx.role, "portal.download") && (
+        <p className="text-sm text-muted-foreground">The payslips and the payroll register will be available to download once the bureau has issued them.</p>
+      )}
+      {isRunFrom(run.status, "APPROVED") && isIssued(run) && can(ctx.role, "portal.download") && (
         <p className="flex flex-wrap gap-4 text-sm">
           <a className="text-primary underline" href={`/api/portal/runs/${run.id}/register`}>
             Download the payroll register (CSV)
