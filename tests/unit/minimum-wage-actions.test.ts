@@ -25,10 +25,25 @@ describe("the minimum wage server actions", () => {
   it("asking to switch the requirement off asks for the settings right", () => {
     expect(firstPermission(body(src, "requestMinimumWageOffAction"))).toBe("settings.manage");
   });
-  it("deciding asks for the approve right, never the settings right", () => {
+  it("deciding asks only for the payroll view right here, never the settings right, because WHO may decide is the service's job: the approve right by role OR a grant that counts (named approver, slice 2)", () => {
     const fn = body(src, "decideMinimumWageChangeAction");
-    expect(firstPermission(fn)).toBe("minimumwage.setting.approve");
+    expect(firstPermission(fn)).toBe("payroll.view");
+    expect(fn).not.toContain("settings.manage");
     expect(fn).toContain("decideMinimumWageChange(");
+    // the service refuses anyone who holds neither the role right nor a counting grant
+    const svc = read("src/server/services/minimum-wage-setting.ts");
+    const decide = body(svc, "decideMinimumWageChange");
+    expect(decide).toContain('can(ctx.role, "minimumwage.setting.approve")');
+    expect(decide).toContain("holdsMinimumWageApproverGrant(ctx)");
+    expect(decide).toContain('assertCan(ctx, "minimumwage.setting.approve")');
+  });
+  it("naming and revoking an approver ask for the bureau management right, act on the company in context only, and leave the real rule (owner of the register) to the service", () => {
+    for (const [name, call] of [["grantMinimumWageApproverAction", "grantMinimumWageApprover("], ["revokeMinimumWageApproverAction", "revokeMinimumWageApprover("]] as const) {
+      const fn = body(src, name);
+      expect(firstPermission(fn), name).toBe("bureau.manage");
+      expect(fn, name).toContain(call);
+    }
+    expect(body(src, "grantMinimumWageApproverAction")).toContain("clientOrgId: ctx.orgId");
   });
   it("switching back on asks for the settings right", () => {
     expect(firstPermission(body(src, "switchMinimumWageOnAction"))).toBe("settings.manage");
@@ -59,6 +74,13 @@ describe("the pages", () => {
     expect(list).toMatch(/requirePage\("bureau\.view"\)/);
     expect(list).toMatch(/can\(ctx\.role, "rules\.manage"\)/);
     expect(read("src/app/(app)/bureau/rules/[id]/page.tsx")).toMatch(/requirePage\("bureau\.view"\)/);
+  });
+  it("the company page shows the naming form and the revoke buttons only on the strength of what the service reports (canName), and lists the named approvers", () => {
+    const page = read("src/app/(app)/settings/minimum-wage/page.tsx");
+    expect(page).toContain("minimumWageApproverOverview(");
+    expect(page).toContain("canName");
+    expect(page).toContain("grantMinimumWageApproverAction");
+    expect(page).toContain("revokeMinimumWageApproverAction");
   });
   it("the company page offers the decide buttons only on the strength of the approve right the service reports, and never to the person who asked", () => {
     const page = read("src/app/(app)/settings/minimum-wage/page.tsx");
