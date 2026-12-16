@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch people-check, NO migration): "People check" before you calculate a payroll (journey 2, Validate employees; plan docs/plans/payroll-precheck.md)
+
+**What changed for you.** On Payroll periods and Payroll runs, a card now shows, for the earliest open period, how many people were checked and which records the payroll would flag: a missing or short bank account, a recently changed account, a shared bank account, nobody deployed and no personal pay rate, work recorded after an exit date, and approvals still waiting (overtime, arrears, deductions). Each line links to the page that fixes it. It is advice: it does not stop you calculating, and critical findings still block approval exactly as before.
+- **Same findings as the run.** The checks are now written once and used by both this card and the payroll's own validation, so the wording and severity cannot drift apart. A test calculates a payroll and proves every finding the card showed for a paid person appears in the run with the same code, severity and wording.
+- **Read-only.** It writes nothing and changes no figure. A test counts runs, records, findings and audit entries before and after.
+- **Limits.** It cannot see figure-dependent findings (no rate for the days worked, a negative net pay, large changes from last month); the card says so. It does not yet check probation end dates, pending pay-rate approvals or ended contracts.
+- **Payroll code touched.** The payroll's validation now calls the shared checks and the population query is shared; no calculation changed. 70 files of payroll tests and the golden datasets pass unchanged.
+
 ## Not yet merged (branch error-log, ONE migration: 20270219090000_error_log; APPLIED to the development database only, after a verified backup): the error log (Phase B, part 2; plan docs/plans/error-log.md)
 
 **What changed for you.** Settings, Audit & security, Error log (for people who can view the audit log). When an action fails for a signed-in person, one counted line is kept: what kind of problem, its code, where it came from, how many times, who, and which day. Read-only; last 7, 30 or 90 days.
