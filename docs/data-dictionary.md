@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-332 tables and 245 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+333 tables and 245 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -110,6 +110,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | pensionRules | → PensionRule[] |  |  |
 | minimumWageRules | → MinimumWageRule[] |  |  |
 | minimumWageSettingChanges | → MinimumWageSettingChange[] |  |  |
+| minimumWageApproverGrants | → MinimumWageApproverGrant[] |  |  |
 | payrollRules | → PayrollRule[] |  |  |
 | employerCostRules | → EmployerCostRule[] |  |  |
 | paymentBatches | → PaymentBatch[] |  |  |
@@ -1183,6 +1184,7 @@ Which bureau staff may work in which client organization. Whoever manages the bu
 | functionGrants | → UserFunctionGrant[] |  |  |
 | tenantOwnerDesignations | → TenantOwnerDesignation[] |  |  |
 | policyGrants | → UserPolicyGrant[] |  |  |
+| minimumWageApproverGrants | → MinimumWageApproverGrant[] |  |  |
 | probationDeciderRows | → ProbationDecider[] |  |  |
 | totpSecret | String |  |  |
 | totpEnabled | Boolean |  |  |
@@ -3280,6 +3282,28 @@ A request to change a company's "the statutory minimum wage applies" setting, an
 | decidedByUserId | String |  |  |
 | decidedAt | DateTime |  |  |
 | decisionReason | String |  |  |
+
+### MinimumWageApproverGrant
+
+A named person who may approve switching the statutory minimum wage requirement OFF for a company, although their role does not carry the right (slice 1 of the named approver, docs/plans/minimum-wage-named-approver.md). Named by the OWNER of the company's register (the bureau for a bureau client, the platform administrator for a stand-alone company), never by the company itself. Always ends within a year; revoked, never deleted.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes | The company the person may approve for (the person is a user of this company). |
+| organization | → Organization |  |  |
+| userId | String | yes |  |
+| user | → User |  |  |
+| reason | String | yes |  |
+| grantedByUserId | String | yes |  |
+| grantedBy | String | yes |  |
+| grantedByOrganizationId | String | yes | The company of the person who named them: the bureau, or the platform's own company. |
+| grantedAt | DateTime |  |  |
+| endsOn | DateTime | yes | The last day it counts. Required, and at most a year after it was granted. |
+| revokedAt | DateTime |  |  |
+| revokedByUserId | String |  |  |
+| revokedBy | String |  |  |
+| revokeReason | String |  |  |
 
 ### MinimumWageStateAmount
 

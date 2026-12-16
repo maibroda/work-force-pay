@@ -2,6 +2,17 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch named-approver-1, ONE migration: 20270219090000_minimum_wage_approver_grant; NOT applied to the dev database): naming who may approve switching the minimum wage requirement off, service only (slice 1 of option B)
+
+- The owner of a company's register can now **name a user of that company as an approver** of "switch the minimum wage requirement off", although their role does not carry the right. The owner is the **bureau** (a manager of it) for a bureau client and the **platform administrator** for a stand-alone company, **never the company itself**. Until now only the Company Administrator could approve, so a company with one administrator could never switch it off.
+- The person must be an active, employee (not external) user of that company whose role can open the minimum wage page, not already holding the right by role. A reason of at least 20 characters and an end date (today to 365 days ahead) are required. Revoking needs a reason; the record is kept.
+- A request is decided by the role right **or** a grant that counts today (not revoked, not ended, this company only). The person who asked still cannot decide their own request.
+- The audit log gets two actions (granted, revoked) with ids and the end date, never the typed reasons.
+- **Slice 2, the screens:** the company's Minimum wage page now lists the named approvers (who, until when, status, who named them, why) and, **only to the bureau that looks after the company**, shows a form to name one (a person list of exactly those who qualify, a last day, a reason) and a Revoke button. The Approve and Decline buttons now appear for a named approver too, and the action behind them asks only for the payroll view right because the service decides who may decide. The page's wording no longer says only a Company Administrator can approve. For a stand-alone company the platform administrator can be named by the service, but there is no screen for that yet (a platform administrator cannot work inside another company).
+- **Nothing changes for payroll.**
+- **Migration:** one table with checks (reason length, end date within a year of the grant, a complete revoke); `down.sql` refuses to run while any record exists. Rehearsed on a scratch copy of the seeded test database.
+- Tests: 28 integration tests (`tests/integration/minimum-wage-approver.test.ts`, five of them for the page) and the action guard test updated: the decide action's permission is now payroll view, with a new check that the service refuses anyone without the role right or a counting grant. Explain-back: docs/plans/minimum-wage-named-approver-explain-back.md.
+
 ## Not yet merged (branch industry-templates, NO migration): starter lists of job categories for your line of work (Phase G, first slice; plan docs/plans/industry-templates.md)
 
 **What changed for you.** On Employees, Employee categories there is a new section, "Start from a list for your line of work": Security services, Cleaning and facility services, Driver outsourcing, and Administrative and office staffing. Each shows its job names and how many it would add; one button adds them.
