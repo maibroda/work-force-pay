@@ -88,7 +88,7 @@ const CASES: Array<[string, Area, Record<string, Permission>]> = [
 describe("Settings, Analytics and My workspace become one entry each", () => {
   it("has one sidebar entry each, standing for an area (My workspace is the self-service group)", () => {
     for (const [title, key] of [["Settings", "settings"], ["Analytics", "analytics"]] as const) {
-      const g = NAV.find((x) => x.title === title)!;
+      const g = { items: NAV.flatMap((g) => g.items).filter((i) => i.area === key) };
       expect(g.items, title).toHaveLength(1);
       expect(g.items[0], title).toMatchObject({ label: title, area: key });
     }

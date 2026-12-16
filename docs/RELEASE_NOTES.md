@@ -14,6 +14,32 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Migration.** One table (`PayrollRun`): three nullable columns and one CHECK (when and by whom are recorded together). The down script refuses to run if a person has issued any payslips since; back-filled marks alone do not block it.
 - Unchanged: every calculation, the golden datasets, bank files, statutory schedules, the single-payslip view for staff, and the data-access request export.
 
+## Not yet merged (branch problem-catalog, NO migration): the hand-written problem catalog (Phase B, part 3)
+
+**What changed for you.** When something is refused, the notice can now carry a short reference you can quote (PAY-001, INV-004...), beside the title, the reason, the next step and the button to the screen that fixes it. Your 16 entries are written into the application (src/lib/problem-catalog.ts), together with the classifier you accepted instead of a build-failing test on every thrown code.
+- **Six of the 16 are connected to a real message today:** PAY-001, PAY-002 and PAY-003 (no payroll, PAYE or employer cost rule for the date), PAY-009 (an approved payroll is needed before locking), INV-001 (invoices need a locked payroll) and INV-004 (no ledger mapping for a payroll item). Their messages read exactly as before.
+- **Ten are written but not connected,** each with its reason in the catalog: a missing pay rate, bank account or pension detail is a People check finding and not a refusal; PAY-005 has no message to attach to; the deduction cap and duplicate-bank messages name people and figures and are left as plain text; INV-002, INV-003 and CON-001 wait for the commercial terms and billing-detail work.
+- **Pension** has no catalog entry, so its missing-rule notice keeps no reference.
+- Fixed wording only: no name, amount or employee number. A test checks every fix link opens a screen that exists.
+- Not built yet: the Problems page on Home that merges the validation tables.
+
+## Not yet merged (branch nav-six-groups, NO migration): the six-group menu (plan docs/plans/navigation-six-groups.md)
+
+**What changed for you.** The sidebar's fifteen entries now sit under six headings plus Settings: **Dashboard**; **People & Workforce** (Employees, HR, Operations); **Payroll & Compliance** (Payroll, Compliance); **Business & Contracts** (Clients & contracts, Sales, Bureau); **Finance & Accounting** (Finance, Accounting); **Reports & Analytics** (Reports, Analytics); and **Settings & Administration**. Client portal people still see "Your payroll", and My Workspace is unchanged.
+- **Only the listing changed.** No page, address, permission or module switch moved, so no redirects are needed and nothing a person could open before is lost. A heading is hidden when none of its entries is allowed for that person (their role, the company's modules, bureau or sales switches), and a heading with one allowed entry is a plain link.
+- **Go to search** now shows the new heading as the "where" for each page.
+- **Tests.** A new test pins the seven headings, that each of the old fifteen entries appears exactly once under the heading the plan names, and that every area has an entry. Eight older navigation tests now find an entry by its area instead of by its old heading; they still assert that each area is one entry and loses no page. 106 navigation tests pass.
+- **Not included:** the Core / Outsourcing / Full packages, breadcrumbs, Ctrl+K, "Recently used", and one merged person page. Not checked in a browser.
+- **Defaults I took, please correct:** Operations under People & Workforce; Sales and Bureau under Business & Contracts; Compliance under Payroll.
+
+## Not yet merged (branch people-check, NO migration): "People check" before you calculate a payroll (journey 2, Validate employees; plan docs/plans/payroll-precheck.md)
+
+**What changed for you.** On Payroll periods and Payroll runs, a card now shows, for the earliest open period, how many people were checked and which records the payroll would flag: a missing or short bank account, a recently changed account, a shared bank account, nobody deployed and no personal pay rate, work recorded after an exit date, and approvals still waiting (overtime, arrears, deductions). Each line links to the page that fixes it. It is advice: it does not stop you calculating, and critical findings still block approval exactly as before.
+- **Same findings as the run.** The checks are now written once and used by both this card and the payroll's own validation, so the wording and severity cannot drift apart. A test calculates a payroll and proves every finding the card showed for a paid person appears in the run with the same code, severity and wording.
+- **Read-only.** It writes nothing and changes no figure. A test counts runs, records, findings and audit entries before and after.
+- **Limits.** It cannot see figure-dependent findings (no rate for the days worked, a negative net pay, large changes from last month); the card says so. It does not yet check probation end dates, pending pay-rate approvals or ended contracts.
+- **Payroll code touched.** The payroll's validation now calls the shared checks and the population query is shared; no calculation changed. 70 files of payroll tests and the golden datasets pass unchanged.
+
 ## Not yet merged (branch error-log, ONE migration: 20270219090000_error_log; APPLIED to the development database only, after a verified backup): the error log (Phase B, part 2; plan docs/plans/error-log.md)
 
 **What changed for you.** Settings, Audit & security, Error log (for people who can view the audit log). When an action fails for a signed-in person, one counted line is kept: what kind of problem, its code, where it came from, how many times, who, and which day. Read-only; last 7, 30 or 90 days.

@@ -8,10 +8,11 @@ import { NHF_STANDARD_RATE_PCT } from "@/lib/payroll/standard-rates";
 import type { TaxRuleDef } from "@/lib/payroll/paye";
 import { fillProblem, type Labelled } from "@/lib/payroll/setup-readiness";
 import type { Problem } from "@/lib/problem";
+import { withRef } from "@/lib/problem-catalog";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 
 /** What a person is told when the payroll date is not covered by a rule book: why, and the screen that adds one. The message itself is unchanged. */
-const ruleMissing = (code: string, what: string, fixPath: string, fixLabel: string): Problem => ({
+const ruleMissing = (code: string, what: string, fixPath: string, fixLabel: string): Problem => withRef({
   code,
   title: `No ${what} covers this payroll date`,
   cause: `The company has no ${what} in force on the last day of the payroll period, so the payroll cannot work out pay.`,

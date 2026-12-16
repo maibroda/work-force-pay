@@ -6,6 +6,7 @@ import { waiverFollowUpTracking } from "@/server/services/reconciliation-waiver"
 import { naira } from "@/lib/money";
 import { PageHeader, Section } from "@/components/page";
 import { PayrollSetupCard } from "../setup-card";
+import { PeopleCheckCard } from "../people-check-card";
 import { RunStatusBadge, StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
@@ -29,6 +30,7 @@ export default async function RunsPage({
         description="Regular runs can be recalculated any number of times while the period is open. Supplementary runs handle post-lock corrections."
       />
       <PayrollSetupCard ctx={ctx} />
+      <PeopleCheckCard ctx={ctx} />
       {exceptions.outstanding > 0 && (
         <p className={`mb-3 rounded border px-3 py-2 text-sm ${exceptions.overdue > 0 ? "border-red-300 bg-red-50 text-red-900" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
           {exceptions.outstanding} payroll(s) approved under the sole-operator exception still need an independent review
