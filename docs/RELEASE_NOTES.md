@@ -2,6 +2,20 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch nigeria-pack, ONE migration: 20270221090000_statutory_pack_draft; NOT applied to any database yet, waiting for your separate go): the Nigeria 2026 starter pack, as DRAFT and UNVERIFIED (plan docs/plans/nigeria-2026-draft-pack.md)
+
+**What changed for you.** Settings, Statutory rules now links to **Nigeria 2026 starter pack**. A person who can change settings presses **Load**, and the pack's figures appear as drafts, each with where it comes from (official, professional summary, secondary source, or a proposal your company confirms). Nothing in the pack is used for pay. To use a figure, someone checks it against the source and presses **Create the rule**, saying who checked it, on what day and against what; that is recorded.
+- **Never automatic.** It is not loaded when a company is created. Loading twice changes nothing.
+- **A draft is not a rule.** The pack lives in its own table that no payroll or verification lookup reads, so a loaded pack cannot change anyone's pay. (I first planned an "active" switch on the pension, payroll and employer-cost rule books, but that meant changing about 25 places that choose a rule, and one missed place could let an unverified rule decide pay.)
+- **Creating the rule uses the existing creators**, so every date, gap and overlap check still applies. If it would end an existing rule (for example one running from 2020), it names that rule and asks you to confirm first.
+- **PAYE** is saved as a switched-off draft that goes live only after HR and Finance verify it in the bureau's statutory rule library: the authorised workflow that already exists. A company that is neither a bureau nor a bureau's client cannot create a PAYE rule here, as before. A bureau's client does not load the pack at all: its rules come from the bureau's library.
+- **Your three proposals are proposals.** The 30-day basis, 1.5 times overtime and the one-third cap on recoverable deductions are shown as "Proposal: your company confirms it", and the rule is created only after you tick that you confirm them. The operative share, the most overtime hours and the back-office charge are not in the pack: you type them.
+- **Nothing inherited from the old guarding defaults.** Insurance, uniform kits, recruitment and training, leave reliever, outsourcing leave allowance and medical NHF are set to an explicit 0. NSITF and ITF are 1% each, with ITF flagged "confirm eligibility".
+- **Left open on purpose**, listed on the screen as "To confirm": the PAYE remittance date (10th or 21st), the pension employer floor (18% or 20%), ITF eligibility, and whether statutory deductions count inside the one-third cap.
+- **Re-check date.** The screen says every figure should be checked again by 4 March 2027, and turns into a warning after that date.
+- **Migration.** One new table, additive; no existing row or table is touched. Down refuses to run while any draft has been used to create a rule (it is the record of who verified a figure).
+- Unchanged: every calculation, the golden datasets, the existing rule forms, the PAYE setup wizard and the bureau's rule library.
+
 ## Not yet merged (branch payroll-issue, ONE migration: 20270220090000_payroll_issue; NOT applied to any database yet, waiting for your separate go): Approve and Issue are now two steps (plan docs/plans/payroll-issue-step.md)
 
 **What changed for you.** Finance approving a payroll no longer releases the payslips. A payroll officer presses **Issue payslips** on the payroll page, and only then do employees see their payslips, the client download the register and the payslips zip, and staff zip or email them. The page says "Approved, not yet issued" until then, and "Issued by X on D" afterwards. This is your decision of 2026-12-15: approval authorises payroll, Issue releases payslips, separate permissions, separate audit records.

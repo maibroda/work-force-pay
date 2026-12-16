@@ -758,6 +758,7 @@ model Organization {
   remittances               StatutoryRemittance[]
   auditLogs                 AuditLog[]
   errorLogs                ErrorLog[]
+  statutoryPackDrafts      StatutoryPackDraft[]
   subscription              Subscription?
   subscriptionModules       SubscriptionModule[]
   subscriptionEvents        SubscriptionEvent[]
@@ -11162,4 +11163,33 @@ model PaymentOutcomeEvent {
 
   @@index([transactionId, createdAt])
   @@index([organizationId])
+}
+
+/// The Nigeria 2026 starter pack, staged as DRAFT and UNVERIFIED (docs/plans/nigeria-2026-draft-pack.md). Nothing here is a rule: no payroll lookup reads this table, so a draft can never decide any pay.
+/// Activating a draft creates the real rule through the existing audited creator and records who verified it, when, and against what source.
+model StatutoryPackDraft {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// NG-2026.
+  packCode         String
+  /// TAX, PENSION, PAYROLL or EMPLOYER_COST.
+  kind             String
+  /// DRAFT until activated.
+  status           String       @default("DRAFT")
+  /// The figures with where each came from and how sure that source is (src/lib/payroll/packs/ng-2026.ts).
+  payload          Json
+  loadedBy         String
+  loadedByUserId   String
+  loadedAt         DateTime     @default(now())
+  /// Set on activation: who checked the figures against which source, and on what date.
+  verifiedBy       String?
+  verifiedOn       DateTime?    @db.Date
+  verifiedSource   String?
+  activatedAt      DateTime?
+  activatedByUserId String?
+  /// The rule the activation created.
+  activatedRuleId  String?
+
+  @@unique([organizationId, packCode, kind])
 }
