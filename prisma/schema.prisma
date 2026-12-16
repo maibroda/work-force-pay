@@ -758,6 +758,8 @@ model Organization {
   paymentTxns               PaymentTransaction[]
   remittances               StatutoryRemittance[]
   auditLogs                 AuditLog[]
+  errorLogs                ErrorLog[]
+  statutoryPackDrafts      StatutoryPackDraft[]
   subscription              Subscription?
   subscriptionModules       SubscriptionModule[]
   subscriptionEvents        SubscriptionEvent[]
@@ -4032,6 +4034,10 @@ model PayrollRun {
   approvedBy                     String?
   approvedByUserId               String?
   approvedAt                     DateTime?
+  /// The Issue step (docs/plans/payroll-issue-step.md): approval authorises the payroll, ISSUE releases its payslips and register to employees and the client. Unset = not issued. Set once by the issue service, never cleared.
+  payslipsIssuedAt               DateTime?
+  payslipsIssuedBy               String?
+  payslipsIssuedByUserId         String?
   /// Sign-off that this payroll has been reconciled to the previous one. Cleared when the payroll is recalculated.
   reconciledBy                   String?
   reconciledByUserId             String?
@@ -5220,6 +5226,37 @@ model AuditLog {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, entity, entityId])
+}
+
+/// A counted record of a server action that failed for a signed-in person (docs/plans/error-log.md): one row per person, per wording fingerprint, per UTC day. It holds NO free text: never the message (it can carry
+/// names, numbers and amounts), only the kind, the problem code and its fixed title, where it came from, and a one-way fingerprint. Written only by act(); read with audit.view; nothing deletes it.
+model ErrorLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// The person who hit it. No foreign key, like the audit log, so a user record never blocks or is blocked by this table.
+  userId         String
+  /// The UTC day the failures happened on.
+  day            DateTime     @db.Date
+  /// BUSINESS, INPUT, DUPLICATE, PERMISSION or UNEXPECTED.
+  kind           String
+  /// The structured problem's code, or UNCLASSIFIED.
+  code           String
+  title          String
+  /// The action file it came from, for example payroll.ts.
+  source         String?
+  /// The permission the action needed.
+  permission     String?
+  /// A short one-way hash of the wording with digits and quoted text removed (src/lib/error-log.ts).
+  fingerprint    String
+  /// For an unexpected fault only: the error class name and, for a database error, its code.
+  detail         String?
+  count          Int          @default(1)
+  firstSeenAt    DateTime     @default(now())
+  lastSeenAt     DateTime     @default(now())
+
+  @@unique([organizationId, userId, day, fingerprint])
+  @@index([organizationId, lastSeenAt])
 }
 
 /// One seal per audit row (rule 5: tamper-evident): SHA-256 of the row's canonical content, chained to the previous seal of the same organization
@@ -11153,4 +11190,33 @@ model PaymentOutcomeEvent {
 
   @@index([transactionId, createdAt])
   @@index([organizationId])
+}
+
+/// The Nigeria 2026 starter pack, staged as DRAFT and UNVERIFIED (docs/plans/nigeria-2026-draft-pack.md). Nothing here is a rule: no payroll lookup reads this table, so a draft can never decide any pay.
+/// Activating a draft creates the real rule through the existing audited creator and records who verified it, when, and against what source.
+model StatutoryPackDraft {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  /// NG-2026.
+  packCode         String
+  /// TAX, PENSION, PAYROLL or EMPLOYER_COST.
+  kind             String
+  /// DRAFT until activated.
+  status           String       @default("DRAFT")
+  /// The figures with where each came from and how sure that source is (src/lib/payroll/packs/ng-2026.ts).
+  payload          Json
+  loadedBy         String
+  loadedByUserId   String
+  loadedAt         DateTime     @default(now())
+  /// Set on activation: who checked the figures against which source, and on what date.
+  verifiedBy       String?
+  verifiedOn       DateTime?    @db.Date
+  verifiedSource   String?
+  activatedAt      DateTime?
+  activatedByUserId String?
+  /// The rule the activation created.
+  activatedRuleId  String?
+
+  @@unique([organizationId, packCode, kind])
 }

@@ -2,7 +2,7 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Not yet merged (branch named-approver-1, ONE migration: 20270219090000_minimum_wage_approver_grant; NOT applied to the dev database): naming who may approve switching the minimum wage requirement off, service only (slice 1 of option B)
+## Not yet merged (branch named-approver-1, ONE migration: 20270222090000_minimum_wage_approver_grant; NOT applied to the dev database): naming who may approve switching the minimum wage requirement off, service only (slice 1 of option B)
 
 - The owner of a company's register can now **name a user of that company as an approver** of "switch the minimum wage requirement off", although their role does not carry the right. The owner is the **bureau** (a manager of it) for a bureau client and the **platform administrator** for a stand-alone company, **never the company itself**. Until now only the Company Administrator could approve, so a company with one administrator could never switch it off.
 - The person must be an active, employee (not external) user of that company whose role can open the minimum wage page, not already holding the right by role. A reason of at least 20 characters and an end date (today to 365 days ahead) are required. Revoking needs a reason; the record is kept.
@@ -12,6 +12,71 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Nothing changes for payroll.**
 - **Migration:** one table with checks (reason length, end date within a year of the grant, a complete revoke); `down.sql` refuses to run while any record exists. Rehearsed on a scratch copy of the seeded test database.
 - Tests: 28 integration tests (`tests/integration/minimum-wage-approver.test.ts`, five of them for the page) and the action guard test updated: the decide action's permission is now payroll view, with a new check that the service refuses anyone without the role right or a counting grant. Explain-back: docs/plans/minimum-wage-named-approver-explain-back.md.
+
+## Not yet merged (branch nigeria-pack, ONE migration: 20270221090000_statutory_pack_draft; NOT applied to any database yet, waiting for your separate go): the Nigeria 2026 starter pack, as DRAFT and UNVERIFIED (plan docs/plans/nigeria-2026-draft-pack.md)
+
+**What changed for you.** Settings, Statutory rules now links to **Nigeria 2026 starter pack**. A person who can change settings presses **Load**, and the pack's figures appear as drafts, each with where it comes from (official, professional summary, secondary source, or a proposal your company confirms). Nothing in the pack is used for pay. To use a figure, someone checks it against the source and presses **Create the rule**, saying who checked it, on what day and against what; that is recorded.
+- **Never automatic.** It is not loaded when a company is created. Loading twice changes nothing.
+- **A draft is not a rule.** The pack lives in its own table that no payroll or verification lookup reads, so a loaded pack cannot change anyone's pay. (I first planned an "active" switch on the pension, payroll and employer-cost rule books, but that meant changing about 25 places that choose a rule, and one missed place could let an unverified rule decide pay.)
+- **Creating the rule uses the existing creators**, so every date, gap and overlap check still applies. If it would end an existing rule (for example one running from 2020), it names that rule and asks you to confirm first.
+- **PAYE** is saved as a switched-off draft that goes live only after HR and Finance verify it in the bureau's statutory rule library: the authorised workflow that already exists. A company that is neither a bureau nor a bureau's client cannot create a PAYE rule here, as before. A bureau's client does not load the pack at all: its rules come from the bureau's library.
+- **Your three proposals are proposals.** The 30-day basis, 1.5 times overtime and the one-third cap on recoverable deductions are shown as "Proposal: your company confirms it", and the rule is created only after you tick that you confirm them. The operative share, the most overtime hours and the back-office charge are not in the pack: you type them.
+- **Nothing inherited from the old guarding defaults.** Insurance, uniform kits, recruitment and training, leave reliever, outsourcing leave allowance and medical NHF are set to an explicit 0. NSITF and ITF are 1% each, with ITF flagged "confirm eligibility".
+- **Left open on purpose**, listed on the screen as "To confirm": the PAYE remittance date (10th or 21st), the pension employer floor (18% or 20%), ITF eligibility, and whether statutory deductions count inside the one-third cap.
+- **Re-check date.** The screen says every figure should be checked again by 4 March 2027, and turns into a warning after that date.
+- **Migration.** One new table, additive; no existing row or table is touched. Down refuses to run while any draft has been used to create a rule (it is the record of who verified a figure).
+- Unchanged: every calculation, the golden datasets, the existing rule forms, the PAYE setup wizard and the bureau's rule library.
+
+## Not yet merged (branch payroll-issue, ONE migration: 20270220090000_payroll_issue; NOT applied to any database yet, waiting for your separate go): Approve and Issue are now two steps (plan docs/plans/payroll-issue-step.md)
+
+**What changed for you.** Finance approving a payroll no longer releases the payslips. A payroll officer presses **Issue payslips** on the payroll page, and only then do employees see their payslips, the client download the register and the payslips zip, and staff zip or email them. The page says "Approved, not yet issued" until then, and "Issued by X on D" afterwards. This is your decision of 2026-12-15: approval authorises payroll, Issue releases payslips, separate permissions, separate audit records.
+- **New permission `payroll.issue`**: the Payroll Administrator and the Company Administrator hold it. Finance (the approver), HR, Auditor, Operations, the platform administrator, employees and client users do not.
+- **Issue is a fact on the payroll, not a new status**, so no report that reads the payroll's status changes. It is set once. A second press changes nothing and says who issued it. There is no "un-issue".
+- **A payroll a person has issued cannot be sent back** ("Return for correction" disappears), because employees may already have read their payslips. Correct it with a supplementary payroll, as before.
+- **The client can still review and approve the payroll before it is issued.** Only the downloads (register and payslips zip) wait for Issue. The staff member who checks figures can still open one payslip before issuing.
+- **One audit entry per issue** (`PAYSLIPS_ISSUED`): ids and counts only, no name or amount, and whether the person who issued also approved it (the small-company case).
+- **Existing data is preserved.** The migration records every payroll already approved or later as "Issued on approval (before the Issue step existed)", so no payslip anyone can read today disappears. That back-fill is the only data change. Such a payroll can still be sent back, which clears the mark.
+- **Migration.** One table (`PayrollRun`): three nullable columns and one CHECK (when and by whom are recorded together). The down script refuses to run if a person has issued any payslips since; back-filled marks alone do not block it.
+- Unchanged: every calculation, the golden datasets, bank files, statutory schedules, the single-payslip view for staff, and the data-access request export.
+
+## Not yet merged (branch problem-catalog, NO migration): the hand-written problem catalog (Phase B, part 3)
+
+**What changed for you.** When something is refused, the notice can now carry a short reference you can quote (PAY-001, INV-004...), beside the title, the reason, the next step and the button to the screen that fixes it. Your 16 entries are written into the application (src/lib/problem-catalog.ts), together with the classifier you accepted instead of a build-failing test on every thrown code.
+- **Six of the 16 are connected to a real message today:** PAY-001, PAY-002 and PAY-003 (no payroll, PAYE or employer cost rule for the date), PAY-009 (an approved payroll is needed before locking), INV-001 (invoices need a locked payroll) and INV-004 (no ledger mapping for a payroll item). Their messages read exactly as before.
+- **Ten are written but not connected,** each with its reason in the catalog: a missing pay rate, bank account or pension detail is a People check finding and not a refusal; PAY-005 has no message to attach to; the deduction cap and duplicate-bank messages name people and figures and are left as plain text; INV-002, INV-003 and CON-001 wait for the commercial terms and billing-detail work.
+- **Pension** has no catalog entry, so its missing-rule notice keeps no reference.
+- Fixed wording only: no name, amount or employee number. A test checks every fix link opens a screen that exists.
+- Not built yet: the Problems page on Home that merges the validation tables.
+
+## Not yet merged (branch nav-six-groups, NO migration): the six-group menu (plan docs/plans/navigation-six-groups.md)
+
+**What changed for you.** The sidebar's fifteen entries now sit under six headings plus Settings: **Dashboard**; **People & Workforce** (Employees, HR, Operations); **Payroll & Compliance** (Payroll, Compliance); **Business & Contracts** (Clients & contracts, Sales, Bureau); **Finance & Accounting** (Finance, Accounting); **Reports & Analytics** (Reports, Analytics); and **Settings & Administration**. Client portal people still see "Your payroll", and My Workspace is unchanged.
+- **Only the listing changed.** No page, address, permission or module switch moved, so no redirects are needed and nothing a person could open before is lost. A heading is hidden when none of its entries is allowed for that person (their role, the company's modules, bureau or sales switches), and a heading with one allowed entry is a plain link.
+- **Go to search** now shows the new heading as the "where" for each page.
+- **Tests.** A new test pins the seven headings, that each of the old fifteen entries appears exactly once under the heading the plan names, and that every area has an entry. Eight older navigation tests now find an entry by its area instead of by its old heading; they still assert that each area is one entry and loses no page. 106 navigation tests pass.
+- **Not included:** the Core / Outsourcing / Full packages, breadcrumbs, Ctrl+K, "Recently used", and one merged person page. Not checked in a browser.
+- **Defaults I took, please correct:** Operations under People & Workforce; Sales and Bureau under Business & Contracts; Compliance under Payroll.
+
+## Not yet merged (branch people-check, NO migration): "People check" before you calculate a payroll (journey 2, Validate employees; plan docs/plans/payroll-precheck.md)
+
+**What changed for you.** On Payroll periods and Payroll runs, a card now shows, for the earliest open period, how many people were checked and which records the payroll would flag: a missing or short bank account, a recently changed account, a shared bank account, nobody deployed and no personal pay rate, work recorded after an exit date, and approvals still waiting (overtime, arrears, deductions). Each line links to the page that fixes it. It is advice: it does not stop you calculating, and critical findings still block approval exactly as before.
+- **Same findings as the run.** The checks are now written once and used by both this card and the payroll's own validation, so the wording and severity cannot drift apart. A test calculates a payroll and proves every finding the card showed for a paid person appears in the run with the same code, severity and wording.
+- **Read-only.** It writes nothing and changes no figure. A test counts runs, records, findings and audit entries before and after.
+- **Limits.** It cannot see figure-dependent findings (no rate for the days worked, a negative net pay, large changes from last month); the card says so. It does not yet check probation end dates, pending pay-rate approvals or ended contracts.
+- **Payroll code touched.** The payroll's validation now calls the shared checks and the population query is shared; no calculation changed. 70 files of payroll tests and the golden datasets pass unchanged.
+
+## Not yet merged (branch error-log, ONE migration: 20270219090000_error_log; APPLIED to the development database only, after a verified backup): the error log (Phase B, part 2; plan docs/plans/error-log.md)
+
+**What changed for you.** Settings, Audit & security, Error log (for people who can view the audit log). When an action fails for a signed-in person, one counted line is kept: what kind of problem, its code, where it came from, how many times, who, and which day. Read-only; last 7, 30 or 90 days.
+- **It never stores the message.** A message can contain a name, an employee number or an amount, so only the kind, the code, a title made from the code, the action file, the permission needed and a one-way fingerprint of the wording are kept. A test caught a first version that stored a title built from the message; titles now come from the code alone, and a code that is not a plain identifier is stored as "unclassified".
+- **One line per person, per problem, per day**, with a count, so a failing loop is one row, not thousands.
+- **It can never change what you see.** Recording happens after the result is decided and cannot fail an action.
+- **Not recorded:** failures before anyone is signed in and refusals at the gate (failed sign-ins already have their own audit). A refusal raised inside an action is recorded.
+- **Nothing is deleted, by anyone.** No retention rule yet; you asked to preserve records. Say a period if you want a purge.
+- **Migration.** One new table, additive; no existing row or table is touched. Down is one DROP that refuses to run if the table holds rows. Rehearsed up, down, up on a copy of a verified backup (schema and row counts identical after down; no drift from the model). Applied to the development database only, after backup RP9; production is not touched.
+- Unchanged: the stdout log lines, Sentry reports and the audit log.
+
+**Tests.** 15 unit, 17 integration (a failure leaves one counted row, same wording adds to it, another person or day is another row, no message text stored, successes record nothing, recording can never change the result, scoping and permission, window, constraints, writes nothing elsewhere). Fourteen of fifteen mutations caught (the fifteenth is an equivalent change); four survived at first and now have tests. Typecheck and lint clean; 236 unit, golden and related integration files passed, plus the two guard tests (data dictionary, settings navigation) updated for the new table and page. Not checked in a browser. The full local suite was not run.
 
 ## Not yet merged (branch industry-templates, NO migration): starter lists of job categories for your line of work (Phase G, first slice; plan docs/plans/industry-templates.md)
 

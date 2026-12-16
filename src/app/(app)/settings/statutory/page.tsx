@@ -29,6 +29,9 @@ export default async function StatutoryPage({ searchParams }: { searchParams: Pr
         title="Statutory rules"
         description="PAYE and pension rules are versioned data. A change creates a new version and end-dates the old one; historic payroll keeps the version it used."
       />
+      <p className="mb-3 text-sm">
+        <Link className="text-primary underline" href="/settings/statutory/starter-pack">Nigeria 2026 starter pack</Link>: draft, unverified figures with their sources, to check and activate one by one.
+      </p>
       {tax.length === 0 && (
         <p className="mb-3 rounded border px-3 py-2 text-sm">
           No PAYE rule has been set up for this company. <Link className="underline" href="/settings/statutory/setup-paye">Set up PAYE</Link>.

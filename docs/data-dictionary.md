@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-333 tables and 245 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+335 tables and 245 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -124,6 +124,8 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | paymentTxns | → PaymentTransaction[] |  |  |
 | remittances | → StatutoryRemittance[] |  |  |
 | auditLogs | → AuditLog[] |  |  |
+| errorLogs | → ErrorLog[] |  |  |
+| statutoryPackDrafts | → StatutoryPackDraft[] |  |  |
 | subscription | → Subscription |  |  |
 | subscriptionModules | → SubscriptionModule[] |  |  |
 | subscriptionEvents | → SubscriptionEvent[] |  |  |
@@ -2854,6 +2856,9 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | approvedBy | String |  |  |
 | approvedByUserId | String |  |  |
 | approvedAt | DateTime |  |  |
+| payslipsIssuedAt | DateTime |  | The Issue step (docs/plans/payroll-issue-step.md): approval authorises the payroll, ISSUE releases its payslips and register to employees and the client. Unset = not issued. Set once by the issue service, never cleared. |
+| payslipsIssuedBy | String |  |  |
+| payslipsIssuedByUserId | String |  |  |
 | reconciledBy | String |  | Sign-off that this payroll has been reconciled to the previous one. Cleared when the payroll is recalculated. |
 | reconciledByUserId | String |  |  |
 | reconciledAt | DateTime |  |  |
@@ -3868,6 +3873,28 @@ One imported bank statement line. Positive amount = money in, negative = money o
 | metadata | Json |  |  |
 | createdAt | DateTime |  |  |
 | seal | → AuditSeal |  | The tamper-evidence seal (see AuditSeal); absent for a few minutes after the row is written. |
+
+### ErrorLog
+
+A counted record of a server action that failed for a signed-in person (docs/plans/error-log.md): one row per person, per wording fingerprint, per UTC day. It holds NO free text: never the message (it can carry names, numbers and amounts), only the kind, the problem code and its fixed title, where it came from, and a one-way fingerprint. Written only by act(); read with audit.view; nothing deletes it.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| userId | String | yes | The person who hit it. No foreign key, like the audit log, so a user record never blocks or is blocked by this table. |
+| day | DateTime | yes | The UTC day the failures happened on. |
+| kind | String | yes | BUSINESS, INPUT, DUPLICATE, PERMISSION or UNEXPECTED. |
+| code | String | yes | The structured problem's code, or UNCLASSIFIED. |
+| title | String | yes |  |
+| source | String |  | The action file it came from, for example payroll.ts. |
+| permission | String |  | The permission the action needed. |
+| fingerprint | String | yes | A short one-way hash of the wording with digits and quoted text removed (src/lib/error-log.ts). |
+| detail | String |  | For an unexpected fault only: the error class name and, for a database error, its code. |
+| count | Int |  |  |
+| firstSeenAt | DateTime |  |  |
+| lastSeenAt | DateTime |  |  |
 
 ### AuditSeal
 
@@ -8319,6 +8346,29 @@ Every outcome given to a payment (payroll controls P5): PAID, FAILED or REJECTED
 | byUserId | String | yes |  |
 | by | String | yes |  |
 | createdAt | DateTime |  |  |
+
+### StatutoryPackDraft
+
+The Nigeria 2026 starter pack, staged as DRAFT and UNVERIFIED (docs/plans/nigeria-2026-draft-pack.md). Nothing here is a rule: no payroll lookup reads this table, so a draft can never decide any pay. Activating a draft creates the real rule through the existing audited creator and records who verified it, when, and against what source.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| packCode | String | yes | NG-2026. |
+| kind | String | yes | TAX, PENSION, PAYROLL or EMPLOYER_COST. |
+| status | String |  | DRAFT until activated. |
+| payload | Json | yes | The figures with where each came from and how sure that source is (src/lib/payroll/packs/ng-2026.ts). |
+| loadedBy | String | yes |  |
+| loadedByUserId | String | yes |  |
+| loadedAt | DateTime |  |  |
+| verifiedBy | String |  | Set on activation: who checked the figures against which source, and on what date. |
+| verifiedOn | DateTime |  |  |
+| verifiedSource | String |  |  |
+| activatedAt | DateTime |  |  |
+| activatedByUserId | String |  |  |
+| activatedRuleId | String |  | The rule the activation created. |
 
 ## Fixed sets of values
 

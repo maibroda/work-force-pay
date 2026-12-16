@@ -44,6 +44,8 @@ import {
   withdrawReviewAction,
 } from "@/app/actions/payroll";
 import { isRunFrom } from "@/lib/run-status";
+import { isIssued, issuedSentence, sendBackProblem } from "@/lib/payroll/issue";
+import { issuePayslipsAction } from "@/app/actions/payroll";
 
 const CATS = [
   "POPULATION",
@@ -151,7 +153,7 @@ export default async function RunPage({
                 {run.selfReviewed ? "Examine and approve payroll" : "Approve payroll"}
               </ActionButton>
             )}
-            {["PENDING_APPROVAL", "APPROVED"].includes(run.status) && can(ctx.role, "payroll.approve") && (
+            {["PENDING_APPROVAL", "APPROVED"].includes(run.status) && can(ctx.role, "payroll.approve") && !sendBackProblem(run) && (
               <ActionButton action={returnRunAction.bind(null, run.id)} reason variant="outline">
                 Return for correction
               </ActionButton>
@@ -163,6 +165,11 @@ export default async function RunPage({
                 variant="destructive"
               >
                 Lock payroll
+              </ActionButton>
+            )}
+            {isRunFrom(run.status, "APPROVED") && !isIssued(run) && can(ctx.role, "payroll.issue") && (
+              <ActionButton action={issuePayslipsAction.bind(null, run.id)} confirm="Issue the payslips? Employees and the client will be able to see them. This cannot be undone." variant="success">
+                Issue payslips
               </ActionButton>
             )}
             {run.status === "LOCKED" && can(ctx.role, "payment.manage") && (
@@ -310,7 +317,12 @@ export default async function RunPage({
         />
       )}
       {run.type === "REGULAR" && <ClientApprovalPanel ctx={ctx} runId={run.id} />}
-      {isRunFrom(run.status, "APPROVED") && can(ctx.role, "payslip.distribute") && <PayslipDelivery ctx={ctx} runId={run.id} />}
+      {isRunFrom(run.status, "APPROVED") && (
+        <p className={`rounded border px-3 py-2 text-sm ${isIssued(run) ? "" : "border-amber-300 bg-amber-50 text-amber-900"}`}>
+          {isIssued(run) ? issuedSentence(run) : `Approved, not yet issued. Employees and the client cannot see the payslips yet.${can(ctx.role, "payroll.issue") ? "" : " A payroll officer issues them."}`}
+        </p>
+      )}
+      {isRunFrom(run.status, "APPROVED") && isIssued(run) && can(ctx.role, "payslip.distribute") && <PayslipDelivery ctx={ctx} runId={run.id} />}
 
       <Section
         title="Validation categories"

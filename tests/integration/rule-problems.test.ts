@@ -49,3 +49,16 @@ describe("a payroll that cannot start says where to begin", () => {
     expect(e.problem?.fixLabel).toMatch(/PAYE|Pension|Payroll|Employer/i);
   });
 });
+
+describe("the catalog reference on a missing-rule error (founder's catalog, PAY-001 to PAY-003)", () => {
+  it.each([
+    ["payroll rule", (o: string) => payrollRuleFor(db, o, d("2087-07-31")), "PAY-001"],
+    ["PAYE", (o: string) => taxRuleFor(db, o, d("2087-07-31")), "PAY-002"],
+    ["employer cost", (o: string) => employerCostRuleFor(db, o, d("2087-07-31")), "PAY-003"],
+    ["pension (not in the catalog)", (o: string) => pensionRuleFor(db, o, d("2087-07-31")), undefined],
+  ])("%s", async (_n, call, ref) => {
+    const t = await isolatedOrg();
+    const e = await caught(() => call(t.org.id));
+    expect(e.problem?.ref).toBe(ref);
+  });
+});

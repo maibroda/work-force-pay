@@ -21,79 +21,70 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/**
+ * The sidebar: six headings (the founder's decision of 2026-12-15, docs/plans/navigation-six-groups.md) plus Settings & Administration. Each heading holds the area entries that used to be
+ * fifteen separate groups. Only where an entry is LISTED changes: every page keeps its address, its permission and its module check, and a heading is hidden when none of its entries is allowed.
+ */
 export const NAV: NavGroup[] = [
   { title: "Dashboard", items: [{ href: "/", label: "Dashboard", perm: "dashboard.view" }] },
   {
-    title: "Sales",
-    // One entry: the sales module and the bureau's own pipeline, as tabs (SALES_AREA below). The two stay two systems with their own pages and permissions
-    items: [{ href: "/sales/leads", label: "Sales", perm: "sales.view", area: "sales" }],
-  },
-  {
-    title: "Your payroll",
-    // One entry for the client portal's pages (PORTAL_AREA below)
-    items: [{ href: "/portal", label: "Your payroll", perm: "portal.view", area: "portal" }],
-  },
-  {
-    title: "Bureau",
-    // One entry: the bureau's clients, service desk and set-up as tabs (BUREAU_AREA below)
-    items: [{ href: "/bureau", label: "Bureau", perm: "bureau.view", area: "bureau" }],
-  },
-  {
-    title: "Workforce / Personnel",
+    title: "People & Workforce",
     items: [
       // everything about employees sits inside this one entry, as a row of tabs across the top of its pages (EMPLOYEE_SECTIONS below)
       { href: "/employees", label: "Employees", perm: "employee.view" },
+      // One entry: recruitment, onboarding, employment, leave, exit, privacy and the HR setup as tabs (HR_AREA below)
+      { href: "/hr", label: "HR", perm: "hr.view", area: "hr" },
+      // One entry: deployment, attendance and uniform & kit as tabs (OPERATIONS_AREA below)
+      { href: "/operations/activation", label: "Operations", perm: "operations.view", area: "operations" },
     ],
   },
   {
-    title: "HR",
-    // One entry: recruitment, onboarding, employment, leave, exit, privacy and the HR setup as tabs (HR_AREA below)
-    items: [{ href: "/hr", label: "HR", perm: "hr.view", area: "hr" }],
+    title: "Payroll & Compliance",
+    items: [
+      // One entry for the whole area: its pages are tabs inside it (PAYROLL_AREA below). The entry leads to the first page the person may open.
+      { href: "/payroll/runs", label: "Payroll", perm: "payroll.view", area: "payroll" },
+      // One entry: the register of the payroll policies and their legal reviews, as tabs (COMPLIANCE_AREA below)
+      { href: "/compliance", label: "Compliance", perm: "policy.view", area: "compliance" },
+    ],
   },
   {
-    title: "Payroll",
-    // One entry for the whole area: its pages are tabs inside it (PAYROLL_AREA below). The entry leads to the first page the person may open.
-    items: [{ href: "/payroll/runs", label: "Payroll", perm: "payroll.view", area: "payroll" }],
+    title: "Business & Contracts",
+    items: [
+      // One entry: its pages are tabs inside it (CLIENTS_AREA below)
+      { href: "/clients", label: "Clients & contracts", perm: "client.view", area: "clients" },
+      // One entry: the sales module and the bureau's own pipeline, as tabs (SALES_AREA below). The two stay two systems with their own pages and permissions
+      { href: "/sales/leads", label: "Sales", perm: "sales.view", area: "sales" },
+      // One entry: the bureau's clients, service desk and set-up as tabs (BUREAU_AREA below)
+      { href: "/bureau", label: "Bureau", perm: "bureau.view", area: "bureau" },
+    ],
   },
   {
-    title: "Operations",
-    // One entry: deployment, attendance and uniform & kit as tabs (OPERATIONS_AREA below)
-    items: [{ href: "/operations/activation", label: "Operations", perm: "operations.view", area: "operations" }],
+    title: "Finance & Accounting",
+    items: [
+      // One entry: billing, payables, banking and fixed assets as tabs (FINANCE_AREA below)
+      { href: "/finance/invoices", label: "Finance", perm: "gl.view", area: "finance" },
+      // One entry: journals, ledger, tax and statements as tabs (ACCOUNTING_AREA below)
+      { href: "/accounting/journals", label: "Accounting", perm: "gl.view", area: "accounting" },
+    ],
   },
   {
-    title: "Clients & contracts",
-    // One entry: its pages are tabs inside it (CLIENTS_AREA below)
-    items: [{ href: "/clients", label: "Clients & contracts", perm: "client.view", area: "clients" }],
+    title: "Reports & Analytics",
+    items: [
+      // One entry: the Reports page, with search; each report is a tab inside it (REPORTS_AREA below)
+      { href: "/reports", label: "Reports", perm: "reports.view", area: "reports" },
+      // One entry: its pages are tabs inside it (ANALYTICS_AREA below)
+      { href: "/analytics/payroll", label: "Analytics", perm: "analytics.view", area: "analytics" },
+    ],
   },
   {
-    title: "Finance",
-    // One entry: billing, payables, banking and fixed assets as tabs (FINANCE_AREA below)
-    items: [{ href: "/finance/invoices", label: "Finance", perm: "gl.view", area: "finance" }],
-  },
-  {
-    title: "Accounting",
-    // One entry: journals, ledger, tax and statements as tabs (ACCOUNTING_AREA below)
-    items: [{ href: "/accounting/journals", label: "Accounting", perm: "gl.view", area: "accounting" }],
-  },
-  {
-    title: "Analytics",
-    // One entry: its pages are tabs inside it (ANALYTICS_AREA below)
-    items: [{ href: "/analytics/payroll", label: "Analytics", perm: "analytics.view", area: "analytics" }],
-  },
-  {
-    title: "Reports",
-    // One entry: the Reports page, with search; each report is a tab inside it (REPORTS_AREA below)
-    items: [{ href: "/reports", label: "Reports", perm: "reports.view", area: "reports" }],
-  },
-  {
-    title: "Compliance",
-    // One entry: the register of the payroll policies and their legal reviews, as tabs (COMPLIANCE_AREA below)
-    items: [{ href: "/compliance", label: "Compliance", perm: "policy.view", area: "compliance" }],
-  },
-  {
-    title: "Settings",
+    title: "Settings & Administration",
     // One entry: company, people and access, plan and modules, audit and security as tabs (SETTINGS_AREA below)
     items: [{ href: "/settings/organization", label: "Settings", perm: "dashboard.view", area: "settings" }],
+  },
+  {
+    title: "Your payroll",
+    // One entry for the client portal's pages (PORTAL_AREA below); only the client's own people ever see it
+    items: [{ href: "/portal", label: "Your payroll", perm: "portal.view", area: "portal" }],
   },
 ];
 
@@ -560,6 +551,7 @@ export const SETTINGS_AREA: Area = {
     { group: "Plan & modules", href: "/settings/module-requests", label: "Module requests", perm: "subscription.manage" },
     { group: "Plan & modules", href: "/settings/price-book", label: "Software price book", perm: "pricebook.manage" },
     { group: "Audit & security", href: "/settings/audit-integrity", label: "Audit integrity", perm: "audit.view" },
+    { group: "Audit & security", href: "/settings/error-log", label: "Error log", perm: "audit.view" },
     { group: "Audit & security", href: "/settings/sensitive-access", label: "Who looked at sensitive details", perm: "audit.view" },
   ],
 };

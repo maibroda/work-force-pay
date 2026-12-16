@@ -11,6 +11,8 @@ import { BusinessError } from "@/server/services/_base";
 import { assertEntry } from "@/server/services/entitlement-guard";
 import { logger } from "@/lib/logger";
 import { ALREADY_EXISTS, INPUT_INVALID, PERMISSION_DENIED, UNEXPECTED, problemFor } from "@/lib/problem";
+import { entryFor } from "@/lib/error-log";
+import { recordError } from "@/server/services/error-log";
 
 /** Wraps a server action: authorization, error → friendly message, revalidation. Pass permission
  *  `undefined` for self-service actions that only require being logged in (e.g. account security). */
@@ -22,31 +24,42 @@ export async function act(
   /** The action file this is called from, which says which module it belongs to (src/lib/entitlements/entry-modules.ts). */
   file?: string,
 ): Promise<ActionResult> {
+  let signedIn: Ctx | undefined;
+  /** The error log (docs/plans/error-log.md): after the result is decided, one counted row with no free text; it can never change the result. */
+  const logged = async (result: ActionResult, error?: unknown): Promise<ActionResult> => {
+    if (signedIn && result.ok === false) {
+      // an unexpected fault is told apart by its real wording (hashed, never stored); the user is only ever shown the generic text
+      const message = error instanceof Error ? error.message : (result.error ?? "");
+      await recordError(signedIn, entryFor({ message, problem: result.problem ?? null, source: file ?? null, permission: permission ?? null, error }));
+    }
+    return result;
+  };
   try {
     const ctx = await requireAction(permission, gate);
+    signedIn = ctx;
     if (file) assertEntry(ctx, "action", file);
     const r = (await fn(ctx)) ?? {};
     for (const p of revalidate) revalidatePath(p, "layout");
     return { ok: true, message: "Saved.", ...r };
   } catch (e) {
     if (e instanceof ZodError)
-      return {
+      return logged({
         ok: false,
         error: e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; "),
         problem: INPUT_INVALID,
-      };
+      });
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")
-      return { ok: false, error: "A record with the same unique value already exists.", problem: ALREADY_EXISTS };
+      return logged({ ok: false, error: "A record with the same unique value already exists.", problem: ALREADY_EXISTS }, e);
     // Expected, user-facing errors (business rules / permission checks) — safe to show as-is.
-    if (e instanceof ForbiddenError) return { ok: false, error: e.message, problem: PERMISSION_DENIED };
+    if (e instanceof ForbiddenError) return logged({ ok: false, error: e.message, problem: PERMISSION_DENIED });
     if (e instanceof BusinessError) {
       const problem = problemFor(e.message, e.problem);
-      return problem ? { ok: false, error: e.message, problem } : { ok: false, error: e.message };
+      return logged(problem ? { ok: false, error: e.message, problem } : { ok: false, error: e.message });
     }
     // Anything else is unexpected — log/report it in full, but never leak internals to the user.
     logger.error("server_action_failed", { permission, error: e });
     Sentry.captureException(e, { tags: { permission } });
-    return { ok: false, error: "Something went wrong. This has been logged for investigation.", problem: UNEXPECTED };
+    return logged({ ok: false, error: "Something went wrong. This has been logged for investigation.", problem: UNEXPECTED }, e);
   }
 }
 

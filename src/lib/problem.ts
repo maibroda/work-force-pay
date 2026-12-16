@@ -6,6 +6,8 @@
 export type Problem = {
   /** Stable, upper-case, never shown to a user as text; used by support, tests and the screen to tell kinds of problem apart. */
   code: string;
+  /** The catalog reference people can quote (PAY-001, INV-004...), when the catalog has an entry for this problem (src/lib/problem-catalog.ts). */
+  ref?: string;
   /** A few words, as a heading. */
   title: string;
   /** The likely reason, in plain words. Never a guess about another company's data. */
@@ -19,7 +21,11 @@ export type Problem = {
   retry?: boolean;
 };
 
+import { catalogEntry, withRef } from "./problem-catalog";
+
 const REFRESH = "Refresh the page to see where it stands now.";
+/** A hand-written catalog problem (src/lib/problem-catalog.ts), with its reference. */
+const fromCatalog = (ref: string): Problem => withRef(catalogEntry(ref)!.problem);
 
 type Rule = { test: RegExp; make: (m: RegExpMatchArray) => Problem };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -29,6 +35,10 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * keeps every message and every test as it was. A message that matches none gets no problem (the screen then shows it as plain text, as before).
  */
 const RULES: Rule[] = [
+  // the hand-written catalog entries that a real message already stands for (src/lib/problem-catalog.ts)
+  { test: /^only an approved payroll can be locked\.?$/i, make: () => fromCatalog("PAY-009") },
+  { test: /^invoices can only be generated from a locked payroll\.?$/i, make: () => fromCatalog("INV-001") },
+  { test: /^no gl mapping for payroll head\b/i, make: () => fromCatalog("INV-004") },
   {
     test: /^(.{2,60}?) not found\.?$/i,
     make: (m) => ({ code: "NOT_FOUND", title: `${cap(m[1].trim())} not found`, cause: "It may have been removed, or you may not have access to it.", nextStep: `${REFRESH} If you followed a link, go back and open it from the list instead.`, retry: false }),
