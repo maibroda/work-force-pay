@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch problems-page, NO migration): the Problems page (plan docs/plans/problems-page.md)
+
+**What changed for you.** A new page, **Problems** (Payroll, Run payroll tab, and the Go to search), lists what is wrong in your setup and data that will stop or spoil a payroll or an invoice, with how many, and a link to where each is fixed. The Dashboard shows one sentence and a link when there is something to say, for example "3 problems block the next payroll." Anyone who may view payroll can open it.
+- **It adds no new checks.** Each line comes from a check that already exists, so the page cannot disagree with the payroll: the four rule books for the next payroll date, the People check for the earliest open period, the open findings on payrolls not yet approved, open reconciliation findings, open payroll input issues, and (for people who manage payments, in a company that has clients) locked payrolls with no invoices.
+- **Four groups.** Blocks payroll (rule books missing, critical findings), Blocks invoicing (locked payrolls with no invoices), Blocks sign-off (variances that need an explanation and have none, open reconciliation findings), Worth a look (everything else). A group with nothing in it is not shown.
+- **Open payroll input issues are under "Worth a look", not "Blocks sign-off".** I first planned the second, then found in the code that an open input issue blocks nothing: it is tracking only. Open reconciliation findings do block the waiver, the tie-out and archiving, so they are under "Blocks sign-off".
+- **No names and no figures.** A line says the kind of fault and how many people, never who, never an amount, and never the finding's own message or text a person typed. The People check page is where names are shown.
+- **Read-only.** It writes nothing (a test counts runs, findings, people, input issues and audit rows before and after). It shows only your own company. The Dashboard sentence may be up to a minute old; the Problems page is always current.
+- **Not included.** A check that each company's accounting mapping is complete: a missing mapping falls back to a default, so it would raise false alarms. The invoicing line is one line (how many payrolls), not a list.
+
 ## Not yet merged (branch named-approver-1, ONE migration: 20270222090000_minimum_wage_approver_grant; NOT applied to the dev database): naming who may approve switching the minimum wage requirement off, service only (slice 1 of option B)
 
 - The owner of a company's register can now **name a user of that company as an approver** of "switch the minimum wage requirement off", although their role does not carry the right. The owner is the **bureau** (a manager of it) for a bureau client and the **platform administrator** for a stand-alone company, **never the company itself**. Until now only the Company Administrator could approve, so a company with one administrator could never switch it off.

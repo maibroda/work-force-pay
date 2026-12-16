@@ -139,6 +139,7 @@ export const PAYROLL_AREA: Area = {
     { group: "Run payroll", href: "/payroll/runs", label: "Payroll runs", perm: "payroll.view" },
     { group: "Run payroll", href: "/payroll/periods", label: "Payroll periods", perm: "payroll.view" },
     { group: "Run payroll", href: "/payroll/calendar", label: "Payroll calendar", perm: "payroll.view" },
+    { group: "Run payroll", href: "/problems", label: "Problems", perm: "payroll.view" },
     { group: "Run payroll", href: "/payroll/client-inputs", label: "Client inputs", perm: "payroll.view", bureauOnly: true },
     { group: "Run payroll", href: "/payroll/supplementary", label: "Supplementary payroll", perm: "payroll.view" },
     { group: "Run payroll", href: "/payroll/quick-payslip", label: "Quick payslip", perm: "payroll.view" },
