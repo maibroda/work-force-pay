@@ -40,7 +40,7 @@ async function world() {
   const cat = await db.employeeCategory.create({ data: { organizationId: client.id, code: "STAFF", name: "Staff" } });
   const emp = await db.employee.create({ data: { organizationId: client.id, employeeNumber: "EMP-000001", firstName: "Ada", lastName: "Obi", employmentDate: d("2025-01-01"), categoryId: cat.id, bankName: "GTBank", accountNumber: "0123456789", accountName: "ADA OBI", taxId: "TIN12345678" } });
   const period = await db.payrollPeriod.create({ data: { organizationId: client.id, name: "October 2026", year: 2026, month: 10, startDate: d("2026-10-01"), endDate: d("2026-10-31") } });
-  const run = await db.payrollRun.create({ data: { organizationId: client.id, periodId: period.id, runNumber: 1, status: "APPROVED", calculationCount: 1, employeeCount: 1, approvedBy: "Reviewer", approvedByUserId: "someone-else", preparedByUserIds: ["preparer"] } });
+  const run = await db.payrollRun.create({ data: { organizationId: client.id, periodId: period.id, runNumber: 1, status: "APPROVED", payslipsIssuedAt: new Date(), payslipsIssuedBy: "Test setup (issued)", calculationCount: 1, employeeCount: 1, approvedBy: "Reviewer", approvedByUserId: "someone-else", preparedByUserIds: ["preparer"] } });
   const rec = await db.payrollRecord.create({
     data: {
       organizationId: client.id, runId: run.id, employeeId: emp.id, employeeNumber: emp.employeeNumber, employeeName: "=HYPERLINK(\"x\") Ada Obi", categoryName: "Staff", departmentName: "Lagos HQ",

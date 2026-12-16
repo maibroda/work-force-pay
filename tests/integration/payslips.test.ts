@@ -18,7 +18,7 @@ async function world(status: "LOCKED" | "CALCULATED" = "LOCKED") {
   const t = await isolatedOrg();
   const hr = t.ctx("HR_ADMIN", null, 1);
   const period = await db.payrollPeriod.create({ data: { organizationId: t.org.id, name: "October 2026", year: 2026, month: 10, startDate: d("2026-10-01"), endDate: d("2026-10-31") } });
-  const run = await db.payrollRun.create({ data: { organizationId: t.org.id, periodId: period.id, runNumber: 1, status } });
+  const run = await db.payrollRun.create({ data: { organizationId: t.org.id, periodId: period.id, runNumber: 1, status, payslipsIssuedAt: new Date(), payslipsIssuedBy: "Test setup (issued)" } }); // these tests are about downloading and emailing, so the payroll is already issued (tests/integration/payroll-issue.test.ts covers the Issue step itself)
   const people = [
     { first: "Ada", last: "Obi", email: "ada@example.test" },
     { first: "Bayo", last: "Ade", email: "bayo@example.test" },

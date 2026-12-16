@@ -2854,6 +2854,9 @@ Append-only (a database trigger refuses any update or delete): one row for every
 | approvedBy | String |  |  |
 | approvedByUserId | String |  |  |
 | approvedAt | DateTime |  |  |
+| payslipsIssuedAt | DateTime |  | The Issue step (docs/plans/payroll-issue-step.md): approval authorises the payroll, ISSUE releases its payslips and register to employees and the client. Unset = not issued. Set once by the issue service, never cleared. |
+| payslipsIssuedBy | String |  |  |
+| payslipsIssuedByUserId | String |  |  |
 | reconciledBy | String |  | Sign-off that this payroll has been reconciled to the previous one. Cleared when the payroll is recalculated. |
 | reconciledByUserId | String |  |  |
 | reconciledAt | DateTime |  |  |

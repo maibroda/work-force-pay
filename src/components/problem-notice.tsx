@@ -13,6 +13,7 @@ export function ProblemNotice({ message, problem, compact = false }: { message: 
       <span className="block">{message}</span>
       {!compact && problem.cause && <span className="block text-xs opacity-90">Why: {problem.cause}</span>}
       {!compact && problem.nextStep && <span className="block text-xs opacity-90">What to do: {problem.nextStep}</span>}
+      {problem.ref && <span className="block text-xs opacity-70">Reference: {problem.ref}</span>}
       {problem.fixPath && (
         <Link href={problem.fixPath} className="mt-1 inline-block font-medium underline">
           {problem.fixLabel ?? "Open the screen that fixes it"}

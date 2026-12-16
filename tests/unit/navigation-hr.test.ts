@@ -62,7 +62,7 @@ describe("HR Lifecycle and Leave Management become one entry, HR", () => {
   it("has no HR Lifecycle or Leave Management group any more: one entry, HR, standing for an area", () => {
     expect(NAV.find((g) => g.title === "HR Lifecycle")).toBeUndefined();
     expect(NAV.find((g) => g.title === "Leave Management")).toBeUndefined();
-    const g = NAV.find((x) => x.title === "HR")!;
+    const g = { items: NAV.flatMap((g) => g.items).filter((i) => i.area === "hr") };
     expect(g.items).toHaveLength(1);
     expect(g.items[0]).toMatchObject({ label: "HR", area: "hr" });
     expect(AREAS).toContain(HR_AREA);

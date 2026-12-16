@@ -4,6 +4,7 @@ import * as st from "@/server/services/structures";
 import * as inp from "@/server/services/inputs";
 import * as pr from "@/server/services/payroll";
 import * as pack from "@/server/services/statutory-pack";
+import * as issue from "@/server/services/payroll-issue";
 import * as controls from "@/server/services/payroll-controls";
 import * as pay from "@/server/services/payments";
 import * as integrity from "@/server/services/payment-integrity";
@@ -272,6 +273,16 @@ export async function returnRunAction(id: string, reason?: string) {
       return { message: "Payroll returned for correction; period re-opened." };
     },
     ["/payroll"],
+  );
+}
+export async function issuePayslipsAction(id: string) {
+  return act(
+    "payroll.issue",
+    async (ctx) => {
+      await issue.issuePayslips(ctx, id);
+      return { message: "Payslips issued. Employees and the client can now see them." };
+    },
+    ["/payroll", "/portal", "/me"],
   );
 }
 export async function lockRunAction(id: string) {

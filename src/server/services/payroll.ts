@@ -33,6 +33,7 @@ import { logAudit } from "./audit";
 import { recordRunStatus } from "./run-status";
 import { activeRecurringDeductionRules } from "./deduction-rules";
 import { findDuplicates } from "./employees";
+import { bankIssue, bankRecentlyChangedIssue, duplicateIssue, noDeploymentIssue, pendingArrearsIssue, pendingDeductionsIssue, pendingOvertimeIssue, periodPeopleWhere, workAfterExitIssue, type PersonIssue } from "@/lib/payroll/people-check";
 import { recentBankChanges } from "./change-requests";
 import { CLIENT_MISMATCH, LOCATION_MISMATCH } from "./operations";
 import { payrollReviewRequired, submissionBlockers, varianceIssues } from "./payroll-controls";
@@ -54,6 +55,7 @@ import { enforcePolicyGate, payrollPolicyFindings, policyUseOfRun } from "./poli
 import { enforceAttendanceApproved } from "./attendance-approval";
 import { approvalFingerprint, assertMatchesApproval } from "./payment-integrity";
 import { isRunFrom, runStatusesFrom } from "@/lib/run-status";
+import { sendBackProblem } from "@/lib/payroll/issue";
 
 const FROZEN_STATUSES = ["APPROVED", "LOCKED", "PAID", "CLOSED"] as const;
 const EXITED = ["TERMINATED", "RESIGNED", "EXITED"];
@@ -173,17 +175,7 @@ async function assemble(
     recurringDeductionRules,
   ] = await Promise.all([
     db.employee.findMany({
-      where: {
-        organizationId: ctx.orgId,
-        employmentDate: { lte: period.endDate },
-        // a person brought in by the onboarding workbook is not paid until a named person has activated them: this is an AND, so attendance in the month cannot bring them back in through the OR below
-        status: { not: "ONBOARDING" },
-        OR: [
-          { status: { notIn: ["TERMINATED", "RESIGNED", "EXITED"] } },
-          { exitDate: { gte: period.startDate } },
-          { workRegister: { some: { date: { gte: period.startDate, lte: period.endDate } } } },
-        ],
-      },
+      where: periodPeopleWhere(ctx.orgId, period),
       include: { category: true, department: true, deployments: true },
     }),
     db.workRegister.findMany({
@@ -1014,6 +1006,9 @@ async function validate(
     code: string,
     message: string,
   ) => issues.push({ employeeId, category, severity, code, message });
+  const addPerson = (employeeId: string | null, i: PersonIssue | null) => {
+    if (i) add(employeeId, i.category, i.severity, i.code, i.message);
+  };
   const inPeriod = (x?: Date | null) => Boolean(x && x >= period.startDate && x <= period.endDate);
   const paidIds = new Set(rows.map((r) => r.emp.id));
 
@@ -1048,14 +1043,7 @@ async function validate(
       const after = emp.exitDate
         ? a.work.filter((w) => w.employeeId === emp.id && w.date > emp.exitDate!)
         : [];
-      if (after.length)
-        add(
-          emp.id,
-          "ATTENDANCE",
-          "CRITICAL",
-          "WORK_AFTER_EXIT",
-          `${tag} has ${after.length} work record(s) after exit date ${iso(emp.exitDate)}.`,
-        );
+      addPerson(emp.id, workAfterExitIssue({ tag }, emp.exitDate ? iso(emp.exitDate) : null, after.length));
     }
     if (a.movements.some((m) => m.employeeId === emp.id))
       add(
@@ -1066,8 +1054,7 @@ async function validate(
         `Assignment changed during ${period.name}: ${tag}.`,
       );
     const active = emp.deployments.some((x) => x.status === "ACTIVE");
-    if (emp.status === "ACTIVE" && !active && !a.book.employeePayRate(emp.id, period.endDate))
-      add(emp.id, "POPULATION", "WARNING", "NO_DEPLOYMENT", `${tag} has no current deployment.`);
+    addPerson(emp.id, noDeploymentIssue({ tag, status: emp.status }, active, Boolean(a.book.employeePayRate(emp.id, period.endDate))));
     if (emp.status === "SUSPENDED" && paidIds.has(emp.id))
       add(
         emp.id,
@@ -1101,28 +1088,8 @@ async function validate(
         "MULTI_LOCATION",
         `${tag} worked at ${res.locations.length} location range(s) across ${new Set(res.segments.map((s) => s.beatId)).size} beat(s).`,
       );
-    // BANK
-    const missing = [
-      !emp.bankName && "bank",
-      !emp.accountNumber && "account number",
-      !emp.accountName && "account name",
-    ].filter(Boolean);
-    if (missing.length)
-      add(
-        emp.id,
-        "BANK",
-        "CRITICAL",
-        "BANK_MISSING",
-        `${tag}: missing ${missing.join(", ")} — no payment account.`,
-      );
-    else if (!/^\d{10}$/.test(emp.accountNumber ?? ""))
-      add(
-        emp.id,
-        "BANK",
-        "CRITICAL",
-        "BANK_INVALID",
-        `${tag}: account number ${emp.accountNumber} is not a valid 10-digit NUBAN.`,
-      );
+    // BANK (the same check the People check runs before calculating)
+    addPerson(emp.id, bankIssue({ tag, bankName: emp.bankName, accountNumber: emp.accountNumber, accountName: emp.accountName }));
     // PENSION / PAYE
     if (res.employeePension > 0 && (!emp.pensionPin || !emp.pfa))
       add(
@@ -1211,14 +1178,7 @@ async function validate(
   const pendingOt = await db.overtime.count({
     where: { organizationId: ctx.orgId, periodId: period.id, status: "PENDING" },
   });
-  if (pendingOt)
-    add(
-      null,
-      "OVERTIME",
-      "WARNING",
-      "OVERTIME_PENDING",
-      `${pendingOt} overtime line(s) awaiting approval are not included.`,
-    );
+  addPerson(null, pendingOvertimeIssue(pendingOt));
   for (const o of a.overtime) {
     const worked = a.work.find((w) => w.employeeId === o.employeeId && w.date.getTime() === o.date.getTime());
     if (!worked || worked.beatId !== o.beatId)
@@ -1235,22 +1195,8 @@ async function validate(
     db.arrears.count({ where: { organizationId: ctx.orgId, status: "PENDING" } }),
     db.deduction.count({ where: { organizationId: ctx.orgId, periodId: period.id, status: "PENDING" } }),
   ]);
-  if (pendingArr)
-    add(
-      null,
-      "ARREARS",
-      "INFO",
-      "ARREARS_PENDING",
-      `${pendingArr} arrears request(s) awaiting approval are not included.`,
-    );
-  if (pendingDed)
-    add(
-      null,
-      "DEDUCTIONS",
-      "INFO",
-      "DEDUCTION_PENDING",
-      `${pendingDed} deduction(s) awaiting approval are not included.`,
-    );
+  addPerson(null, pendingArrearsIssue(pendingArr));
+  addPerson(null, pendingDeductionsIssue(pendingDed));
 
   // BANK DETAILS CHANGED RECENTLY — a changed account is where payroll fraud hides, so ask for a second look
   const changedBank = await recentBankChanges(ctx.orgId, [...paidIds]);
@@ -1258,26 +1204,13 @@ async function validate(
   for (const c of changedBank) {
     if (seenBank.has(c.employeeId)) continue;
     seenBank.add(c.employeeId);
-    add(
-      c.employeeId,
-      "BANK",
-      "WARNING",
-      "BANK_RECENTLY_CHANGED",
-      `Bank details changed on ${c.appliedAt!.toISOString().slice(0, 10)} (requested by ${c.requestedBy}, approved by ${c.decidedBy}) — confirm with the employee before paying.`,
-    );
+    addPerson(c.employeeId, bankRecentlyChangedIssue(c.appliedAt!, c.requestedBy, c.decidedBy));
   }
 
   // DUPLICATES — flag for review, never delete
   const dups = await findDuplicates(ctx, [...paidIds]);
   for (const f of dups) {
-    const sev = f.type === "BANK_ACCOUNT" ? "CRITICAL" : "WARNING";
-    add(
-      f.employees[0].id,
-      "DUPLICATES",
-      sev,
-      `DUPLICATE_${f.type}`,
-      `Suspected duplicate (${f.type.replace("_", " ").toLowerCase()} ${f.value}): ${f.employees.map((e) => e.employeeNumber).join(", ")}.`,
-    );
+    addPerson(f.employees[0].id, duplicateIssue(f.type, f.value, f.employees.map((e) => e.employeeNumber)));
   }
   // VARIANCE — against the previous payroll; each finding needs a written explanation before the payroll is submitted
   issues.push(
@@ -1476,10 +1409,12 @@ export async function sendRunBack(ctx: Ctx, runId: string, reason: string, audit
   const run = await getRun(ctx, runId);
   if (!["PENDING_APPROVAL", "APPROVED"].includes(run.status))
     throw new BusinessError("Only a payroll awaiting approval (or approved, not locked) can be returned.");
+  const issued = sendBackProblem(run); // payslips a person has issued cannot be recalled (the Issue step)
+  if (issued) throw new BusinessError(issued);
   await db.$transaction(async (tx) => {
     await tx.payrollRun.update({
       where: { id: runId },
-      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null, reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false, selfApprovedException: false },
+      data: { status: "CALCULATED", submittedBy: null, submittedByUserId: null, submittedAt: null, approvedBy: null, approvedByUserId: null, approvedAt: null, reviewedBy: null, reviewedByUserId: null, reviewedAt: null, selfReviewed: false, selfApprovedException: false, payslipsIssuedAt: null, payslipsIssuedBy: null, payslipsIssuedByUserId: null },
     });
     await withdrawExceptionsForRun(ctx, runId, "The payroll was returned for correction.", tx);
     if (run.type === "REGULAR")
@@ -1915,7 +1850,7 @@ export async function getPayslip(ctx: Ctx, recordId: string) {
 export async function employeePayslips(ctx: Ctx, employeeId: string) {
   if (ctx.role === "EMPLOYEE" && ctx.employeeId !== employeeId) return [];
   return db.payrollRecord.findMany({
-    where: { organizationId: ctx.orgId, employeeId, run: { status: { in: runStatusesFrom("APPROVED") } } },
+    where: { organizationId: ctx.orgId, employeeId, run: { status: { in: runStatusesFrom("APPROVED") }, payslipsIssuedAt: { not: null } } }, // approved AND issued (src/lib/payroll/issue.ts)
     include: { run: { include: { period: true } } },
     orderBy: { createdAt: "desc" },
   });
