@@ -77,7 +77,7 @@ describe("the sidebar entry", () => {
   const v = (role: Role) => ({ can: (p: Permission) => can(role, p), allowed: () => true, bureau: false });
 
   it("is one entry, Reports, that leads to the first report the person may open; none for someone who may open none", () => {
-    const group = NAV.find((g) => g.title === "Reports")!;
+    const group = { items: NAV.flatMap((g) => g.items).filter((i) => i.area === "reports") };
     expect(group.items).toEqual([expect.objectContaining({ label: "Reports", area: "reports" })]);
     expect(areaEntry(REPORTS_AREA, v("PAYROLL_ADMIN"))?.label).toBe("Reports");
     expect(areaEntry(REPORTS_AREA, v("EMPLOYEE"))).toBeNull();
