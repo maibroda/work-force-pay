@@ -21,6 +21,10 @@ describe("the notice a person reads", () => {
   it("shows no link when there is no screen to send them to", () => {
     expect(html("Employee not found.", { code: "NOT_FOUND", title: "Employee not found", cause: "It may have been removed.", nextStep: "Refresh." })).not.toContain("<a ");
   });
+  it("shows the catalog reference when the problem has one, and nothing when it has none", () => {
+    expect(html("m", { code: "X", ref: "PAY-001", title: "T" })).toContain("Reference: PAY-001");
+    expect(html("m", { code: "X", title: "T" })).not.toContain("Reference");
+  });
   it("the compact form (a toast) keeps the title, the message and the link but not the long explanation", () => {
     const out = html("m", { code: "X", title: "T", cause: "long cause", nextStep: "long step", fixPath: "/a", fixLabel: "Go" }, true);
     expect(out).toContain("T");
