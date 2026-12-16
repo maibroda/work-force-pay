@@ -2,11 +2,13 @@ import { requirePage } from "@/lib/auth/session";
 import { fmtDate } from "@/lib/dates";
 import { minimumWageStatus } from "@/server/services/minimum-wage-status";
 import { minimumWageSettingOverview } from "@/server/services/minimum-wage-setting";
+import { minimumWageApproverOverview } from "@/server/services/minimum-wage-approver";
+import { SmartForm } from "@/components/smart-form";
 import { ActionButton } from "@/components/action-button";
 import { Empty, KV, PageHeader, Section } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { decideMinimumWageChangeAction, requestMinimumWageOffAction, switchMinimumWageOnAction } from "@/app/actions/minimum-wage";
+import { decideMinimumWageChangeAction, grantMinimumWageApproverAction, requestMinimumWageOffAction, revokeMinimumWageApproverAction, switchMinimumWageOnAction } from "@/app/actions/minimum-wage";
 
 const OUTCOME = {
   REQUESTED: { label: "Waiting for approval", tone: "amber" },
@@ -15,10 +17,15 @@ const OUTCOME = {
 } as const;
 
 const REASON_HINT = "Why? (at least 20 characters)";
+const APPROVER_STATUS = {
+  ACTIVE: { label: "Counts", tone: "green" },
+  ENDED: { label: "Ended", tone: "gray" },
+  REVOKED: { label: "Revoked", tone: "gray" },
+} as const;
 
 export default async function MinimumWagePage() {
   const ctx = await requirePage("payroll.view");
-  const [s, o] = await Promise.all([minimumWageStatus(ctx), minimumWageSettingOverview(ctx)]);
+  const [s, o, named] = await Promise.all([minimumWageStatus(ctx), minimumWageSettingOverview(ctx), minimumWageApproverOverview(ctx)]);
   const pending = o.pending;
   const askedByMe = pending ? pending.requestedByUserId === ctx.userId : false;
 
@@ -34,7 +41,7 @@ export default async function MinimumWagePage() {
           <Badge tone={o.applies ? "green" : "amber"}>{o.applies ? "Applies" : "Switched off"}</Badge>
           <span className="text-muted-foreground">
             {o.applies
-              ? "Every company starts with the requirement on. Only a request, approved by a different Company Administrator, can switch it off."
+              ? "Every company starts with the requirement on. Only a request, approved by a different person who may approve (a Company Administrator, or a person named below), can switch it off."
               : "The requirement has been switched off for this company through an approved request (see the history below)."}
           </span>
         </div>
@@ -107,7 +114,7 @@ export default async function MinimumWagePage() {
 
       <Section
         title="Switching the requirement off or on"
-        description="Switching it off removes the requirement for this company only; it never makes an unverified rule verified. One person asks and a different Company Administrator decides, so a company with only one Company Administrator cannot switch it off. Switching it back on needs only a reason."
+        description="Switching it off removes the requirement for this company only; it never makes an unverified rule verified. One person asks and a different person who may approve decides: a Company Administrator, or a person named below. A company with only one Company Administrator and nobody named cannot switch it off. Switching it back on needs only a reason."
       >
         {o.applies ? (
           pending ? (
@@ -129,9 +136,9 @@ export default async function MinimumWagePage() {
                   </ActionButton>
                 </div>
               ) : o.canApprove ? (
-                <p className="text-muted-foreground">You asked for this, so a different Company Administrator has to approve or decline it.</p>
+                <p className="text-muted-foreground">You asked for this, so a different person who may approve has to approve or decline it.</p>
               ) : (
-                <p className="text-muted-foreground">It waits for a Company Administrator who did not ask for it. Your role cannot decide it.</p>
+                <p className="text-muted-foreground">It waits for a person who may approve and did not ask for it. You cannot decide it.</p>
               )}
             </div>
           ) : o.canRequest ? (
@@ -149,6 +156,76 @@ export default async function MinimumWagePage() {
           <p className="text-sm text-muted-foreground">Only a Company Administrator can switch the requirement back on.</p>
         )}
         <p className="mt-3 text-xs text-muted-foreground">Reasons are kept on the record below. The audit log keeps only who, when and what changed, never the reason text.</p>
+      </Section>
+
+      <Section
+        title="Named approvers"
+        description="A Company Administrator may approve by role. Someone else can be named to approve too, until an end date of at most a year. Only the bureau that looks after this company names or revokes them (the platform administrator, for a company with no bureau): the company cannot name its own approvers."
+        flush
+      >
+        <Table>
+          <THead>
+            <TR>
+              <TH>Person</TH>
+              <TH>Until</TH>
+              <TH>Status</TH>
+              <TH>Named by</TH>
+              <TH>Reason</TH>
+              {named.canName && <TH />}
+            </TR>
+          </THead>
+          <TBody>
+            {named.approvers.map((a) => (
+              <TR key={a.id}>
+                <TD className="text-xs">
+                  {a.name}
+                  <br />
+                  {a.role.replace("_", " ").toLowerCase()}
+                </TD>
+                <TD>{fmtDate(a.endsOn)}</TD>
+                <TD>
+                  <Badge tone={APPROVER_STATUS[a.status].tone}>{APPROVER_STATUS[a.status].label}</Badge>
+                  {a.revokedAt ? <div className="mt-1 whitespace-normal text-xs text-muted-foreground">{a.revokedBy}, {fmtDate(a.revokedAt)}: {a.revokeReason}</div> : null}
+                </TD>
+                <TD className="text-xs">
+                  {a.grantedBy}
+                  <br />
+                  {fmtDate(a.grantedAt)}
+                </TD>
+                <TD className="whitespace-normal text-xs">{a.reason}</TD>
+                {named.canName && (
+                  <TD>
+                    {a.status === "ACTIVE" ? (
+                      <ActionButton action={revokeMinimumWageApproverAction.bind(null, a.id)} reason reasonPlaceholder={REASON_HINT} variant="outline">
+                        Revoke
+                      </ActionButton>
+                    ) : null}
+                  </TD>
+                )}
+              </TR>
+            ))}
+          </TBody>
+        </Table>
+        {!named.approvers.length && <Empty>Nobody has been named. Only the Company Administrators can approve.</Empty>}
+        {named.canName && (
+          <div className="border-t p-4">
+            <h3 className="mb-2 text-sm font-medium">Name an approver</h3>
+            {named.candidates.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nobody can be named right now: a person must be an active employee user of this company whose role can open this page and who does not already approve by role or by a naming that counts.</p>
+            ) : (
+              <SmartForm
+                columns={2}
+                submitLabel="Name this person"
+                action={grantMinimumWageApproverAction}
+                fields={[
+                  { name: "userId", label: "Person", type: "select", required: true, options: named.candidates.map((c) => ({ value: c.id, label: `${c.name} (${c.role.replace("_", " ").toLowerCase()})` })) },
+                  { name: "endsOn", label: "Last day it counts", type: "date", required: true, help: "At most a year from today." },
+                  { name: "reason", label: "Why this person (at least 20 characters)", type: "textarea", required: true, span: 2 },
+                ]}
+              />
+            )}
+          </div>
+        )}
       </Section>
 
       <Section title="History of changes" flush>
