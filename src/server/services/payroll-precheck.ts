@@ -94,7 +94,11 @@ export async function peopleCheck(ctx: Ctx, periodId: string) {
     seen.add(c.employeeId);
     about(c.employeeId, bankRecentlyChangedIssue(c.appliedAt!, c.requestedBy, c.decidedBy), `/employees/${c.employeeId}`);
   }
-  for (const f of dups) about(f.employees[0].id, duplicateIssue(f.type, f.value, f.employees.map((e) => e.employeeNumber)), `/employees/${f.employees[0].id}`);
+  // findDuplicates returns each group in no particular order, so the finding is put on the lowest staff number: the same person every time
+  for (const f of dups) {
+    const people = [...f.employees].sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber, undefined, { numeric: true }));
+    about(people[0].id, duplicateIssue(f.type, f.value, people.map((e) => e.employeeNumber)), `/employees/${people[0].id}`);
+  }
   about(null, pendingOvertimeIssue(pendingOt), "/payroll/overtime");
   about(null, pendingArrearsIssue(pendingArr), "/payroll/arrears");
   about(null, pendingDeductionsIssue(pendingDed), "/payroll/deductions");

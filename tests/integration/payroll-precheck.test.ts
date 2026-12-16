@@ -84,7 +84,10 @@ describe("People check before calculating", () => {
     expect(of(clean.id)).toEqual([]);
     expect(of(noBank.id)).toContain("BANK_MISSING");
     expect(of(shortAcct.id)).toContain("BANK_INVALID");
-    expect(of(dupA.id)).toContain("DUPLICATE_BANK_ACCOUNT");
+    // the finding sits on the lower staff number of the pair, every time (the database returns the pair in no fixed order)
+    const [dupFirst, dupSecond] = [dupA, dupB].sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber, undefined, { numeric: true }));
+    expect(of(dupFirst.id)).toContain("DUPLICATE_BANK_ACCOUNT");
+    expect(of(dupSecond.id)).not.toContain("DUPLICATE_BANK_ACCOUNT");
     expect(of(mover.id)).toContain("BANK_RECENTLY_CHANGED");
     expect(check.findings.find((f) => f.code === "DUPLICATE_BANK_ACCOUNT")?.severity).toBe("CRITICAL"); // a shared bank account is the dangerous duplicate
     expect(of(idle.id)).toContain("NO_DEPLOYMENT");

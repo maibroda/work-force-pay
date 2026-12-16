@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch problem-catalog, NO migration): the hand-written problem catalog (Phase B, part 3)
+
+**What changed for you.** When something is refused, the notice can now carry a short reference you can quote (PAY-001, INV-004...), beside the title, the reason, the next step and the button to the screen that fixes it. Your 16 entries are written into the application (src/lib/problem-catalog.ts), together with the classifier you accepted instead of a build-failing test on every thrown code.
+- **Six of the 16 are connected to a real message today:** PAY-001, PAY-002 and PAY-003 (no payroll, PAYE or employer cost rule for the date), PAY-009 (an approved payroll is needed before locking), INV-001 (invoices need a locked payroll) and INV-004 (no ledger mapping for a payroll item). Their messages read exactly as before.
+- **Ten are written but not connected,** each with its reason in the catalog: a missing pay rate, bank account or pension detail is a People check finding and not a refusal; PAY-005 has no message to attach to; the deduction cap and duplicate-bank messages name people and figures and are left as plain text; INV-002, INV-003 and CON-001 wait for the commercial terms and billing-detail work.
+- **Pension** has no catalog entry, so its missing-rule notice keeps no reference.
+- Fixed wording only: no name, amount or employee number. A test checks every fix link opens a screen that exists.
+- Not built yet: the Problems page on Home that merges the validation tables.
+
 ## Not yet merged (branch nav-six-groups, NO migration): the six-group menu (plan docs/plans/navigation-six-groups.md)
 
 **What changed for you.** The sidebar's fifteen entries now sit under six headings plus Settings: **Dashboard**; **People & Workforce** (Employees, HR, Operations); **Payroll & Compliance** (Payroll, Compliance); **Business & Contracts** (Clients & contracts, Sales, Bureau); **Finance & Accounting** (Finance, Accounting); **Reports & Analytics** (Reports, Analytics); and **Settings & Administration**. Client portal people still see "Your payroll", and My Workspace is unchanged.
