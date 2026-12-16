@@ -32,7 +32,7 @@ const hrefs = OPERATIONS_AREA.sections.map((s) => s.href);
 
 describe("the 12-entry Operations group becomes one entry", () => {
   it("has one sidebar entry, Operations, standing for an area", () => {
-    const g = NAV.find((x) => x.title === "Operations")!;
+    const g = { items: NAV.flatMap((g) => g.items).filter((i) => i.area === "operations") };
     expect(g.items).toHaveLength(1);
     expect(g.items[0]).toMatchObject({ label: "Operations", area: "operations" });
     expect(AREAS).toContain(OPERATIONS_AREA);

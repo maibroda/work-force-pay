@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch nav-six-groups, NO migration): the six-group menu (plan docs/plans/navigation-six-groups.md)
+
+**What changed for you.** The sidebar's fifteen entries now sit under six headings plus Settings: **Dashboard**; **People & Workforce** (Employees, HR, Operations); **Payroll & Compliance** (Payroll, Compliance); **Business & Contracts** (Clients & contracts, Sales, Bureau); **Finance & Accounting** (Finance, Accounting); **Reports & Analytics** (Reports, Analytics); and **Settings & Administration**. Client portal people still see "Your payroll", and My Workspace is unchanged.
+- **Only the listing changed.** No page, address, permission or module switch moved, so no redirects are needed and nothing a person could open before is lost. A heading is hidden when none of its entries is allowed for that person (their role, the company's modules, bureau or sales switches), and a heading with one allowed entry is a plain link.
+- **Go to search** now shows the new heading as the "where" for each page.
+- **Tests.** A new test pins the seven headings, that each of the old fifteen entries appears exactly once under the heading the plan names, and that every area has an entry. Eight older navigation tests now find an entry by its area instead of by its old heading; they still assert that each area is one entry and loses no page. 106 navigation tests pass.
+- **Not included:** the Core / Outsourcing / Full packages, breadcrumbs, Ctrl+K, "Recently used", and one merged person page. Not checked in a browser.
+- **Defaults I took, please correct:** Operations under People & Workforce; Sales and Bureau under Business & Contracts; Compliance under Payroll.
+
 ## Not yet merged (branch people-check, NO migration): "People check" before you calculate a payroll (journey 2, Validate employees; plan docs/plans/payroll-precheck.md)
 
 **What changed for you.** On Payroll periods and Payroll runs, a card now shows, for the earliest open period, how many people were checked and which records the payroll would flag: a missing or short bank account, a recently changed account, a shared bank account, nobody deployed and no personal pay rate, work recorded after an exit date, and approvals still waiting (overtime, arrears, deductions). Each line links to the page that fixes it. It is advice: it does not stop you calculating, and critical findings still block approval exactly as before.

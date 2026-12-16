@@ -54,7 +54,7 @@ describe("the 34-entry Finance / Accounting group becomes three sidebar entries"
   it("has no Finance / Accounting group any more: three entries, Clients & contracts, Finance and Accounting, each standing for an area", () => {
     expect(NAV.find((g) => g.title === "Finance / Accounting")).toBeUndefined();
     for (const [title, key] of [["Clients & contracts", "clients"], ["Finance", "finance"], ["Accounting", "accounting"]] as const) {
-      const g = NAV.find((x) => x.title === title)!;
+      const g = { items: NAV.flatMap((g) => g.items).filter((i) => i.area === key) };
       expect(g.items, title).toHaveLength(1);
       expect(g.items[0], title).toMatchObject({ label: title, area: key });
     }
