@@ -3,6 +3,7 @@ import { actFor } from "./_run";
 import * as st from "@/server/services/structures";
 import * as inp from "@/server/services/inputs";
 import * as pr from "@/server/services/payroll";
+import * as pack from "@/server/services/statutory-pack";
 import * as controls from "@/server/services/payroll-controls";
 import * as pay from "@/server/services/payments";
 import * as integrity from "@/server/services/payment-integrity";
@@ -539,6 +540,28 @@ export async function createTaxRuleAction(raw: V) {
       return { message: "New PAYE rule version created; previous version end-dated." };
     },
     ["/settings/statutory", "/payroll/paye"],
+  );
+}
+export async function loadStarterPackAction() {
+  return act(
+    "settings.manage",
+    async (ctx) => {
+      const r = await pack.loadNigeria2026Pack(ctx);
+      return { message: r.created.length ? "The Nigeria 2026 starter pack is loaded as drafts. Nothing is used for pay until you check and activate each one." : "The starter pack was already loaded. Nothing changed." };
+    },
+    ["/settings/statutory/starter-pack"],
+  );
+}
+export async function activatePackDraftAction(kind: string, v: V) {
+  return act(
+    "settings.manage",
+    async (ctx) => {
+      const values = v as Record<string, unknown>;
+      const entries = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith("entry_")).map(([k, x]) => [k.slice(6), x]));
+      const r = await pack.activatePackDraft(ctx, { kind: kind as never, verifiedBy: String(values.verifiedBy ?? ""), verifiedOn: String(values.verifiedOn ?? ""), source: String(values.source ?? ""), confirmEndDates: values.confirmEndDates === true, confirmProposals: values.confirmProposals === true, entries });
+      return { message: r.goesLiveOnlyAfterLibraryVerification ? "A draft PAYE rule was created. It goes live only after HR and Finance verify it in the statutory rule library." : "The rule was created from the draft, and who checked it, when, and against what is recorded." };
+    },
+    ["/settings/statutory", "/settings/statutory/starter-pack", "/payroll/periods", "/payroll/runs"],
   );
 }
 export async function createPensionRuleAction(v: V) {
