@@ -244,6 +244,7 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/payroll/approval": "payroll",
   "/payroll/arrears": "payroll",
   "/payroll/calendar": "payroll",
+  "/problems": "payroll",
   "/payroll/holidays": "payroll",
   "/payroll/hourly-pay": "payroll",
   "/payroll/calendar/[periodId]": "payroll",
