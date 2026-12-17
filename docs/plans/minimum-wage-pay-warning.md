@@ -1,6 +1,6 @@
 # Plan: a warning in the pay run for people paid below the statutory minimum wage
 
-**Status: plan only. Nothing is built.** It waits for the founder's "go" and answers to the four questions in section 9. Written 2026-12-17, after slice 1b-C (the verified-settings gate, PR #386) went live. It is the "later slice" named in `docs/plans/minimum-wage-verified-gate.md` (question 6) and in `docs/plans/minimum-wage-gate-1b-c.md` ("a pay-run warning for pay below the floor is a later slice").
+**Status: plan only. Nothing is built.** The founder accepted all four recommendations on 2026-12-17 (section 9); the build still waits for a separate "go". Written 2026-12-17, after slice 1b-C (the verified-settings gate, PR #386) went live. It is the "later slice" named in `docs/plans/minimum-wage-verified-gate.md` (question 6) and in `docs/plans/minimum-wage-gate-1b-c.md` ("a pay-run warning for pay below the floor is a later slice").
 
 ## 1. What it does, in plain words
 
@@ -65,9 +65,11 @@ No migration, so nothing waits on the development database. It does read the min
 - **A real legal point is not mine to settle:** how the floor applies to part-months and part-time pay. The recommendation avoids the question by checking the rate. It is for the adviser, not for me.
 - Volume: a company with many people under the floor gets one line each. Acceptable; a summary can be added later.
 
-## 9. Questions for the founder (recommendations first)
+## 9. Questions for the founder: ANSWERED 2026-12-17 ("Accept all four": every recommendation below was accepted)
 
 1. **What pay is compared?** (A, recommended) the person's full-month rate, so part-months and unpaid days never raise a false alarm; (B) what they earned this month against the full floor (noisy); (C) what they earned against a floor reduced for the days worked (needs the adviser to say how).
 2. **A person worked at sites in different states this month: which floor?** (Recommended) the highest of them, so nobody is missed. The alternative is the site they worked most days.
 3. **People paid only by the hour:** (recommended) leave them out, because the hourly minimum-pay warning already covers them and a part-time hourly worker is naturally under a monthly figure.
 4. **A rule that is not verified yet, in a company the gate does not stop** (onboarding clients, non-bureau companies): (recommended) warn anyway and say the figure has not been verified; the alternative is to warn only when the rule is verified.
+
+**Decisions in force from these answers:** (1) the full-month rate is compared, never earned pay; (2) with sites in several states, the highest floor among them applies; (3) people paid only by the hour are left out of this check; (4) a rule that is not verified, in a company the gate does not stop, still warns and says the figure has not been verified. The decisions already in force from the earlier plans are unchanged: a warning only, never blocks, never changes pay, no bypass.
