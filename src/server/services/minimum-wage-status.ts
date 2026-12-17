@@ -1,15 +1,14 @@
 import type { Ctx } from "@/lib/auth/context";
 import { iso } from "@/lib/dates";
-import { minimumWageFingerprint } from "@/lib/minimum-wage";
 import { describeMinimumWageRule } from "@/lib/minimum-wage-view";
-import { assessRules, type ReleaseFact, type RuleVerdict } from "@/lib/rule-verification";
+import { assessRules, releaseFactsOf, type RuleVerdict } from "@/lib/rule-verification";
 import { assertCan, db } from "./_base";
-import { minimumWageRuleInForce, minimumWageRuleToInput } from "./minimum-wage-rules";
+import { minimumWageAsInForce, minimumWageRuleInForce, minimumWageRuleToInput } from "./minimum-wage-rules";
 
 /**
  * What the company's "Minimum wage" page reads (bulk onboarding 3b, slice 1b-D2; docs/plans/minimum-wage-1b-d-screens.md): whether the requirement applies, the rule in force on a day and the next one, and
  * whether that rule is exactly what HR and Finance signed in the bureau's library, by whom and when. It only READS, and it changes nothing about whether a payroll may run: the gate asks for the minimum wage
- * only from slice 1b-C. Everything is scoped to the company in context; there is no company argument, so one company cannot ask for another's.
+ * only from slice 1b-C (which now uses the same minimumWageAsInForce and releaseFactsOf, so this page and the gate cannot disagree). Everything is scoped to the company in context; there is no company argument, so one company cannot ask for another's.
  */
 export interface MinimumWageStatus {
   /** The company's own setting: false means the requirement has been switched off (through the second-person flow). */
@@ -35,16 +34,7 @@ export async function minimumWageStatus(ctx: Ctx, onDate: string = iso(new Date(
   let verdict: RuleVerdict | null = null;
   if (current && org.bureauOrganizationId) {
     const releases = await db.ruleRelease.findMany({ where: { bureauOrganizationId: org.bureauOrganizationId, kind: "MINIMUM_WAGE" }, include: { verifications: true } });
-    const facts: ReleaseFact[] = releases.map((r) => ({
-      kind: r.kind,
-      version: r.version,
-      checksum: r.checksum,
-      status: r.status,
-      signatures: r.verifications.map((v) => ({ slot: v.slot, name: v.verifierName, at: v.createdAt, checksum: v.checksum })),
-    }));
-    const input = minimumWageRuleToInput(current);
-    verdict =
-      assessRules({ MINIMUM_WAGE: { kind: "MINIMUM_WAGE", label: `Minimum wage (pay floor) v${current.version}`, version: current.version, fingerprint: minimumWageFingerprint(input) } }, facts, ["MINIMUM_WAGE"])[0] ?? null;
+    verdict = assessRules({ MINIMUM_WAGE: minimumWageAsInForce(current) }, releaseFactsOf(releases), ["MINIMUM_WAGE"])[0] ?? null;
   }
 
   return {

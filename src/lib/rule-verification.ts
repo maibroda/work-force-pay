@@ -7,13 +7,36 @@
  * A rule that was never put through the library (a "baseline"), or was changed after it was signed, is NOT verified.
  */
 export type RuleKind = "TAX" | "PENSION" | "EMPLOYER_COST" | "MINIMUM_WAGE";
-/** The kinds every production client must have verified. The minimum wage is a fourth kind that is added for a company it applies to (requiredKindsFor); nothing asks for it yet (docs/plans/minimum-wage-verified-gate.md, slice 1b-C). */
+/** The kinds every production client must have verified. The minimum wage is a fourth kind that is added for a company it applies to (requiredKindsFor), which is what the payroll gate asks for since slice 1b-C (docs/plans/minimum-wage-gate-1b-c.md). */
 export const REQUIRED_RULE_KINDS = ["TAX", "PENSION", "EMPLOYER_COST"] as const satisfies readonly RuleKind[];
+
+/** Said whenever the statutory minimum wage is among the reasons a payroll is stopped: the only way the requirement goes away is the two-person switch-off (the founder's decision, 2026-12-16). It never makes an unverified rule verified. */
+export const MINIMUM_WAGE_SWITCH_OFF_HINT =
+  "If the minimum wage requirement does not apply to this company, it can be switched off on the Minimum wage page; a second person has to approve that.";
 export const RULE_KIND_NAMES: Record<RuleKind, string> = { TAX: "PAYE", PENSION: "pension", EMPLOYER_COST: "employer contribution", MINIMUM_WAGE: "statutory minimum wage (pay floor)" };
 
 /** The kinds that must be verified for a company: the three that are always required, and the statutory minimum wage when it applies to the company (the founder's decision, 2026-12-13). */
 export function requiredKindsFor(company: { minimumWageApplies: boolean }): readonly RuleKind[] {
   return company.minimumWageApplies ? [...REQUIRED_RULE_KINDS, "MINIMUM_WAGE"] : [...REQUIRED_RULE_KINDS];
+}
+
+/** A bureau release as it is stored (with its signatures), in the shape the verdicts read. Both the payroll gate and the company's Minimum wage page build their facts with releaseFactsOf, so they cannot disagree. */
+export interface ReleaseRow {
+  kind: RuleKind;
+  version: string;
+  checksum: string;
+  status: "PROPOSED" | "VERIFIED" | "PUBLISHED" | "WITHDRAWN";
+  verifications: ReadonlyArray<{ slot: "HR" | "FINANCE"; verifierName: string; createdAt: Date; checksum: string }>;
+}
+
+export function releaseFactsOf(rows: readonly ReleaseRow[]): ReleaseFact[] {
+  return rows.map((r) => ({
+    kind: r.kind,
+    version: r.version,
+    checksum: r.checksum,
+    status: r.status,
+    signatures: r.verifications.map((v) => ({ slot: v.slot, name: v.verifierName, at: v.createdAt, checksum: v.checksum })),
+  }));
 }
 
 export interface InForceRule {

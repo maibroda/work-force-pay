@@ -50,10 +50,12 @@ async function bureauFor(ctx: Ctx) {
 /** The master rules in force today, each with how far through verification its release has got. */
 async function ruleRows(bureauId: string, today: Date) {
   const inForce = { effectiveFrom: { lte: today }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }] };
-  const [tax, pension, employer, releases] = await Promise.all([
+  const [tax, pension, employer, minimumWage, releases] = await Promise.all([
     db.taxRule.findMany({ where: { organizationId: bureauId, active: true, ...inForce } }),
     db.pensionRule.findMany({ where: { organizationId: bureauId, ...inForce } }),
     db.employerCostRule.findMany({ where: { organizationId: bureauId, ...inForce } }),
+    // slice 1b-C: the statutory minimum wage is the fourth table every client needs verified, because the payroll gate now stops a client without it
+    db.minimumWageRule.findMany({ where: { organizationId: bureauId, ...inForce } }),
     db.ruleRelease.findMany({ where: { bureauOrganizationId: bureauId, status: { not: "WITHDRAWN" } }, include: { verifications: { select: { id: true } } } }),
   ]);
   const rank = { PROPOSED: 1, VERIFIED: 2, PUBLISHED: 3 } as const;
@@ -67,8 +69,9 @@ async function ruleRows(bureauId: string, today: Date) {
     ...tax.map((r) => row(r.id, `PAYE ${r.code} v${r.version}`)),
     ...pension.map((r) => row(r.id, `Pension v${r.version}`)),
     ...employer.map((r) => row(r.id, `Employer contributions v${r.version}`)),
+    ...minimumWage.map((r) => row(r.id, `Minimum wage (pay floor) v${r.version}`)),
   ];
-  const missing = [tax.length ? null : "PAYE", pension.length ? null : "pension", employer.length ? null : "employer contribution"].filter((x): x is string => !!x);
+  const missing = [tax.length ? null : "PAYE", pension.length ? null : "pension", employer.length ? null : "employer contribution", minimumWage.length ? null : "statutory minimum wage"].filter((x): x is string => !!x);
   return checkRules(rows, missing);
 }
 
@@ -98,7 +101,7 @@ export async function launchChecklist(ctx: Ctx, now = new Date(), env: Record<st
 
   const jobRows: JobRunRow[] = runs.filter((r): r is NonNullable<typeof r> => !!r).map((r) => ({ name: r.name, startedAt: r.startedAt, ok: r.ok, error: r.error }));
   const auto: ChecklistItem[] = [
-    { key: "RULES", title: "The starting PAYE, pension and employer-contribution tables are verified by HR and Finance and published", ...rules, how: "Bureau → Statutory Rule Library: propose each table in force, have HR and Finance (two different people, neither the proposer) check it against the law and sign, then publish. Clients already holding the version are recorded as such.", points: RATE_POINTS, manual: false },
+    { key: "RULES", title: "The starting PAYE, pension, employer-contribution and minimum wage tables are verified by HR and Finance and published", ...rules, how: "Bureau → Statutory Rule Library: propose each table in force, have HR and Finance (two different people, neither the proposer) check it against the law and sign, then publish. Clients already holding the version are recorded as such.", points: RATE_POINTS, manual: false },
     { key: "EMAIL", title: "Email is really configured", ...checkEmail(env), how: "Set RESEND_API_KEY and EMAIL_FROM (an address on a domain you have verified with Resend). Use “Send me a test email” below to prove it.", manual: false },
     { key: "APP_URL", title: "The app's public address is set", ...checkAppUrl(env), how: "Set APP_URL to the https address clients will use.", manual: false },
     { key: "SECRETS", title: "The secrets are real", ...checkSecrets(env), how: "Generate long random values for AUTH_SECRET and CRON_SECRET; never reuse the example ones.", manual: false },
