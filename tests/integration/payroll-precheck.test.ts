@@ -10,33 +10,44 @@ import { createOvertime } from "@/server/services/inputs";
 import { createPeriod, runPayroll } from "@/server/services/payroll";
 import { approveChange, requestChange } from "@/server/services/change-requests";
 import { peopleCheck } from "@/server/services/payroll-precheck";
-import { ctxFor, isolatedOrg, uid } from "../helpers";
+import { copyStatutoryRules } from "@/server/services/statutory";
+import type { Ctx } from "@/lib/auth/context";
+import { isolatedOrg, uid } from "../helpers";
 
 /**
  * The People check (docs/plans/payroll-precheck.md) must say what the run would say, and must write nothing.
  * Key test: every finding about a paid person that the check shows appears in the run's own findings with the same code, severity and wording.
  */
+/** A real user with the given role in the test's own company (the shared demo company is used by every other file, in parallel). */
+async function actor(orgId: string, role: Ctx["role"], tag: string): Promise<Ctx> {
+  const u = await db.user.create({ data: { organizationId: orgId, email: `precheck.${role.toLowerCase()}.${tag}@precheck.test`.toLowerCase(), name: `Precheck ${role}`, role, passwordHash: "x" } });
+  return { userId: u.id, orgId, role, name: u.name, email: u.email, employeeId: null };
+}
+
 const pct = (arr: number[]) =>
   DEFAULT_EARNINGS.map((c, i) => ({ code: c.code, name: c.name, calcType: "PERCENTAGE" as const, percentage: arr[i], taxable: true, pensionable: c.pensionable }));
 
 describe("People check before calculating", () => {
   it("shows the same findings, with the same codes, severity and wording, as the run it precedes — and writes nothing", async () => {
-    const admin = await ctxFor("COMPANY_ADMIN");
-    const ops = await ctxFor("OPERATIONS");
-    const payroll = await ctxFor("PAYROLL_ADMIN");
-    const hr = await ctxFor("HR_ADMIN");
-    const fin = await ctxFor("FINANCE");
+    // This test runs in its OWN company, never the shared demo company: it leaves an OPEN April 2100 payroll, and an open period like that in the shared company is seen by any
+    // other file that asks "is there an open payroll after this one?" (holiday-adjustment-pay.test.ts does, and expects none). The rule books are copied from the demo company.
+    const t = await isolatedOrg();
+    const dss = await db.organization.findUniqueOrThrow({ where: { code: "DSS" } });
+    await db.$transaction((tx) => copyStatutoryRules(tx, dss.id, t.org.id));
     const tag = uid();
-    // every test file shares this company's payroll periods, so take the first year after 2100 that has none (a fixed month can already exist, as it did in CI)
-    let year = 2100;
-    while (await db.payrollPeriod.findFirst({ where: { organizationId: admin.orgId, year }, select: { id: true } })) year++;
+    const admin = await actor(t.org.id, "COMPANY_ADMIN", tag);
+    const ops = await actor(t.org.id, "OPERATIONS", tag);
+    const payroll = await actor(t.org.id, "PAYROLL_ADMIN", tag);
+    const hr = await actor(t.org.id, "HR_ADMIN", tag);
+    const fin = await actor(t.org.id, "FINANCE", tag);
+    const year = 2100; // a new company has no payroll periods, so there is no free year to search for
     const month = 4;
     const from = iso(monthStart(year, month));
 
     const client = await createClient(admin, { name: `Precheck Client ${tag}` });
     const structure = await createStructure(admin, { code: `PC-${tag}`, name: `PC Structure ${tag}`, effectiveFrom: from, activate: true, components: pct([10, 14, 15, 5, 15, 20, 2.5, 5, 13.5]) });
     const contract = await createContract(admin, { clientId: client.id, name: `PC Contract ${tag}`, startDate: from, defaultStructureId: structure.id, operativeSharePct: 70, businessLine: "GUARDING" });
-    const cat = await db.employeeCategory.findFirstOrThrow({ where: { organizationId: admin.orgId, code: "GUARD" } });
+    const cat = { id: t.guardId };
     await addContractRate(admin, { contractId: contract.id, categoryId: cat.id, salaryStructureId: structure.id, agreedRate: 120000, effectiveFrom: from });
     const beat = await createBeat(admin, { contractId: contract.id, name: `PC Site ${tag}`, approvedStrength: 8 });
 
