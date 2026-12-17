@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch vat-finance-plan, NO migration): VAT is a Finance decision alone (plan docs/plans/vat-finance-decision.md)
+
+**What changed for you.** The founder decided that VAT is a Finance decision alone. A **Finance person can now propose and approve a VAT rate by themselves**, at **Accounting, Tax codes**: the Approve and Turn down buttons now show on their own VAT proposal. Entering the 7.5% rate is still to be done there; this change does not enter it.
+- **Who may approve a tax rate:** Finance (new) and the company administrator (as before, a second route). Nobody else.
+- **What stays at two people:** withholding tax, and any rate the administrator proposes: the person who proposed it cannot approve it.
+- **Traceable:** the rate keeps who proposed and who approved it, and the approval audit entry says `proposerApproved` when it was the same person, so an auditor can list them.
+- **Control removed, by decision:** the two-person check on a VAT rate. The date the rate starts (the installer uses 2020-02-01) should be confirmed with the tax adviser.
+
 ## Not yet merged (branch e3b2a-invoice-basis, NO migration): E3b-2a, choosing what a contract is invoiced from (plan docs/plans/e3b-attendance-invoice.md)
 
 **What changed for you.** A contract can now be set to be invoiced from a **locked attendance period** instead of a locked payroll (service and action only; the button on the Contracts page comes with the attendance-invoice screen, E3b-2b). Until then nothing you can see changes, and every contract stays on a locked payroll.

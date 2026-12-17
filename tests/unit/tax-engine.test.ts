@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rateOn, rateProblems, type RateRow } from "@/lib/tax-engine";
+import { mayDecideOwnRate, rateOn, rateProblems, type RateRow } from "@/lib/tax-engine";
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
 const rate = (ratePct: number, from: string, to: string | null = null, status: RateRow["status"] = "APPROVED"): RateRow => ({ ratePct, effectiveFrom: day(from), effectiveTo: to ? day(to) : null, status });
@@ -47,5 +47,16 @@ describe("rateProblems", () => {
     expect(rateProblems({ ...ok, effectiveFrom: day("2026-01-01") }, existing).join(" ")).toMatch(/earlier rates are history/);
     expect(rateProblems(ok, [...existing, rate(9, "2026-12-01", null, "PENDING")]).join(" ")).toMatch(/already starts on 2026-12-01/);
     expect(rateProblems(ok, [...existing, rate(9, "2026-12-01", null, "REJECTED")])).toEqual([]);
+  });
+});
+
+describe("mayDecideOwnRate (VAT is a Finance decision alone, founder 2026-12-17)", () => {
+  it("is true only for a Finance person deciding a VAT rate", () => {
+    expect(mayDecideOwnRate("FINANCE", "VAT")).toBe(true);
+    expect(mayDecideOwnRate("FINANCE", "WHT")).toBe(false);
+    for (const role of ["COMPANY_ADMIN", "HR_ADMIN", "PAYROLL_ADMIN", "OPERATIONS", "AUDITOR", "SUPERVISOR", "EMPLOYEE"]) {
+      expect(mayDecideOwnRate(role, "VAT"), role).toBe(false);
+      expect(mayDecideOwnRate(role, "WHT"), role).toBe(false);
+    }
   });
 });

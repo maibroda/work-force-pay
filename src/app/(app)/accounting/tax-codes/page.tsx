@@ -1,7 +1,7 @@
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { listTaxCodes, pendingRates } from "@/server/services/tax-engine";
-import { RATE_STATUS_LABELS, TAX_TYPE_LABELS, type RateStatus, type TaxType } from "@/lib/tax-engine";
+import { mayDecideOwnRate, RATE_STATUS_LABELS, TAX_TYPE_LABELS, type RateStatus, type TaxType } from "@/lib/tax-engine";
 import { fmtDate, iso } from "@/lib/dates";
 import { num } from "@/lib/money";
 import { Empty, FormPanel, PageHeader, Section } from "@/components/page";
@@ -60,7 +60,7 @@ export default async function TaxCodesPage() {
                     <div className="text-muted-foreground">{fmtDate(r.createdAt)}</div>
                   </TD>
                   <TD className="space-x-1 whitespace-nowrap text-right">
-                    {approve && r.requestedByUserId !== ctx.userId && (
+                    {approve && (r.requestedByUserId !== ctx.userId || mayDecideOwnRate(ctx.role, r.taxCode.type)) && (
                       <>
                         <ActionButton action={decideRateAction.bind(null, r.id, true)} confirm={`Approve ${num(r.ratePct)}% from ${fmtDate(r.effectiveFrom)}? Invoices dated on or after that day will use it.`} variant="success">
                           Approve
@@ -70,7 +70,7 @@ export default async function TaxCodesPage() {
                         </ActionButton>
                       </>
                     )}
-                    {r.requestedByUserId === ctx.userId && <span className="text-xs text-muted-foreground">Waiting for someone else</span>}
+                    {r.requestedByUserId === ctx.userId && !mayDecideOwnRate(ctx.role, r.taxCode.type) && <span className="text-xs text-muted-foreground">Waiting for someone else</span>}
                   </TD>
                 </TR>
               ))}

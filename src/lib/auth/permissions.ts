@@ -354,6 +354,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "period.close",
     "journal.manage",
     "tax.manage",
+    "tax.approve", // VAT is a Finance decision alone (founder, 2026-12-17): Finance may approve a tax rate, and a VAT rate even when Finance proposed it
     "billing.rule.manage",
     "note.manage",
     "goods.receive",
