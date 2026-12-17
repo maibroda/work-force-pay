@@ -8,6 +8,7 @@ import { Empty, FilterBar, FilterField, PageHeader, Section } from "@/components
 import { PrintButton } from "@/components/print-button";
 import { Select } from "@/components/ui/input";
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
+import { INVOICE_VALUE_LABEL, vatLineLabel, vatOnIndirectOnlyOf } from "@/lib/invoice-vat";
 import { runStatusesFrom } from "@/lib/run-status";
 
 export default async function ProformaPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -73,15 +74,13 @@ export default async function ProformaPage({ searchParams }: { searchParams: Pro
                 </TBody>
                 <TFoot>
                   <TR>
-                    <TD colSpan={4}>Subtotal</TD>
+                    <TD colSpan={4}>{INVOICE_VALUE_LABEL}</TD>
                     <TD className="text-right">{naira(p.subtotal)}</TD>
                   </TR>
-                  {p.vatAmount > 0 && (
-                    <TR>
-                      <TD colSpan={4}>VAT ({p.vatPct}%)</TD>
-                      <TD className="text-right">{naira(p.vatAmount)}</TD>
-                    </TR>
-                  )}
+                  <TR>
+                    <TD colSpan={4}>{vatLineLabel({ vatPct: p.vatPct, vatOnIndirectOnly: vatOnIndirectOnlyOf(p.taxBasis as { contracts?: { vatBase: string }[] }) })}</TD>
+                    <TD className="text-right">{naira(p.vatAmount)}</TD>
+                  </TR>
                   <TR className="font-semibold">
                     <TD colSpan={4}>Total expected</TD>
                     <TD className="text-right">{naira(p.totalAmount)}</TD>
