@@ -29,6 +29,7 @@ import {
 import type { ComponentOverride } from "@/lib/payroll/structure";
 import { postRunToGl } from "./accounting";
 import { assertCan, BusinessError, db, toJson } from "./_base";
+import { contractLinesFrom, type AllocationForLines } from "./reports";
 import { logAudit } from "./audit";
 import { recordRunStatus } from "./run-status";
 import { activeRecurringDeductionRules } from "./deduction-rules";
@@ -414,16 +415,40 @@ function hourlyRowsFor(orgId: string, runId: string, recordId: string, employeeI
  */
 export async function runPayroll(ctx: Ctx, periodId: string) {
   assertCan(ctx, "payroll.run");
+  const r = await calculatePayroll(ctx, periodId, null);
+  if ("preview" in r) throw new Error("A payroll was asked for and a billing preview came back."); // cannot happen: no preview was asked for
+  return r;
+}
+
+/** Asks for the client-billing preview instead of a saved payroll: only the people with days at this client are worked out, and nothing is written. */
+interface BillingPreviewRequest {
+  clientId: string;
+}
+
+/**
+ * The payroll calculation, in one place. Asked for a payroll (`preview` null) it calculates and saves the run, exactly as always. Asked for a billing preview it does the SAME calculation for the people who
+ * have days at one client and returns before anything is saved: no run, record, allocation, audit row, tax or ledger entry. A preview is a reading, so a locked or frozen period is fine and the verification
+ * of the statutory rules (which guards pay) is not asked for; the payroll set-up the calculation needs is still required, because it is the same calculation.
+ */
+async function calculatePayroll(ctx: Ctx, periodId: string, preview: BillingPreviewRequest | null) {
   const period = await db.payrollPeriod.findFirst({ where: { id: periodId, organizationId: ctx.orgId } });
   if (!period) throw new BusinessError("Payroll period not found.");
-  if ((FROZEN_STATUSES as readonly string[]).includes(period.status))
-    throw new BusinessError(
-      `Payroll for ${period.name} is ${period.status.toLowerCase()} and cannot be recalculated. Use a supplementary payroll for corrections.`,
-    );
-  await enforceVerifiedRules(ctx, period.endDate, "calculate"); // rule 3: not on a statutory rule HR and Finance have not verified
+  if (!preview) {
+    if ((FROZEN_STATUSES as readonly string[]).includes(period.status))
+      throw new BusinessError(
+        `Payroll for ${period.name} is ${period.status.toLowerCase()} and cannot be recalculated. Use a supplementary payroll for corrections.`,
+      );
+    await enforceVerifiedRules(ctx, period.endDate, "calculate"); // rule 3: not on a statutory rule HR and Finance have not verified
+  }
 
   let run = await currentRun(ctx, periodId);
   const a = await assemble(ctx, period, { runId: run?.id });
+  // a billing preview works out only the people who have days at the client (all of their days, so each person's paid-days basis and split between sites are exactly as in the payroll)
+  const atClient = new Set<string>();
+  if (preview) {
+    for (const w of a.work) if (w.clientId === preview.clientId) atClient.add(w.employeeId);
+    a.employees = a.employees.filter((e) => atClient.has(e.id));
+  }
   const issues: Issue[] = [];
   type Row = { emp: Assembled["employees"][number]; res: EngineResult };
   const rows: Row[] = [];
@@ -682,6 +707,11 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
   // paid holidays not worked depend on the company's list of public holidays: say so once when the year's list is not confirmed and people are paid by the hour
   if (!a.holidaysConfirmed && a.hourly.compByEmp.size > 0)
     issues.push({ employeeId: null, category: "ATTENDANCE", severity: "WARNING", code: "HOURLY_HOLIDAY_PAY_UNCONFIRMED", message: `The company's public holidays for ${period.year} have not been confirmed, so pay for public holidays not worked, for staff paid by the hour, may be missing from ${period.name}. Confirm them (Payroll > Pay setup > Public holidays) and calculate again.` });
+  if (preview) {
+    // the findings that are about the people at this client (the company-wide ones raised in the loop above are about them too); nothing is saved
+    const mine = issues.filter((i) => (i.employeeId ? atClient.has(i.employeeId) : i.code === "HOLIDAYS_UNCONFIRMED"));
+    return { preview: true as const, period: { id: period.id, name: period.name, year: period.year, month: period.month }, rows, issues: mine };
+  }
   issues.push(...(await validate(ctx, period, a, rows)));
 
   const totals = summarize(rows.map((r) => r.res));
@@ -871,6 +901,39 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
     { timeout: 300_000 },
   );
   return result;
+}
+
+/**
+ * What payroll would bill one client for a month, from the days recorded now: payroll's own calculation for the people who have days at the client (their paid-days basis, holidays, unpaid leave and part
+ * months all as payroll applies them), added up per contract and category exactly as a saved payroll's invoice figures are. Read-only; used to invoice a month from locked attendance (E3b).
+ * `blocking` lists the critical findings that make the figure unreliable (an invoice must not be made while any stand); `warnings` the rest.
+ */
+export async function payrollBillingPreview(ctx: Ctx, periodId: string, clientId: string) {
+  assertCan(ctx, "payment.manage");
+  const client = await db.client.findFirst({ where: { id: clientId, organizationId: ctx.orgId }, select: { id: true, name: true } });
+  if (!client) throw new BusinessError("Client not found.");
+  const r = await calculatePayroll(ctx, periodId, { clientId });
+  if (!("preview" in r)) throw new Error("A billing preview was asked for and a payroll came back."); // cannot happen
+  const contracts = new Map(
+    (await db.contract.findMany({ where: { organizationId: ctx.orgId, clientId }, include: { client: true } })).map((c) => [c.id, c]),
+  );
+  const allocs: AllocationForLines[] = [];
+  const people: Array<{ employeeId: string; contractId: string | null; categoryName: string; clientBilling: number }> = [];
+  for (const { emp, res } of r.rows)
+    for (const al of res.allocations) {
+      const contract = al.contractId ? contracts.get(al.contractId) : undefined;
+      if (!contract) continue; // not at this client
+      allocs.push({ ...al, employeeId: emp.id, contract, record: { categoryName: emp.category.name } });
+      if (al.clientBilling > 0) people.push({ employeeId: emp.id, contractId: al.contractId, categoryName: emp.category.name, clientBilling: al.clientBilling });
+    }
+  return {
+    period: r.period,
+    client,
+    contracts: contractLinesFrom(allocs),
+    people,
+    blocking: r.issues.filter((i) => i.severity === "CRITICAL").map((i) => i.message),
+    warnings: r.issues.filter((i) => i.severity !== "CRITICAL").map((i) => i.message),
+  };
 }
 
 function recordRow(

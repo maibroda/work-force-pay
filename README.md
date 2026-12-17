@@ -26,6 +26,10 @@ cp .env.example .env             # set DATABASE_URL, TEST_DATABASE_URL, AUTH_SEC
 docker compose up -d
 docker exec workforcepay-db createdb -U postgres workforcepay
 docker exec workforcepay-db createdb -U postgres workforcepay_test
+# Running several checkouts (git worktrees) side by side? Give each its own test database, e.g.
+#   docker exec workforcepay-db createdb -U postgres workforcepay_test_<name>
+# and set that checkout's TEST_DATABASE_URL to it. Every test run resets and reseeds its database,
+# so two runs on the same one corrupt each other.
 
 # 4. Run migrations + load demo data
 npm run db:setup                 # = prisma migrate deploy && tsx prisma/seed.ts

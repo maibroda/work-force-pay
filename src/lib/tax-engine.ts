@@ -34,6 +34,14 @@ const day = (x: Date) => x.toISOString().slice(0, 10);
  * Everything wrong with a proposed rate, as plain sentences. `existing` is the code's rates, whatever their status.
  * A new rate must start after the latest approved or waiting one, because history is never rewritten.
  */
+/**
+ * Whether a person may decide a tax rate they proposed themselves. Only a Finance person, and only for VAT (the founder's decision of 2026-12-17: VAT is a Finance decision alone). Every other rate needs
+ * someone else. One rule for the server and for the screen, so the screen never offers what the server would refuse.
+ */
+export function mayDecideOwnRate(role: string, type: TaxType): boolean {
+  return role === "FINANCE" && type === "VAT";
+}
+
 export function rateProblems(input: { ratePct: number; effectiveFrom: Date | null; reason: string }, existing: RateRow[]): string[] {
   const out: string[] = [];
   if (!Number.isFinite(input.ratePct) || input.ratePct < 0 || input.ratePct > 100) out.push("A rate is a percentage between 0 and 100.");

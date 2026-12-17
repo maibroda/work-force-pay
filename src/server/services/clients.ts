@@ -215,6 +215,29 @@ export async function setContractBusinessLine(
   return c;
 }
 
+export const invoiceBasisSchema = z.object({
+  contractId: z.string().min(1, "Contract not found."),
+  basis: z.enum(["PAYROLL_LOCKED", "ATTENDANCE_LOCKED"], { message: "Choose the invoice basis: a locked payroll or a locked attendance period." }),
+  reason: z.string({ message: "Give the reason for the change." }).trim().min(10, "Give the reason for the change (at least 10 characters): the audit trail keeps it."),
+});
+
+/**
+ * Chooses what a contract is invoiced from: a locked payroll (the default) or a locked attendance period. A contract on attendance is left out of payroll invoices and the proforma, so a month is
+ * never billed twice. The change is audited with its reason (ids, the old and new basis, never names). It does not touch any invoice already made.
+ */
+export async function setContractInvoiceBasis(ctx: Ctx, raw: z.input<typeof invoiceBasisSchema>) {
+  assertCan(ctx, "client.manage");
+  const v = invoiceBasisSchema.parse(raw);
+  return db.$transaction(async (tx) => {
+    const old = await tx.contract.findFirst({ where: { id: v.contractId, organizationId: ctx.orgId } });
+    if (!old) throw new BusinessError("Contract not found.");
+    if (old.invoiceBasis === v.basis) return old;
+    const c = await tx.contract.update({ where: { id: old.id }, data: { invoiceBasis: v.basis } });
+    await logAudit(ctx, { action: "CONTRACT_INVOICE_BASIS_CHANGE", entity: "Contract", entityId: old.id, oldValue: { invoiceBasis: old.invoiceBasis }, newValue: { invoiceBasis: v.basis, reason: v.reason } }, tx);
+    return c;
+  });
+}
+
 // ─────────────── Contract rates: CLIENT → CONTRACT → CATEGORY → STRUCTURE → RATE ───────────────
 
 export const contractRateSchema = z.object({

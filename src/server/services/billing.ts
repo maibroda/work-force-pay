@@ -118,8 +118,21 @@ export async function planInvoices(ctx: Ctx, tx: Tx, runId: string, opts: Genera
   if (!run) throw new BusinessError("Payroll run not found.");
   if (requireLocked && !isRunFrom(run.status, "LOCKED")) throw new BusinessError("Invoices can only be generated from a locked payroll.");
 
-  const contractLines = (await payrollByContractAndCategory(ctx, runId)).filter((c) => c.revenue > 0);
-  if (!contractLines.length) throw new BusinessError("No billable client charges on this payroll run.");
+  const billable = (await payrollByContractAndCategory(ctx, runId)).filter((c) => c.revenue > 0);
+  if (!billable.length) throw new BusinessError("No billable client charges on this payroll run.");
+  // a contract invoiced from locked attendance is not invoiced from the payroll, and neither is one an attendance invoice already bills for this month: a month is never billed twice (E3b)
+  const monthStart = new Date(Date.UTC(run.period.year, run.period.month - 1, 1));
+  const onAttendance = new Set((await tx.contract.findMany({ where: { organizationId: ctx.orgId, id: { in: billable.map((c) => c.contractId) }, invoiceBasis: "ATTENDANCE_LOCKED" }, select: { id: true } })).map((c) => c.id));
+  const billedFromAttendance = new Set(
+    (
+      await tx.clientInvoiceLine.findMany({
+        where: { contractId: { in: billable.map((c) => c.contractId) }, invoice: { organizationId: ctx.orgId, source: "ATTENDANCE", billingMonth: monthStart, status: { not: "CANCELLED" } } },
+        select: { contractId: true },
+      })
+    ).map((l) => l.contractId),
+  );
+  const contractLines = billable.filter((c) => !onAttendance.has(c.contractId) && !billedFromAttendance.has(c.contractId));
+  if (!contractLines.length) throw new BusinessError("Every billable contract on this payroll run is invoiced from locked attendance, so there is nothing to invoice from the payroll.");
   const byClient = new Map<string, { clientName: string; contracts: typeof contractLines }>();
   for (const c of contractLines) {
     const g = byClient.get(c.clientId) ?? { clientName: c.clientName, contracts: [] };

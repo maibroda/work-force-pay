@@ -15,7 +15,7 @@ import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { addDays, d } from "@/lib/dates";
 import { num } from "@/lib/money";
-import { rateOn, rateProblems, type RateRow, type RateStatus, type TaxType } from "@/lib/tax-engine";
+import { mayDecideOwnRate, rateOn, rateProblems, type RateRow, type RateStatus, type TaxType } from "@/lib/tax-engine";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 
@@ -140,7 +140,9 @@ export async function decideRate(ctx: Ctx, rateId: string, approve: boolean, not
     const rate = await tx.taxRate.findFirst({ where: { id: rateId, taxCode: { organizationId: ctx.orgId } }, include: { taxCode: { include: { rates: true } } } });
     if (!rate) throw new BusinessError("Rate not found.");
     if (rate.status !== "PENDING") throw new BusinessError("This rate has already been decided.");
-    if (rate.requestedByUserId === ctx.userId) throw new BusinessError("You proposed this rate, so someone else has to approve it.");
+    // the founder's decision of 2026-12-17: VAT is a Finance decision alone, so a Finance person may decide a VAT rate they proposed themselves (the audit entry says so). Every other rate needs someone else.
+    const proposerDecides = rate.requestedByUserId === ctx.userId;
+    if (proposerDecides && !mayDecideOwnRate(ctx.role, rate.taxCode.type)) throw new BusinessError("You proposed this rate, so someone else has to approve it.");
     const now = new Date();
     if (!approve) {
       const u = await tx.taxRate.update({ where: { id: rateId }, data: { status: "REJECTED", decidedBy: ctx.name, decidedByUserId: ctx.userId, decidedAt: now, decisionNote: note!.trim() } });
@@ -153,7 +155,7 @@ export async function decideRate(ctx: Ctx, rateId: string, approve: boolean, not
     const previous = approved.filter((r) => !r.effectiveTo).sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())[0];
     if (previous) await tx.taxRate.update({ where: { id: previous.id }, data: { effectiveTo: addDays(rate.effectiveFrom, -1) } });
     const u = await tx.taxRate.update({ where: { id: rateId }, data: { status: "APPROVED", decidedBy: ctx.name, decidedByUserId: ctx.userId, decidedAt: now, decisionNote: note?.trim() || null } });
-    await logAudit(ctx, { action: "TAX_RATE_APPROVE", entity: "TaxRate", entityId: rateId, newValue: { code: rate.taxCode.code, ratePct: num(rate.ratePct), effectiveFrom: rate.effectiveFrom.toISOString().slice(0, 10) } }, tx);
+    await logAudit(ctx, { action: "TAX_RATE_APPROVE", entity: "TaxRate", entityId: rateId, newValue: { code: rate.taxCode.code, ratePct: num(rate.ratePct), effectiveFrom: rate.effectiveFrom.toISOString().slice(0, 10), proposerApproved: proposerDecides } }, tx);
     return u;
   });
 }
@@ -237,7 +239,7 @@ export async function listTaxCodes(ctx: Ctx) {
 
 export async function pendingRates(ctx: Ctx) {
   assertCan(ctx, "gl.view");
-  return db.taxRate.findMany({ where: { status: "PENDING", taxCode: { organizationId: ctx.orgId } }, include: { taxCode: { select: { code: true, name: true } } }, orderBy: { createdAt: "asc" } });
+  return db.taxRate.findMany({ where: { status: "PENDING", taxCode: { organizationId: ctx.orgId } }, include: { taxCode: { select: { code: true, name: true, type: true } } }, orderBy: { createdAt: "asc" } });
 }
 
 /** What invoices would use today, for the invoicing form. */

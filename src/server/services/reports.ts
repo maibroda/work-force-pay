@@ -183,6 +183,30 @@ export async function payrollByContractAndCategory(
     },
     include: { contract: { include: { client: true } }, record: { select: { categoryName: true } } },
   });
+  return contractLinesFrom(allocs);
+}
+
+/** One person's share of a payroll at one contract, with the contract's names and the person's category: what the contract/category figures are added up from. A saved allocation has this shape, and so does the billing preview's. */
+export interface AllocationForLines {
+  contractId: string | null;
+  employeeId: string;
+  clientBilling: unknown;
+  grossAmount: unknown;
+  employerPension: unknown;
+  itf: unknown;
+  nsitf: unknown;
+  nhfMedical: unknown;
+  insurance: unknown;
+  uniformKits: unknown;
+  recruitmentTraining: unknown;
+  leaveReliever: unknown;
+  outsourcingLeaveAllowance: unknown;
+  contract: { contractNumber: string; name: string; clientId: string; businessLine: string; client: { name: string } } | null;
+  record: { categoryName: string };
+}
+
+/** Adds allocations up per contract and category: revenue, cost, headcount (distinct people), revenue per head. Pure: the same code for a saved payroll and for the billing preview. */
+export function contractLinesFrom(allocs: AllocationForLines[]): ContractLine[] {
   const contracts = new Map<string, ContractLine>();
   const catEmp = new Map<string, Set<string>>(); // `${contractId}|${category}` -> employee ids
   for (const a of allocs) {
