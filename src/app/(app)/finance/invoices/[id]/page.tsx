@@ -15,6 +15,8 @@ import { PrintButton } from "@/components/print-button";
 import { SmartForm } from "@/components/smart-form";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { INVOICE_VALUE_LABEL, TOTAL_DUE_LABEL, vatLineLabel, vatOnIndirectOnlyOf } from "@/lib/invoice-vat";
+import { billingPeriodLabel, invoiceOriginText } from "@/lib/invoice-origin";
+
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 import { approveInvoiceAction, cancelInvoiceAction, discardDraftAction, markInvoiceSentAction, recordDeductionAction, recordReceiptAction, rejectInvoiceAction, submitInvoiceAction } from "@/app/actions/billing";
 
@@ -121,7 +123,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               <span className="text-muted-foreground">Due date:</span> {fmtDate(inv.dueDate)}
             </p>
             <p>
-              <span className="text-muted-foreground">Billing period:</span> {inv.period.name}
+              <span className="text-muted-foreground">Billing period:</span> {billingPeriodLabel(inv)}
             </p>
           </div>
         </div>
@@ -216,8 +218,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <p className="mt-3 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">{inv.notes}</p>
         )}
         <p className="mt-4 text-[10px] text-muted-foreground">
-          Generated from {inv.run.type === "SUPPLEMENTARY" ? "supplementary" : "regular"} payroll run #
-          {inv.run.runNumber} for {inv.period.name}. Payment due within 30 days of the invoice date.
+          {invoiceOriginText(inv)} Payment due within 30 days of the invoice date.
         </p>
       </div>
 

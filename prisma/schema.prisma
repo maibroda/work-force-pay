@@ -4703,10 +4703,17 @@ model ClientInvoice {
   organization        Organization  @relation(fields: [organizationId], references: [id])
   clientId            String
   client              Client        @relation(fields: [clientId], references: [id])
-  runId               String
-  run                 PayrollRun    @relation(fields: [runId], references: [id])
-  periodId            String
-  period              PayrollPeriod @relation(fields: [periodId], references: [id])
+  /// The payroll run and period a PAYROLL_RUN invoice was generated from: always present for that source (a database rule enforces it), absent for
+  /// an invoice made another way (E3). The unique rule below treats missing run ids as different, so invoices without a run never collide on it.
+  runId               String?
+  run                 PayrollRun?   @relation(fields: [runId], references: [id], onDelete: Restrict) // a run with invoices can never be deleted out from under them
+  periodId            String?
+  period              PayrollPeriod? @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  /// Where the invoice came from. Existing and payroll invoices are PAYROLL_RUN. ATTENDANCE and MANUAL are for invoices made without a payroll run;
+  /// nothing creates one yet (E3a is the schema only).
+  source              InvoiceSource @default(PAYROLL_RUN)
+  /// The first day of the month billed, for an invoice made from attendance (required for that source) or a manual one that names a month.
+  billingMonth        DateTime?     @db.Date
   invoiceNumber       String
   invoiceDate         DateTime      @db.Date
   dueDate             DateTime      @db.Date
@@ -4765,6 +4772,16 @@ model ClientInvoice {
   @@unique([clientId, runId])
   @@index([organizationId, clientId])
   @@index([organizationId, status])
+  // Two rules Prisma cannot express live in the migration only (like the attendance lock's partial index): the check ClientInvoice_payroll_run_present
+  // (a PAYROLL_RUN invoice has its run and period), ClientInvoice_attendance_month_present (an ATTENDANCE invoice names its month), and the partial
+  // unique index ClientInvoice_attendance_month_key (one live attendance invoice per client and month).
+}
+
+/// Where a client invoice came from.
+enum InvoiceSource {
+  PAYROLL_RUN
+  ATTENDANCE
+  MANUAL
 }
 
 /// One line per category (Guard, Supervisor, …) billed on the invoice — quantity × rate = amount.

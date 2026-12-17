@@ -25,6 +25,17 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not changed.** Pay arithmetic, tax, pension, employer cost and bank files; the golden datasets are unchanged. A warning for pay below the floor on a pay run, and gating companies that are not a bureau's clients, are later slices.
 - **Before it meets a database that has real clients,** the migrations that create the minimum wage tables must be applied there (they are not on the development database yet), or every payroll step will fail.
 
+## Not yet merged (branch e3-plan, ONE migration, NOT applied to the dev database): E3a, an invoice no longer has to come from a payroll run (plan docs/plans/e3-invoice-without-payroll-run.md)
+
+**What changed for you.** Nothing you can do yet: this is the groundwork only. No screen can create an invoice without a payroll run; that comes in the next slices (manual invoices, then invoices from locked attendance).
+- **What the database now allows.** A client invoice has a **source** (payroll run, attendance, or manual). Every existing invoice and every invoice made from a payroll stays a payroll invoice and keeps its run and period. The run and period may now be empty, but **only for a non-payroll source**: the database refuses a payroll invoice without its run. An invoice made from attendance must name its month, and a client's month can be billed from attendance **once** (a cancelled invoice frees it). Different clients, and different months, are free.
+- **Posted invoices stay frozen.** The existing protection that stops anyone editing a posted invoice (by screen or by SQL) now also covers the new source and billing month, so a posted invoice cannot be re-labelled or moved to another month. Drafts stay editable.
+- **Screens.** The Invoices list and the invoice page show "No billing period" or the month billed instead of a payroll period name, and the foot of the invoice says how it was made ("Generated from regular payroll run #1 for August 2026" is unchanged for payroll invoices). Discarding a draft records that it had no run.
+- **Deleting a payroll run** that has invoices is still refused (the link from invoice to run stays "restrict"; it does not blank the invoice).
+- **Not changed:** no calculation, tax, invoice number or ledger posting; receipts, credit and debit notes, ageing and the ledger check work on a no-run invoice exactly as on any other (tested).
+- **Migration** `20270223090000_invoice_source` (additive; nothing is rewritten or deleted; dropping NOT NULL and adding a column with a constant default are metadata-only). **Down script refuses to run once any invoice without a payroll run exists**, and says nothing was changed. Rehearsed on a restored copy of the latest backup with 10 generated invoices: up, down, up gave byte-identical invoice rows; the schema diff afterwards is empty; down refused once a no-run invoice existed.
+- Tests: 6 unit and 11 integration; 9 deliberate breaks of the rules, all caught (one needed a stronger test first); the existing invoice, tax, ledger, receipt and period tests unchanged and green.
+
 ## Not yet merged (branch phase-e-readiness, NO migration): phase E, slices E1 and E2 (plan docs/plans/phase-e-invoicing.md)
 
 **What changed for you.** Two read-only additions to invoicing, and a sharper "Blocks invoicing" line on the Problems page.

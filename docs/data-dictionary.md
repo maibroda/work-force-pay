@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-335 tables and 245 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+335 tables and 246 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -3453,10 +3453,12 @@ One invoice per client per payroll run, generated from that run's client billing
 | organization | → Organization |  |  |
 | clientId | String | yes |  |
 | client | → Client |  |  |
-| runId | String | yes |  |
+| runId | String |  | The payroll run and period a PAYROLL_RUN invoice was generated from: always present for that source (a database rule enforces it), absent for an invoice made another way (E3). The unique rule below treats missing run ids as different, so invoices without a run never collide on it. |
 | run | → PayrollRun |  |  |
-| periodId | String | yes |  |
+| periodId | String |  |  |
 | period | → PayrollPeriod |  |  |
+| source | InvoiceSource |  | Where the invoice came from. Existing and payroll invoices are PAYROLL_RUN. ATTENDANCE and MANUAL are for invoices made without a payroll run; nothing creates one yet (E3a is the schema only). |
+| billingMonth | DateTime |  | The first day of the month billed, for an invoice made from attendance (required for that source) or a manual one that names a month. |
 | invoiceNumber | String | yes |  |
 | invoiceDate | DateTime | yes |  |
 | dueDate | DateTime | yes |  |
@@ -8831,6 +8833,12 @@ The follow-up of a compliance finding in a payroll (piece G4). For tracking only
 REQUESTED waits for a second person; APPLIED = the setting was changed (approved, or switched back on directly); DECLINED = the approver said no.
 
 `REQUESTED`, `APPLIED`, `DECLINED`
+
+### InvoiceSource
+
+Where a client invoice came from.
+
+`PAYROLL_RUN`, `ATTENDANCE`, `MANUAL`
 
 ### InvoiceDeductionType
 
