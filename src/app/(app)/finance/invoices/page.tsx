@@ -17,6 +17,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { generateInvoicesAction, setInvoiceApprovalRequiredAction } from "@/app/actions/billing";
 import { ActionButton } from "@/components/action-button";
+import { billingPeriodLabel } from "@/lib/invoice-origin";
 
 export default async function InvoicesPage({
   searchParams,
@@ -232,7 +233,7 @@ export default async function InvoicesPage({
                     </Link>
                   </TD>
                   <TD>{inv.client.name}</TD>
-                  <TD>{inv.period.name}</TD>
+                  <TD>{billingPeriodLabel(inv)}</TD>
                   <TD>{fmtDate(inv.invoiceDate)}</TD>
                   <TD className={overdue ? "font-medium text-red-700" : ""}>
                     {fmtDate(inv.dueDate)}
