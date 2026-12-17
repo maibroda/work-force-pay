@@ -2,7 +2,8 @@
  * The gate for rule 3: payroll for a production client is stopped while a required statutory rule is unverified.
  *
  * A "production client" is a client of a bureau whose engagement is ACTIVE. For such a client, the PAYE, pension and employer-contribution rules in force on
- * the period's end date must each be exactly what HR and Finance both signed in the bureau's Statutory Rule Library (src/lib/rule-verification.ts says what
+ * the period's end date, and the statutory minimum wage (the pay floor) while the requirement applies to the company (slice 1b-C, docs/plans/minimum-wage-gate-1b-c.md),
+ * must each be exactly what HR and Finance both signed in the bureau's Statutory Rule Library (src/lib/rule-verification.ts says what
  * "exactly" means). The check is made when a payroll is calculated, when a supplementary payroll is created, and when a payroll is submitted, approved and
  * locked, so a rule changed after the calculation cannot slip through. Every block is written to the audit log. There is no override: to unblock a payroll,
  * verify the rule in the library.
@@ -12,9 +13,10 @@
  */
 import type { Ctx } from "@/lib/auth/context";
 import { iso } from "@/lib/dates";
-import { assessRules, REQUIRED_RULE_KINDS, type InForceRule, type ReleaseFact, type RuleKind, type RuleVerdict } from "@/lib/rule-verification";
+import { assessRules, MINIMUM_WAGE_SWITCH_OFF_HINT, releaseFactsOf, requiredKindsFor, type InForceRule, type RuleKind, type RuleVerdict } from "@/lib/rule-verification";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { minimumWageAsInForce, minimumWageRuleInForce } from "./minimum-wage-rules";
 import { fingerprintOf, labelOf, type Master } from "./rule-library";
 
 export type VerificationStep = "calculate" | "supplementary" | "submit" | "approve" | "lock";
@@ -30,6 +32,8 @@ const STEP_TEXT: Record<VerificationStep, string> = {
 export interface StatutoryVerification {
   /** The organization is a client of a bureau (otherwise there is no library to check against). */
   bureauClient: boolean;
+  /** The statutory minimum wage is among the required rules for this company (it is switched off only through the two-person flow). */
+  minimumWageApplies: boolean;
   /** An unverified rule stops payroll for this organization. */
   gated: boolean;
   verdicts: RuleVerdict[];
@@ -37,38 +41,36 @@ export interface StatutoryVerification {
 }
 
 /** The rule in force on the date for each required kind, as the payroll itself selects it. */
-async function inForceRules(client: Tx | typeof db, orgId: string, date: Date): Promise<Partial<Record<RuleKind, InForceRule>>> {
+async function inForceRules(client: Tx | typeof db, orgId: string, date: Date, kinds: readonly RuleKind[]): Promise<Partial<Record<RuleKind, InForceRule>>> {
   const window = { effectiveFrom: { lte: date }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }] };
-  const [tax, pension, employer] = await Promise.all([
+  const [tax, pension, employer, minimumWage] = await Promise.all([
     client.taxRule.findFirst({ where: { organizationId: orgId, active: true, ...window }, include: { bands: true, reliefs: true, exemptions: true }, orderBy: { effectiveFrom: "desc" } }),
     client.pensionRule.findFirst({ where: { organizationId: orgId, ...window }, orderBy: { effectiveFrom: "desc" } }),
     client.employerCostRule.findFirst({ where: { organizationId: orgId, ...window }, orderBy: { effectiveFrom: "desc" } }),
+    kinds.includes("MINIMUM_WAGE") ? minimumWageRuleInForce(client, orgId, date) : Promise.resolve(null),
   ]);
   const out: Partial<Record<RuleKind, InForceRule>> = {};
   const add = (m: Master) => (out[m.kind] = { kind: m.kind, label: labelOf(m), version: m.row.version, fingerprint: fingerprintOf(m) });
   if (tax) add({ kind: "TAX", row: tax });
   if (pension) add({ kind: "PENSION", row: pension });
   if (employer) add({ kind: "EMPLOYER_COST", row: employer });
+  // the same fact the company's Minimum wage page reads, so the two cannot disagree
+  if (minimumWage) out.MINIMUM_WAGE = minimumWageAsInForce(minimumWage);
   return out;
 }
 
 /** Whether the organization is gated, and which of its required rules in force on the date are verified. */
 export async function statutoryVerification(client: Tx | typeof db, orgId: string, date: Date): Promise<StatutoryVerification> {
-  const org = await client.organization.findUnique({ where: { id: orgId }, select: { bureauOrganizationId: true, engagement: { select: { status: true } } } });
-  if (!org?.bureauOrganizationId) return { bureauClient: false, gated: false, verdicts: [], unverified: [] };
+  const org = await client.organization.findUnique({ where: { id: orgId }, select: { bureauOrganizationId: true, minimumWageApplies: true, engagement: { select: { status: true } } } });
+  if (!org?.bureauOrganizationId) return { bureauClient: false, minimumWageApplies: org?.minimumWageApplies ?? true, gated: false, verdicts: [], unverified: [] };
+  // PAYE, pension and employer contributions always; the minimum wage while the requirement applies to this company
+  const kinds = requiredKindsFor(org);
   const [rules, releases] = await Promise.all([
-    inForceRules(client, orgId, date),
-    client.ruleRelease.findMany({ where: { bureauOrganizationId: org.bureauOrganizationId, kind: { in: [...REQUIRED_RULE_KINDS] } }, include: { verifications: true } }),
+    inForceRules(client, orgId, date, kinds),
+    client.ruleRelease.findMany({ where: { bureauOrganizationId: org.bureauOrganizationId, kind: { in: [...kinds] } }, include: { verifications: true } }),
   ]);
-  const facts: ReleaseFact[] = releases.map((r) => ({
-    kind: r.kind,
-    version: r.version,
-    checksum: r.checksum,
-    status: r.status,
-    signatures: r.verifications.map((v) => ({ slot: v.slot, name: v.verifierName, at: v.createdAt, checksum: v.checksum })),
-  }));
-  const verdicts = assessRules(rules, facts);
-  return { bureauClient: true, gated: org.engagement?.status === "ACTIVE", verdicts, unverified: verdicts.filter((v) => !v.verified) };
+  const verdicts = assessRules(rules, releaseFactsOf(releases), kinds);
+  return { bureauClient: true, minimumWageApplies: org.minimumWageApplies, gated: org.engagement?.status === "ACTIVE", verdicts, unverified: verdicts.filter((v) => !v.verified) };
 }
 
 /**
@@ -85,7 +87,7 @@ export async function enforceVerifiedRules(ctx: Ctx, date: Date, step: Verificat
     newValue: { step, onDate: iso(date), rules: v.unverified.map((u) => ({ kind: u.kind, label: u.label, reason: u.reason })) },
   });
   throw new BusinessError(
-    `${STEP_TEXT[step]} because a statutory rule has not been verified. ${v.unverified.map((u) => `${u.label}: ${u.reason}`).join(" ")} HR and Finance must verify it in the bureau's Statutory Rule Library; then try again.`,
+    `${STEP_TEXT[step]} because a statutory rule has not been verified. ${v.unverified.map((u) => `${u.label}: ${u.reason}`).join(" ")} HR and Finance must verify it in the bureau's Statutory Rule Library; then try again.${v.unverified.some((u) => u.kind === "MINIMUM_WAGE") ? ` ${MINIMUM_WAGE_SWITCH_OFF_HINT}` : ""}`,
   );
 }
 

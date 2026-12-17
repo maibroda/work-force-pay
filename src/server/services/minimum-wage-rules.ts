@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { iso } from "@/lib/dates";
-import type { MinimumWageRuleInput } from "@/lib/minimum-wage";
+import { minimumWageFingerprint, type MinimumWageRuleInput } from "@/lib/minimum-wage";
+import type { InForceRule } from "@/lib/rule-verification";
 import { db, type Tx } from "./_base";
 
 /**
@@ -22,6 +23,11 @@ export function minimumWageRuleToInput(row: MinimumWageRow): MinimumWageRuleInpu
     categories: row.categories,
     exemptionsNote: row.exemptionsNote,
   };
+}
+
+/** A stored rule as the verdicts see it: its label, version and the fingerprint of everything that decides what it does. The payroll gate and the company's Minimum wage page both use this, so they cannot disagree. */
+export function minimumWageAsInForce(row: MinimumWageRow): InForceRule {
+  return { kind: "MINIMUM_WAGE", label: `Minimum wage (pay floor) v${row.version}`, version: row.version, fingerprint: minimumWageFingerprint(minimumWageRuleToInput(row)) };
 }
 
 /** The company's own minimum wage rule in force on a date (the last day of a version counts), or null when it holds none. The version that started latest wins, as for the other rules. */

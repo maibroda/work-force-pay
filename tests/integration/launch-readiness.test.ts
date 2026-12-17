@@ -8,7 +8,7 @@ import { sendEmail } from "@/lib/email";
 import { enableBureau, onboardClient } from "@/server/services/bureau";
 import { confirmLaunchCheck, launchChecklist, launchProgress, sendTestEmail, withdrawLaunchCheck } from "@/server/services/launch-readiness";
 import { recordJob } from "@/server/services/job-runs";
-import { proposeRelease, publishRelease, verifyRelease } from "@/server/services/rule-library";
+import { createMinimumWageRule, proposeRelease, publishRelease, verifyRelease } from "@/server/services/rule-library";
 import { isolatedOrg, uid } from "../helpers";
 
 const mail = vi.mocked(sendEmail);
@@ -20,7 +20,7 @@ async function person(orgId: string, role: Ctx["role"], label: string): Promise<
   return { userId: u.id, orgId, role, name: u.name, email: u.email, employeeId: null };
 }
 
-/** A bureau with master PAYE, pension and employer-contribution tables in force, and the people who propose and verify. */
+/** A bureau with master PAYE, pension, employer-contribution and minimum wage tables in force, and the people who propose and verify. */
 async function world(opts: { tables?: boolean } = {}) {
   const t = await isolatedOrg();
   const founder = await person(t.org.id, "COMPANY_ADMIN", "founder");
@@ -31,6 +31,7 @@ async function world(opts: { tables?: boolean } = {}) {
   let tax = null as { id: string } | null;
   let pension = null as { id: string } | null;
   let employer = null as { id: string } | null;
+  let minimumWage = null as { id: string } | null;
   if (opts.tables !== false) {
     tax = await db.taxRule.create({
       data: {
@@ -41,10 +42,12 @@ async function world(opts: { tables?: boolean } = {}) {
     });
     pension = await db.pensionRule.create({ data: { organizationId: t.org.id, version: "v1", employeeRate: 8, employerRate: 10, pensionableCodes: ["BASIC"], effectiveFrom: d("2020-01-01") } });
     employer = await db.employerCostRule.create({ data: { organizationId: t.org.id, version: "v1", effectiveFrom: d("2020-01-01") } });
+    // slice 1b-C: the statutory minimum wage is the fourth table a client needs verified (the provisional figure is the founder's, not verified by any adviser)
+    minimumWage = await createMinimumWageRule(officer, { version: "2024.1", effectiveFrom: "2024-07-19", jurisdiction: "Federal Republic of Nigeria", monthlyAmount: "70000", stateAmounts: [], countedComponents: [], componentsConfirmed: true, categories: [], exemptionsNote: "" });
   }
   await db.payrollRule.create({ data: { organizationId: t.org.id, version: "v1", effectiveFrom: d("2020-01-01") } });
   const client = (await onboardClient(founder, { name: `Client ${uid()}`, code: `R${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-11-01", termMonths: 12 } as never)).client;
-  return { t, founder, officer, hr, finance, tax, pension, employer, client };
+  return { t, founder, officer, hr, finance, tax, pension, employer, minimumWage, client };
 }
 type W = Awaited<ReturnType<typeof world>>;
 const item = async (w: W, key: string, env: Record<string, string | undefined> = GOOD_ENV, now = new Date("2026-10-26T09:00:00Z")) => (await launchChecklist(w.founder, now, env)).items.find((i) => i.key === key)!;
@@ -60,7 +63,7 @@ describe("the rate tables item", () => {
 
     const src = "Nigeria Tax Act 2025, schedule effective 1 January 2026";
     const rels = [];
-    for (const [kind, id] of [["TAX", w.tax!.id], ["PENSION", w.pension!.id], ["EMPLOYER_COST", w.employer!.id]] as const)
+    for (const [kind, id] of [["TAX", w.tax!.id], ["PENSION", w.pension!.id], ["EMPLOYER_COST", w.employer!.id], ["MINIMUM_WAGE", w.minimumWage!.id]] as const)
       rels.push(await proposeRelease(w.founder, { kind, ruleId: id, summary: "Baseline tables in use at launch", source: src }));
     expect((await item(w, "RULES")).status).toBe("ATTENTION");
     expect((await item(w, "RULES")).evidence[0]).toMatch(/waiting for HR and Finance \(0 of 2 signed\)/);
@@ -74,9 +77,30 @@ describe("the rate tables item", () => {
     for (const r of rels) await publishRelease(w.founder, r.id);
     const done = await item(w, "RULES");
     expect(done.status).toBe("DONE");
-    expect(done.evidence).toHaveLength(3);
+    expect(done.evidence).toHaveLength(4); // slice 1b-C: PAYE, pension, employer contributions and the minimum wage
+    expect(done.evidence.join(" ")).toMatch(/Minimum wage \(pay floor\) v2024\.1: verified by HR and Finance and published/);
     expect(done.points?.length).toBeGreaterThan(4);
     expect(now).toBeTruthy();
+  });
+
+  it("is not done while only the minimum wage is unverified (the checklist cannot say ready about a client the gate will stop)", async () => {
+    const w = await world();
+    const src = "Nigeria Tax Act 2025, schedule effective 1 January 2026";
+    for (const [kind, id] of [["TAX", w.tax!.id], ["PENSION", w.pension!.id], ["EMPLOYER_COST", w.employer!.id]] as const) {
+      const r = await proposeRelease(w.founder, { kind, ruleId: id, summary: "Baseline tables in use at launch", source: src });
+      await verifyRelease(w.hr, r.id, "Checked against the Act and the tax authority's guidance");
+      await verifyRelease(w.finance, r.id, "Checked against the Act and our payroll advisers' note");
+      await publishRelease(w.founder, r.id);
+    }
+    const before = await item(w, "RULES");
+    expect(before.status).toBe("TODO");
+    expect(before.evidence.join(" ")).toMatch(/Minimum wage \(pay floor\) v2024\.1 was never put through verification/);
+    const rel = await proposeRelease(w.founder, { kind: "MINIMUM_WAGE", ruleId: w.minimumWage!.id, summary: "Provisional national figure, demo data", source: "Demo data: synthetic sign-off" });
+    expect((await item(w, "RULES")).evidence.join(" ")).toMatch(/Minimum wage \(pay floor\) v2024\.1 is waiting for HR and Finance \(0 of 2 signed\)/);
+    await verifyRelease(w.hr, rel.id, "Checked against the circular (demo data)");
+    await verifyRelease(w.finance, rel.id, "Checked against the circular (demo data)");
+    await publishRelease(w.founder, rel.id);
+    expect((await item(w, "RULES")).status).toBe("DONE");
   });
 
   it("is to do when a whole kind of table is missing", async () => {
@@ -84,6 +108,7 @@ describe("the rate tables item", () => {
     const r = await item(w, "RULES");
     expect(r.status).toBe("TODO");
     expect(r.evidence.join(" ")).toMatch(/no PAYE rule in force/);
+    expect(r.evidence.join(" ")).toMatch(/no statutory minimum wage rule in force/);
   });
 
   it("ignores a table that isn't in force yet", async () => {

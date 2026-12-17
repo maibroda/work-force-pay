@@ -2,6 +2,20 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch min-wage-gate-1b-c, NO migration): payroll is stopped without a verified statutory minimum wage (plan docs/plans/minimum-wage-gate-1b-c.md)
+
+**What changes for you.** For every client of a bureau whose engagement is **Active**, the payroll gate now asks for a fourth verified rule, the **statutory minimum wage (pay floor)**, in addition to PAYE, pension and employer contributions. It stops the same five steps (calculate, supplementary run, submit, approve, lock), writes the same audit entry, and has no override. **Merging this is the moment the gate goes live; there is no runtime switch** (founder's decision, 2026-12-16).
+- **What counts as verified.** The minimum wage rule in force on the month's last day must be exactly what HR and Finance both signed in the bureau's Statutory Rule Library. A changed amount, state amount or set of counted components makes it unverified again. One bureau's signature never verifies another bureau's client.
+- **No rule in force is a stop.** A month that ends before the earliest rule starts, or a client holding no minimum wage rule, is stopped with "There is no statutory minimum wage (pay floor) rule in force on this date." The bureau enters earlier versions from its adviser; the app never fills them in.
+- **The message and the payroll page** say which rule is the problem and add: the requirement can be switched off on the **Minimum wage** page with a second person's approval. The sentence appears only when the minimum wage is among the reasons.
+- **The only way the requirement goes away** is the existing two-person switch-off. A company that has switched it off is not asked for it, and its payroll page says so. Switching it back on blocks the next step again, including locking. A named approver (#381) can approve that request but gives no way round the gate.
+- **Not stopped, as before.** Clients still being onboarded (told plainly, not stopped), the bureau's own company, and companies that are not a bureau's client.
+- **The launch checklist** now also needs the minimum wage table verified and published, so it cannot say "ready" about a client the gate will stop.
+- **The demo** puts a synthetic minimum wage through the real propose, HR sign, Finance sign and publish steps. Its figure (70,000 a month from 19 July 2024) is the founder's provisional one and its source says it is demo data. **No adviser has verified it.** A real bureau must have its own adviser confirm the figure before relying on it.
+- **One implementation.** The company's Minimum wage page and the payroll gate use the same function to judge the rule, so they cannot disagree.
+- **Not changed.** Pay arithmetic, tax, pension, employer cost and bank files; the golden datasets are unchanged. A warning for pay below the floor on a pay run, and gating companies that are not a bureau's clients, are later slices.
+- **Before it meets a database that has real clients,** the migrations that create the minimum wage tables must be applied there (they are not on the development database yet), or every payroll step will fail.
+
 ## Not yet merged (branch phase-e-readiness, NO migration): phase E, slices E1 and E2 (plan docs/plans/phase-e-invoicing.md)
 
 **What changed for you.** Two read-only additions to invoicing, and a sharper "Blocks invoicing" line on the Problems page.
