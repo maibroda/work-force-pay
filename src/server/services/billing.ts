@@ -373,7 +373,7 @@ export async function discardDraft(ctx: Ctx, id: string, reason: string) {
     const inv = await loadInvoice(ctx, tx, id);
     if (inv.status !== "DRAFT") throw new BusinessError("Only a draft can be discarded. A submitted one is sent back first; a posted one is cancelled or put right with a note.");
     await tx.clientInvoice.delete({ where: { id } });
-    await logAudit(ctx, { action: "CLIENT_INVOICE_DISCARD", entity: "ClientInvoice", entityId: id, oldValue: { provisional: inv.invoiceNumber, total: num(inv.totalAmount), runId: inv.runId }, reason }, tx);
+    await logAudit(ctx, { action: "CLIENT_INVOICE_DISCARD", entity: "ClientInvoice", entityId: id, oldValue: { provisional: inv.invoiceNumber, total: num(inv.totalAmount), runId: inv.runId ?? null, source: inv.source }, reason }, tx);
   });
 }
 
