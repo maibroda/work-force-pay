@@ -48,6 +48,7 @@ import { holidayRecoveryEnabled, loadRecoveryBalances, recoveryFinding, recovery
 import { hourlyDecreaseFinding, hourlyFindings, hourlyRateConflict, isHourlyOn, loadHourlyForPeriod, loadLateHourly, loadPayslipAllowances, loadPayslipHourly, monthlyRateWhileHourly, saveHourlyPieces } from "./hourly-payroll";
 import { loadRateBook } from "./rates";
 import { employerCostRuleFor, payrollRuleFor, pensionRuleFor, taxRuleFor } from "./statutory";
+import { minimumWagePayCheckFor } from "./minimum-wage-pay-check";
 import { enforceVerifiedRules } from "./statutory-verification";
 import { assertPayrollSetupReady } from "./payroll-setup";
 import { carryOverFollowUp } from "@/lib/compliance-findings";
@@ -478,6 +479,8 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
     if (own) own.push(p);
     else piecesByEmp.set(p.employeeId, [p]);
   }
+  // the statutory minimum wage warning (docs/plans/minimum-wage-pay-warning.md): null when the company has switched the requirement off or holds no rule in force on the last day of the period. Regular payrolls only.
+  const minimumWageCheck = await minimumWagePayCheckFor(ctx.orgId, period.endDate);
   for (const emp of a.employees) {
     let days = workDaysFor(a, emp.id);
     const exited = EXITED.includes(emp.status);
@@ -657,6 +660,9 @@ export async function runPayroll(ctx: Ctx, periodId: string) {
       const f = minimumPayFinding({ employeeId: emp.id, label: `${emp.employeeNumber} ${fullName(emp)}`, periodName: period.name, hourlyGross: sumKobo(he.sites.flatMap((s) => [...s.lines.map((l) => asKobo(l.amountKobo)), ...(s.allowances ?? []).map((x) => asKobo(x.amountKobo))])), minimum: a.rules.hourlyMinMonthlyPayKobo });
       if (f) issues.push(f);
     }
+    // pay below the statutory minimum wage: a WARNING only, judged on the full-month rate. It never changes or blocks pay.
+    const belowMinimumWage = minimumWageCheck?.({ employeeId: emp.id, label: `${emp.employeeNumber} ${fullName(emp)}`, categoryCode: emp.category?.code ?? null, overrides: overridesFor(a, emp.id) }, res);
+    if (belowMinimumWage) issues.push(belowMinimumWage);
     rows.push({ emp, res });
   }
 

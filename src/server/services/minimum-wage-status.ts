@@ -1,9 +1,9 @@
 import type { Ctx } from "@/lib/auth/context";
 import { iso } from "@/lib/dates";
 import { describeMinimumWageRule } from "@/lib/minimum-wage-view";
-import { assessRules, releaseFactsOf, type RuleVerdict } from "@/lib/rule-verification";
+import type { RuleVerdict } from "@/lib/rule-verification";
 import { assertCan, db } from "./_base";
-import { minimumWageAsInForce, minimumWageRuleInForce, minimumWageRuleToInput } from "./minimum-wage-rules";
+import { minimumWageRuleInForce, minimumWageRuleToInput, minimumWageVerdictFor } from "./minimum-wage-rules";
 
 /**
  * What the company's "Minimum wage" page reads (bulk onboarding 3b, slice 1b-D2; docs/plans/minimum-wage-1b-d-screens.md): whether the requirement applies, the rule in force on a day and the next one, and
@@ -32,10 +32,7 @@ export async function minimumWageStatus(ctx: Ctx, onDate: string = iso(new Date(
   ]);
 
   let verdict: RuleVerdict | null = null;
-  if (current && org.bureauOrganizationId) {
-    const releases = await db.ruleRelease.findMany({ where: { bureauOrganizationId: org.bureauOrganizationId, kind: "MINIMUM_WAGE" }, include: { verifications: true } });
-    verdict = assessRules({ MINIMUM_WAGE: minimumWageAsInForce(current) }, releaseFactsOf(releases), ["MINIMUM_WAGE"])[0] ?? null;
-  }
+  if (current && org.bureauOrganizationId) verdict = await minimumWageVerdictFor(db, org.bureauOrganizationId, current);
 
   return {
     applies: org.minimumWageApplies,

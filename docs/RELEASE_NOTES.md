@@ -2,6 +2,19 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch min-wage-pay-warning, NO migration): a warning in the payroll run for pay below the statutory minimum wage (plan docs/plans/minimum-wage-pay-warning.md)
+
+**What changes for you.** When a payroll is calculated, anyone whose **full-month pay** is below the statutory minimum wage gets one **warning** on the payroll's findings, in the Salary group. It says who, what their pay counted towards the minimum is, the floor and where it comes from (the state and site when a state amount applies), the exact shortfall to the kobo, and the rule version. It always ends "This is a warning only: the pay is not changed."
+
+- **It never changes or blocks pay.** No amount, tax, pension, deduction or bank file moves, and the payroll still submits. There is no bypass because there is nothing to bypass. As with any open finding, a review that passes with it still open needs a written note, and a second person (a role that may override) can override it with a reason, which is audited.
+- **What is compared.** The person's full-month rate, never what a part month earned: someone who joined on the 20th on an adequate rate is not warned, someone on a low rate is. When the rule names the pay components that count, only those are added (from the full-month components, with the person's own salary overrides). When it names none, the whole full-month rate counts.
+- **Which floor.** The rule's national amount, or the state amount for the state of the site the person was paid at. With sites in several states the **highest** floor among them applies. A category the rule does not cover is skipped. Office staff with no site get the national figure.
+- **Left out.** People paid only by the hour (the hourly minimum-pay warning covers them), people with no pay, supplementary payrolls, a company that has switched the requirement off, and a company with no rule in force on the month's last day.
+- **Unverified figure.** A company the gate does not stop (a client still being onboarded, or a company with no bureau) still gets the warning when a rule is in force; the sentence then adds "This figure has not been verified." It does not when HR and Finance have signed that exact rule.
+- **The rule's exemptions note** is shown in the sentence, so a person can judge an exemption the machine cannot read.
+- **Not built:** no block, no entry in the People check (it depends on figures), no warning at import or onboarding (a separate piece), no change to the payroll engine.
+- **Pay-run figures to know about:** the check judges the full-month rate of the site where the person was paid most days. A salary override is respected only where the rule names counted components; where it names none, the whole rate counts and an override that lowers the pay is not seen (see the report).
+
 ## Not yet merged (branch e3c-manual-invoice, NO migration): E3c, a manual client invoice (plan docs/plans/e3-invoice-without-payroll-run.md)
 
 **What changed for you.** Finance can now raise a client invoice that is **not** from a payroll run (a recruitment fee, a one-off charge): **Billing & receivables, "New manual invoice"**. It needs the E3a migration (`20270223090000_invoice_source`), which is **not applied to the development database yet**, so the screen will not work there until you approve that step.
@@ -22,7 +35,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Worth knowing:** in the demo data there is **no VAT tax code and no approved VAT rate**, so every demo invoice is generated with 0% VAT. A real VAT rate is a statutory setting for you or your adviser to supply and verify (Accounting, Tax codes). You can also type a VAT % in the box on the Generate invoices form.
 - Tests: 7 unit tests; 4 deliberate breaks, all caught. Checked in a browser on a throwaway copy: an invoice with 7.5% VAT, one with VAT not charged, and the proforma.
 
-## Not yet merged (branch min-wage-gate-1b-c, NO migration): payroll is stopped without a verified statutory minimum wage (plan docs/plans/minimum-wage-gate-1b-c.md)
+## Merged earlier (branch min-wage-gate-1b-c, NO migration): payroll is stopped without a verified statutory minimum wage (plan docs/plans/minimum-wage-gate-1b-c.md)
 
 **What changes for you.** For every client of a bureau whose engagement is **Active**, the payroll gate now asks for a fourth verified rule, the **statutory minimum wage (pay floor)**, in addition to PAYE, pension and employer contributions. It stops the same five steps (calculate, supplementary run, submit, approve, lock), writes the same audit entry, and has no override. **Merging this is the moment the gate goes live; there is no runtime switch** (founder's decision, 2026-12-16).
 - **What counts as verified.** The minimum wage rule in force on the month's last day must be exactly what HR and Finance both signed in the bureau's Statutory Rule Library. A changed amount, state amount or set of counted components makes it unverified again. One bureau's signature never verifies another bureau's client.
