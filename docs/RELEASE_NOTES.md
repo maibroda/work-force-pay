@@ -2,6 +2,12 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch e3b2a-invoice-basis, NO migration): E3b-2a, choosing what a contract is invoiced from (plan docs/plans/e3b-attendance-invoice.md)
+
+**What changed for you.** A contract can now be set to be invoiced from a **locked attendance period** instead of a locked payroll (service and action only; the button on the Contracts page comes with the attendance-invoice screen, E3b-2b). Until then nothing you can see changes, and every contract stays on a locked payroll.
+- **No double billing:** payroll invoices and the proforma now **leave out** a contract set to attendance, and also leave out a contract that an attendance invoice (not cancelled) already bills for that month. If nothing is left to bill, the message says so in plain words. Cancel the attendance invoice and the contract is billed from payroll again.
+- **Who and how:** administrators and Operations (the right to manage clients); a reason of at least 10 characters, kept in the audit trail with the old and new basis (ids only). Changing it does not touch any invoice already made.
+
 ## Not yet merged (branch e3b-attendance-invoice, NO migration): E3b-1, the payroll billing preview (plan docs/plans/e3b-attendance-invoice.md)
 
 **What changed for you.** Nothing you can see yet. This is the first of two steps towards invoicing a month from locked attendance without waiting for a payroll run. Payroll can now answer "what would this client be billed for this month?" using **its own calculation**, for the people with days at that client, and **saves nothing**. The invoice screen (E3b-2) is not built yet, and no payroll invoice or proforma changes in this step.
