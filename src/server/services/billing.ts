@@ -100,7 +100,7 @@ export interface RunPlan {
  * Works out what each client is to be billed for a payroll run: each contract under its billing rule, the split, the tax at
  * the rates in force on the invoice date. Nothing is saved. Shared by invoice generation and the proforma.
  */
-async function planInvoices(ctx: Ctx, tx: Tx, runId: string, opts: GenerateInvoicesOptions, requireLocked: boolean): Promise<RunPlan> {
+export async function planInvoices(ctx: Ctx, tx: Tx, runId: string, opts: GenerateInvoicesOptions, requireLocked: boolean): Promise<RunPlan> {
   const typedSplit =
     opts.directChargePct !== undefined || opts.indirectChargePct !== undefined
       ? { directPct: opts.directChargePct ?? 100 - (opts.indirectChargePct ?? 0), indirectPct: opts.indirectChargePct ?? 100 - (opts.directChargePct ?? 0) }

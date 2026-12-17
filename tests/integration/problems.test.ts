@@ -8,6 +8,8 @@ import { createClient } from "@/server/services/clients";
 import { peopleCheck } from "@/server/services/payroll-precheck";
 import { problemsFor, problemsForCard } from "@/server/services/problems";
 import type { ProblemRow } from "@/lib/problems";
+import { billingWorld } from "../billing-fixture";
+import { installStandardTax } from "@/server/services/tax-engine";
 import { isolatedOrg, uid } from "../helpers";
 
 /**
@@ -182,24 +184,45 @@ describe("reconciliation findings and input issues", () => {
 });
 
 describe("invoicing", () => {
-  it("shows locked payrolls with no invoices to a payment officer, only for a company that bills clients", async () => {
-    const c = await company(true);
-    const p = await createPeriod(c.payroll, Y, 7);
-    await run(c.orgId, p.id, 1, "LOCKED");
-    expect((await rowsOf(c.payroll)).filter((r) => r.source === "INVOICING")).toEqual([]); // no client to bill
-    await createClient(c.admin, { name: `Prob Client ${uid()}` });
-    const rows = (await rowsOf(c.payroll)).filter((r) => r.source === "INVOICING");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ group: "BLOCKS_INVOICING", count: 1, unit: "payroll", fixHref: "/finance/invoices" });
+  const inv = async (ctx: Ctx) => (await rowsOf(ctx)).filter((r) => r.source === "INVOICING");
+
+  it("shows nothing for a locked payroll with nothing to bill, even in a company with clients", async () => {
+    const w = await billingWorld();
+    const empty = await w.newRun(2026, 8); // a locked payroll with no client charge on it
+    expect(empty.status).toBe("LOCKED");
+    await createClient(w.t.ctx("COMPANY_ADMIN", null, 1), { name: `Prob Client ${uid()}` });
+    expect(await inv(w.t.ctx("FINANCE", null, 1))).toEqual([]);
   });
 
-  it("does not show it to someone who may view payroll but not manage payments", async () => {
-    const c = await company(true);
-    const p = await createPeriod(c.payroll, Y, 7);
-    await run(c.orgId, p.id, 1, "LOCKED");
-    await createClient(c.admin, { name: `Prob Client ${uid()}` });
-    expect((await rowsOf(c.hr)).filter((r) => r.source === "INVOICING")).toEqual([]);
-    expect((await rowsOf(c.auditor)).filter((r) => r.source === "INVOICING")).toEqual([]);
+  it("shows a payroll that nothing stops from being invoiced as 'worth a look', not as blocking", async () => {
+    const w = await billingWorld();
+    const run = await w.newRun(2026, 8);
+    await w.addCharge(run, 4_000_000);
+    const rows = await inv(w.t.ctx("FINANCE", null, 1));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ group: "WORTH_A_LOOK", severity: "INFO", count: 1, unit: "payroll", title: "Locked payrolls are ready to be invoiced", fixHref: "/finance/invoices" });
+  });
+
+  it("shows a payroll that Generate would refuse as blocking invoicing, with the reason's kind and its own words", async () => {
+    const w = await billingWorld();
+    const fin = w.t.ctx("FINANCE", null, 1);
+    const run = await w.newRun(2026, 8);
+    await w.addCharge(run, 4_000_000);
+    const second = await w.newRun(2026, 9);
+    await w.addCharge(second, 1_000_000);
+    await installStandardTax(fin); // tax codes exist but no rate is approved yet
+    const rows = await inv(fin);
+    expect(rows).toHaveLength(1); // two payrolls, the same kind of refusal: one row
+    expect(rows[0]).toMatchObject({ group: "BLOCKS_INVOICING", count: 2, unit: "payroll", title: "A tax rate is missing for invoicing", fixHref: "/accounting/tax-codes" });
+    expect(rows[0].detail).toMatch(/No VAT rate is in force on 2026-08-31/);
+  });
+
+  it("does not show invoicing rows to someone who may view payroll but not manage payments", async () => {
+    const w = await billingWorld();
+    const run = await w.newRun(2026, 8);
+    await w.addCharge(run, 4_000_000);
+    expect(await inv(w.t.ctx("HR_ADMIN", null, 1))).toEqual([]);
+    expect(await inv(w.t.ctx("AUDITOR", null, 1))).toEqual([]);
   });
 });
 
