@@ -98,11 +98,11 @@ describe("tax codes", () => {
 
 describe("rates", () => {
   it("are proposed by one person and approved by another, and an approved one ends the previous the day before", async () => {
-    const { fin, fin2, boss, boss2, hr, approvedVat, vatCode } = await world();
+    const { fin, boss, boss2, hr, approvedVat, vatCode } = await world();
     const { code, rate } = await approvedVat(5, "2020-02-01");
     const next = await proposeRate(fin, code.id, { ratePct: 7.5, effectiveFrom: "2026-06-01", reason: "Finance Act amendment" });
     await expect(proposeRate(fin, code.id, { ratePct: 8, effectiveFrom: "2026-07-01", reason: "Another one" })).rejects.toThrow(/already waiting for approval/);
-    await expect(decideRate(fin2, next.id, true)).rejects.toThrow(/permission/i); // Finance can propose but not approve
+    // (until 2026-12-17 this line said Finance could propose but not approve; the founder decided that VAT is a Finance decision alone, so Finance may now approve: see vat-finance-decision.test.ts)
     await expect(decideRate(hr, next.id, true)).rejects.toThrow(/permission/i);
     // an administrator who proposed it can't approve it
     const other = await vatCode({ code: "VAT-B", name: "VAT other" });
