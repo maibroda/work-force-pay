@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch vat-line, NO migration): the VAT line is always on the client invoice and the proforma
+
+**What changed for you.** Display only. The client invoice (and the proforma) now always show VAT, in the order you asked for: **Invoice value (before VAT)**, then **VAT (Value Added Tax) x% on the indirect charge**, then **Total due (invoice value plus VAT)**, then paid, credit and debit notes and deductions, then **Balance due**.
+- Before, the VAT row was **left out when the VAT rate was 0%**, so an invoice with no VAT showed no VAT at all. Now it says "VAT (Value Added Tax): not charged on this invoice" with 0.00, so it is clear VAT was considered.
+- The wording says "on the indirect charge" only when every contract on the invoice charges VAT on the indirect charge (the default rule). An invoice whose contracts charge VAT on something else shows the rate without that claim.
+- **No calculation changed.** The VAT amount, the total and the balance due come from exactly the same stored figures as before (VAT is worked out on the indirect charge by the billing rule, and added to the invoice value to give the total due).
+- **Worth knowing:** in the demo data there is **no VAT tax code and no approved VAT rate**, so every demo invoice is generated with 0% VAT. A real VAT rate is a statutory setting for you or your adviser to supply and verify (Accounting, Tax codes). You can also type a VAT % in the box on the Generate invoices form.
+- Tests: 7 unit tests; 4 deliberate breaks, all caught. Checked in a browser on a throwaway copy: an invoice with 7.5% VAT, one with VAT not charged, and the proforma.
+
 ## Not yet merged (branch min-wage-gate-1b-c, NO migration): payroll is stopped without a verified statutory minimum wage (plan docs/plans/minimum-wage-gate-1b-c.md)
 
 **What changes for you.** For every client of a bureau whose engagement is **Active**, the payroll gate now asks for a fourth verified rule, the **statutory minimum wage (pay floor)**, in addition to PAYE, pension and employer contributions. It stops the same five steps (calculate, supplementary run, submit, approve, lock), writes the same audit entry, and has no override. **Merging this is the moment the gate goes live; there is no runtime switch** (founder's decision, 2026-12-16).

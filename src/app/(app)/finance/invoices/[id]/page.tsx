@@ -14,7 +14,9 @@ import { ActionButton } from "@/components/action-button";
 import { PrintButton } from "@/components/print-button";
 import { SmartForm } from "@/components/smart-form";
 import { Badge, StatusBadge } from "@/components/ui/badge";
+import { INVOICE_VALUE_LABEL, TOTAL_DUE_LABEL, vatLineLabel, vatOnIndirectOnlyOf } from "@/lib/invoice-vat";
 import { billingPeriodLabel, invoiceOriginText } from "@/lib/invoice-origin";
+
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 import { approveInvoiceAction, cancelInvoiceAction, discardDraftAction, markInvoiceSentAction, recordDeductionAction, recordReceiptAction, rejectInvoiceAction, submitInvoiceAction } from "@/app/actions/billing";
 
@@ -32,8 +34,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   // how each contract on the invoice was billed (invoices from before billing rules have none recorded)
   type Treatment = { contract: string; source: string; directPct: number; indirectPct: number; vatBase: string; whtBase: string; vat: { code: string | null; ratePct: number; source: string }; wht: { code: string | null; ratePct: number; source: string } };
   const treatments = ((inv.taxBasis ?? {}) as { contracts?: Treatment[] }).contracts ?? [];
-  const vatBases = [...new Set(treatments.map((t) => t.vatBase))];
-  const vatOnIndirectOnly = !treatments.length || (vatBases.length === 1 && vatBases[0] === "INDIRECT");
+  const vatOnIndirectOnly = vatOnIndirectOnlyOf(inv.taxBasis as { contracts?: { vatBase: string }[] } | null);
   const isDraft = inv.status === "DRAFT" || inv.status === "SUBMITTED";
   const approve = can(ctx.role, "invoice.approve");
   const mineToApprove = inv.generatedByUserId === ctx.userId || inv.submittedByUserId === ctx.userId;
@@ -151,19 +152,17 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           </TBody>
           <TFoot>
             <TR>
-              <TD colSpan={3}>Subtotal</TD>
+              <TD colSpan={3}>{INVOICE_VALUE_LABEL}</TD>
               <TD className="text-right">{naira(inv.totalDirectCharge)}</TD>
               <TD className="text-right">{naira(inv.totalIndirectCharge)}</TD>
               <TD className="text-right">{naira(inv.subtotal)}</TD>
             </TR>
-            {num(inv.vatPct) > 0 && (
-              <TR>
-                <TD colSpan={5}>VAT ({num(inv.vatPct)}%{vatOnIndirectOnly ? " of indirect charge" : ""})</TD>
-                <TD className="text-right">{naira(inv.vatAmount)}</TD>
-              </TR>
-            )}
+            <TR>
+              <TD colSpan={5}>{vatLineLabel({ vatPct: num(inv.vatPct), vatOnIndirectOnly })}</TD>
+              <TD className="text-right">{naira(inv.vatAmount)}</TD>
+            </TR>
             <TR className="text-base">
-              <TD colSpan={5}>Total due</TD>
+              <TD colSpan={5}>{TOTAL_DUE_LABEL}</TD>
               <TD className="text-right">{naira(inv.totalAmount)}</TD>
             </TR>
             {num(inv.totalDebits) > 0 && (
