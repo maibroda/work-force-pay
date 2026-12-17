@@ -46,6 +46,16 @@ export async function setContractBusinessLineAction(contractId: string, business
     ["/contracts", "/clients"],
   );
 }
+export async function setContractInvoiceBasisAction(v: V) {
+  return act(
+    "client.manage",
+    async (ctx) => {
+      const c = await svc.setContractInvoiceBasis(ctx, v as never);
+      return { message: c.invoiceBasis === "ATTENDANCE_LOCKED" ? "This contract is now invoiced from a locked attendance period, and payroll invoices leave it out." : "This contract is now invoiced from a locked payroll." };
+    },
+    ["/contracts", "/clients", "/finance/invoices"],
+  );
+}
 export async function addContractRateAction(v: V) {
   return act(
     "client.manage",
