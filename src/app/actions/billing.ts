@@ -1,6 +1,7 @@
 "use server";
 import { actFor } from "./_run";
 import * as billing from "@/server/services/billing";
+import { BusinessError } from "@/server/services/_base";
 const act = actFor("billing.ts");
 
 type V = Record<string, unknown>;
@@ -95,6 +96,36 @@ export async function cancelInvoiceAction(id: string, reason?: string) {
     async (ctx) => {
       await billing.cancelInvoice(ctx, id, reason ?? "");
       return { message: "Invoice cancelled." };
+    },
+    PATHS,
+  );
+}
+
+export async function createManualInvoiceAction(v: V) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      let lines: unknown;
+      try {
+        lines = JSON.parse(String(v.linesJson ?? "[]"));
+      } catch {
+        throw new BusinessError("The invoice lines could not be read. Reload the page and try again.");
+      }
+      const blank = (x: unknown) => x === undefined || x === null || String(x).trim() === "";
+      const inv = await billing.createManualInvoice(ctx, {
+        contractId: String(v.contractId ?? ""),
+        invoiceDate: String(v.invoiceDate ?? ""),
+        billingMonth: String(v.billingMonth ?? ""),
+        reason: String(v.reason ?? ""),
+        lines: lines as never,
+        // blank = the rate in force from the tax engine; a number (even 0) is a rate typed for this invoice
+        vatPct: blank(v.vatPct) ? undefined : Number(v.vatPct),
+        whtPct: blank(v.whtPct) ? undefined : Number(v.whtPct),
+      });
+      return {
+        message: inv.status === "DRAFT" ? "Saved as a draft. Submit it for approval from the invoice." : `Posted as ${inv.invoiceNumber}.`,
+        redirectTo: `/finance/invoices/${inv.id}`,
+      };
     },
     PATHS,
   );

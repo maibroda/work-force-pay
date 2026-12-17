@@ -18,6 +18,7 @@ import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { addDays, d, iso } from "@/lib/dates";
 import { num, round2 } from "@/lib/money";
+import { koboFromNaira } from "@/lib/money-exact";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { nextNumber } from "./numbering";
@@ -53,6 +54,12 @@ const addTo = (buckets: Map<string, Bucket>, taxCodeId: string | null, ratePct: 
   b.taxable = round2(b.taxable + taxable);
   buckets.set(key, b);
 };
+
+/** Tax is worked out once per code and rate on everything taxable at it, so one rule gives exactly the figure it always did. */
+const taxGroupsOf = (m: Map<string, Bucket>): TaxGroup[] => [...m.values()].map((b) => ({ taxCodeId: b.taxCodeId, taxable: b.taxable, ratePct: b.ratePct, amount: round2((b.taxable * b.ratePct) / 100) }));
+
+/** The one rate to show for an invoice: the rate itself when there is a single group, else the blended rate. */
+const effectivePct = (list: TaxGroup[], amount: number) => (list.length === 1 ? list[0].ratePct : list.length ? round2((amount / list.reduce((a, x) => a + x.taxable, 0)) * 100) : 0);
 
 type InvoiceLineData = {
   contractId: string;
@@ -179,15 +186,12 @@ export async function planInvoices(ctx: Ctx, tx: Tx, runId: string, opts: Genera
     }
     const totalDirectCharge = round2(lines.reduce((a, l) => a + l.directCharge, 0));
     const totalIndirectCharge = round2(lines.reduce((a, l) => a + l.indirectCharge, 0));
-    // tax is worked out once per code and rate on everything taxable at it, so one rule gives exactly the figure it always did
-    const groups = (m: Map<string, Bucket>): TaxGroup[] => [...m.values()].map((b) => ({ taxCodeId: b.taxCodeId, taxable: b.taxable, ratePct: b.ratePct, amount: round2((b.taxable * b.ratePct) / 100) }));
-    const vatGroups = groups(vatBuckets);
-    const whtGroups = groups(whtBuckets);
+    const vatGroups = taxGroupsOf(vatBuckets);
+    const whtGroups = taxGroupsOf(whtBuckets);
     const vatAmount = round2(vatGroups.reduce((a, x) => a + x.amount, 0));
     const whtAmount = round2(whtGroups.reduce((a, x) => a + x.amount, 0));
-    const effective = (list: TaxGroup[], amount: number) => (list.length === 1 ? list[0].ratePct : list.length ? round2((amount / list.reduce((a, x) => a + x.taxable, 0)) * 100) : 0);
-    const vatPct = effective(vatGroups, vatAmount);
-    const whtPct = effective(whtGroups, whtAmount);
+    const vatPct = effectivePct(vatGroups, vatAmount);
+    const whtPct = effectivePct(whtGroups, whtAmount);
     const splits = new Set(g.contracts.map((c) => how.get(c.contractId)!.directPct));
     const directChargePct = splits.size === 1 ? [...splits][0] : round2((totalDirectCharge / subtotal) * 100);
     const summary = (list: TaxGroup[], pct: number, pick: (t: Taxes) => ResolvedTax) => {
@@ -305,6 +309,139 @@ export async function proformaForRun(ctx: Ctx, runId: string, opts: GenerateInvo
   const plan = await planInvoices(ctx, db, runId, opts, false);
   const run = await db.payrollRun.findUniqueOrThrow({ where: { id: runId }, select: { status: true } });
   return { ...plan, runStatus: run.status, alreadyInvoiced: (await db.clientInvoice.count({ where: { runId } })) > 0 };
+}
+
+// ───────────────────────────── An invoice made by hand ─────────────────────────────
+
+export const MANUAL_INVOICE_MAX_LINES = 50;
+
+const manualLineSchema = z.object({
+  description: z.string({ message: "Describe each line." }).trim().min(1, "Describe each line.").max(300, "A line description can be at most 300 characters."),
+  quantity: z.coerce.number({ message: "Quantity must be a whole number of at least 1." }).int("Quantity must be a whole number of at least 1.").min(1, "Quantity must be a whole number of at least 1.").max(1_000_000, "Quantity is too large."),
+  rate: z.coerce.number({ message: "Rate must be more than zero." }),
+});
+
+export const manualInvoiceSchema = z.object({
+  contractId: z.string().min(1, "Choose the contract this invoice is for."),
+  invoiceDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invoice date must be a date like 2026-10-15."),
+  billingMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Billing month must be a month like 2026-10."),
+  reason: z.string().trim().min(10, "Say why this invoice is raised without a payroll run (at least 10 characters).").max(500),
+  lines: z.array(manualLineSchema).min(1, "Add at least one line.").max(MANUAL_INVOICE_MAX_LINES, `An invoice can have at most ${MANUAL_INVOICE_MAX_LINES} lines.`),
+  vatPct: z.coerce.number().min(0, "VAT % must be between 0 and 100.").max(100, "VAT % must be between 0 and 100.").optional(),
+  whtPct: z.coerce.number().min(0, "Withholding tax % must be between 0 and 100.").max(100, "Withholding tax % must be between 0 and 100.").optional(),
+});
+export type ManualInvoiceInput = z.input<typeof manualInvoiceSchema>;
+
+/**
+ * An invoice for something that is not a payroll run (a recruitment fee, a one-off charge). It is made as a draft, or posted at once where
+ * the company does not require approval, and from there it is the same as any other invoice: submitted, approved by someone else, numbered,
+ * posted to the ledger and recorded for tax. The contract's billing rule gives the direct and indirect split and which tax applies to what,
+ * and the tax engine gives the rate in force on the invoice date (or the rate typed). Each line is quantity x rate, worked out in whole kobo.
+ */
+export async function createManualInvoice(ctx: Ctx, raw: ManualInvoiceInput) {
+  assertCan(ctx, "payment.manage");
+  const parsed = manualInvoiceSchema.safeParse(raw);
+  if (!parsed.success) throw new BusinessError(parsed.error.issues[0]?.message ?? "The invoice is not complete.");
+  const v = parsed.data;
+  const invoiceDate = d(v.invoiceDate);
+  if (Number.isNaN(invoiceDate.getTime()) || iso(invoiceDate) !== v.invoiceDate) throw new BusinessError("Invoice date must be a date like 2026-10-15.");
+  // each line in whole kobo: quantity x rate is an integer, so nothing is rounded and nothing drifts
+  const koboLines = v.lines.map((l) => {
+    if (!(l.rate > 0)) throw new BusinessError("Rate must be more than zero.");
+    let rateKobo: number;
+    try {
+      rateKobo = koboFromNaira(l.rate, "Rate");
+    } catch {
+      throw new BusinessError("Rate must be in naira and kobo (two decimal places at most).");
+    }
+    const amountKobo = rateKobo * l.quantity;
+    if (!Number.isSafeInteger(amountKobo) || amountKobo >= 100_000_000_000_00) throw new BusinessError("A line amount is too large.");
+    return { description: l.description, quantity: l.quantity, rateKobo, amountKobo };
+  });
+
+  return db.$transaction(async (tx) => {
+    const contract = await tx.contract.findFirst({ where: { id: v.contractId, organizationId: ctx.orgId }, select: { id: true, clientId: true, serviceTypeId: true, name: true, client: { select: { name: true } } } });
+    if (!contract) throw new BusinessError("Contract not found.");
+    const rule = (await resolveBilling(tx, ctx.orgId, [contract], invoiceDate)).get(contract.id)!;
+    const rateFor = async (type: "VAT" | "WHT", base: BillingBase, codeId: string | null, typed: number | undefined): Promise<ResolvedTax> =>
+      base === "NONE" ? { taxCodeId: null, code: null, ratePct: 0, source: "NONE" } : resolveTax(tx, ctx.orgId, type, invoiceDate, typed, codeId);
+    const vat = await rateFor("VAT", rule.vatBase, rule.vatTaxCodeId, v.vatPct);
+    const wht = await rateFor("WHT", rule.whtBase, rule.whtTaxCodeId, v.whtPct);
+
+    const vatBuckets = new Map<string, Bucket>();
+    const whtBuckets = new Map<string, Bucket>();
+    const lines: InvoiceLineData[] = koboLines.map((l, i) => {
+      const amount = l.amountKobo / 100;
+      const { direct, indirect } = splitCharge(amount, rule.directPct); // the two always sum to the line amount
+      const part = { amount, direct, indirect };
+      addTo(vatBuckets, vat.taxCodeId, vat.ratePct, taxableOf(rule.vatBase, part));
+      addTo(whtBuckets, wht.taxCodeId, wht.ratePct, taxableOf(rule.whtBase, part));
+      return { contractId: contract.id, billingRuleId: rule.ruleId, categoryName: "Manual", description: l.description, headcount: l.quantity, rate: l.rateKobo / 100, amount, directCharge: direct, indirectCharge: indirect, sortOrder: i };
+    });
+    const subtotal = round2(koboLines.reduce((a, l) => a + l.amountKobo, 0) / 100);
+    const totalDirectCharge = round2(lines.reduce((a, l) => a + l.directCharge, 0));
+    const totalIndirectCharge = round2(lines.reduce((a, l) => a + l.indirectCharge, 0));
+    const vatGroups = taxGroupsOf(vatBuckets);
+    const whtGroups = taxGroupsOf(whtBuckets);
+    const vatAmount = round2(vatGroups.reduce((a, x) => a + x.amount, 0));
+    const whtAmount = round2(whtGroups.reduce((a, x) => a + x.amount, 0));
+    const vatPct = effectivePct(vatGroups, vatAmount);
+    const whtPct = effectivePct(whtGroups, whtAmount);
+    const totalAmount = round2(subtotal + vatAmount);
+    const draft = await invoiceApprovalRequired(tx, ctx.orgId);
+    const taxBasis = {
+      date: iso(invoiceDate),
+      vat: { code: vat.code, ratePct: vatPct, source: vat.source },
+      wht: { code: wht.code, ratePct: whtPct, source: wht.source },
+      contracts: [{ contractId: contract.id, contract: contract.name, source: rule.source, ruleId: rule.ruleId, directPct: rule.directPct, indirectPct: rule.indirectPct, vatBase: rule.vatBase, whtBase: rule.whtBase, vat: { code: vat.code, ratePct: vat.ratePct, source: vat.source }, wht: { code: wht.code, ratePct: wht.ratePct, source: wht.source } }],
+      // kept so a draft can be posted later with exactly the tax it was worked out with
+      groups: { vat: vatGroups, wht: whtGroups },
+    };
+    const inv = await tx.clientInvoice.create({
+      data: {
+        organizationId: ctx.orgId,
+        clientId: contract.clientId,
+        source: "MANUAL",
+        billingMonth: d(`${v.billingMonth}-01`),
+        invoiceNumber: draft ? `DRAFT-${Math.random().toString(36).slice(2, 10).toUpperCase()}` : await nextNumber(tx, ctx.orgId, "INVOICE"),
+        status: draft ? "DRAFT" : "ISSUED",
+        invoiceDate,
+        dueDate: addDays(invoiceDate, DEFAULT_PAYMENT_TERMS_DAYS),
+        subtotal,
+        directChargePct: rule.directPct,
+        indirectChargePct: rule.indirectPct,
+        totalDirectCharge,
+        totalIndirectCharge,
+        vatPct,
+        vatAmount,
+        whtPct,
+        whtAmount,
+        totalAmount,
+        taxBasis: taxBasis as never,
+        generatedByUserId: ctx.userId,
+        createdBy: ctx.name,
+        lines: { create: lines },
+      },
+      include: { lines: true },
+    });
+    if (!draft) {
+      await recordInvoiceTax(tx, ctx.orgId, inv, { vat: null, wht: null }, { vat: vatGroups, wht: whtGroups });
+      await postArInvoice(ctx, tx, inv);
+    }
+    // ids, totals and the reason only: the text of the lines is not copied into the audit trail
+    await logAudit(
+      ctx,
+      {
+        action: "CLIENT_INVOICE_MANUAL_CREATE",
+        entity: "ClientInvoice",
+        entityId: inv.id,
+        reason: v.reason,
+        newValue: { source: "MANUAL", clientId: contract.clientId, contractId: contract.id, billingMonth: v.billingMonth, invoiceDate: v.invoiceDate, lines: lines.length, subtotal, vatAmount, total: totalAmount, asDraft: draft, typedVatPct: v.vatPct ?? null, typedWhtPct: v.whtPct ?? null, rule: rule.source, vatRate: vat.source, whtRate: wht.source },
+      },
+      tx,
+    );
+    return inv;
+  });
 }
 
 // ───────────────────────────── The invoice lifecycle ─────────────────────────────
