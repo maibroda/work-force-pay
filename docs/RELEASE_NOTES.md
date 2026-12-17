@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch e3b-attendance-invoice, NO migration): E3b-1, the payroll billing preview (plan docs/plans/e3b-attendance-invoice.md)
+
+**What changed for you.** Nothing you can see yet. This is the first of two steps towards invoicing a month from locked attendance without waiting for a payroll run. Payroll can now answer "what would this client be billed for this month?" using **its own calculation**, for the people with days at that client, and **saves nothing**. The invoice screen (E3b-2) is not built yet, and no payroll invoice or proforma changes in this step.
+- **Same figure as payroll:** per contract and category, and per person, it equals what a real calculated run saves for the same days, to the kobo (part months, absences, approved unpaid leave, a contract's own paid-days basis, a person who moved between clients). A test proves it against a real run.
+- **Writes nothing:** no run, record, allocation, audit row or ledger entry; works on a locked period. Needs the `payment.manage` permission; another company's period or client is "not found".
+- **Says when it cannot be trusted:** a contract that excludes public holidays while the year's list is unconfirmed is reported as blocking, as in a real payroll.
+- **Behind the scenes (payroll module):** the payroll calculation is now one shared routine used by the payroll run and the preview; the per-contract/category adding-up moved to a shared function in reports. Payroll results are unchanged (golden and payroll tests pass unchanged).
+
 ## Not yet merged (branch e3c-manual-invoice, NO migration): E3c, a manual client invoice (plan docs/plans/e3-invoice-without-payroll-run.md)
 
 **What changed for you.** Finance can now raise a client invoice that is **not** from a payroll run (a recruitment fee, a one-off charge): **Billing & receivables, "New manual invoice"**. It needs the E3a migration (`20270223090000_invoice_source`), which is **not applied to the development database yet**, so the screen will not work there until you approve that step.
