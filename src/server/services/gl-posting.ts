@@ -19,7 +19,7 @@ import { num, round2 } from "@/lib/money";
 import type { Ctx } from "@/lib/auth/context";
 import { type Tx } from "./_base";
 import { ensureDefaultChart } from "./accounting";
-import { mirrorLines, postJournal as enginePost } from "./posting";
+import { mirrorLines, postJournal as enginePost, validateJournal } from "./posting";
 import type { LineDimensions } from "@/lib/dimensions";
 
 const ACCOUNTS = {
@@ -68,14 +68,20 @@ async function postJournal(
 ) {
   if (!input.lines.some((l) => round2(l.debit) !== 0 || round2(l.credit) !== 0)) return null;
   await ensureDefaultChart(tx, ctx.orgId);
-  return enginePost(ctx, tx, {
+  return enginePost(ctx, tx, engineInput(input));
+}
+
+type DraftJournal = { source: string; ref?: SourceRef; postingDate: Date; description: string; lines: DraftLine[] };
+
+function engineInput(input: DraftJournal) {
+  return {
     source: input.source,
     sourceType: input.ref?.type,
     sourceId: input.ref?.id,
     postingDate: input.postingDate,
     description: input.description,
     lines: input.lines.map((l) => ({ accountCode: l.accountCode, description: l.description, debit: l.debit, credit: l.credit, dimensions: l.dimensions })),
-  });
+  };
 }
 
 /** Revenue split by contract and beat, so the ledger itself can answer "what did this contract or beat earn". Always sums to the subtotal. */
@@ -120,24 +126,37 @@ export function splitProportionally(
 
 // ─────────────────────────────── Accounts receivable ───────────────────────────────
 
-export async function postArInvoice(
-  ctx: Ctx,
-  tx: Tx,
-  invoice: {
-    id: string;
-    clientId: string;
-    invoiceNumber: string;
-    invoiceDate: Date;
-    subtotal: unknown;
-    vatAmount: unknown;
-    totalAmount: unknown;
-    lines?: Array<{ contractId?: string | null; beatId?: string | null; amount: unknown }>;
-  },
-) {
+type ArInvoice = {
+  id: string;
+  clientId: string;
+  invoiceNumber: string;
+  invoiceDate: Date;
+  subtotal: unknown;
+  vatAmount: unknown;
+  totalAmount: unknown;
+  lines?: Array<{ contractId?: string | null; beatId?: string | null; amount: unknown }>;
+};
+
+export async function postArInvoice(ctx: Ctx, tx: Tx, invoice: ArInvoice) {
+  return postJournal(ctx, tx, arInvoiceJournal(invoice));
+}
+
+/**
+ * Runs every check posting this invoice would run, writing nothing that is kept: it refuses for the same reasons, in the same words
+ * (closed period, inactive account, and so on). Used by the invoice readiness panel. Call it inside a transaction that is rolled back,
+ * because the engine may create a missing fiscal year or the default chart while it looks.
+ */
+export async function validateArInvoice(ctx: Ctx, tx: Tx, invoice: ArInvoice) {
+  await ensureDefaultChart(tx, ctx.orgId);
+  await validateJournal(ctx, tx, engineInput(arInvoiceJournal(invoice)));
+}
+
+/** The journal a client invoice posts: receivable debited, revenue (by contract and beat) and VAT credited. One definition, used to post and to check. */
+function arInvoiceJournal(invoice: ArInvoice): DraftJournal {
   const subtotal = num(invoice.subtotal);
   const vat = num(invoice.vatAmount);
   const client = { clientId: invoice.clientId };
-  return postJournal(ctx, tx, {
+  return {
     source: "AR_INVOICE",
     ref: { type: "CLIENT_INVOICE", id: invoice.id },
     postingDate: invoice.invoiceDate,
@@ -155,7 +174,7 @@ export async function postArInvoice(
         ? [{ accountCode: ACCOUNTS.VAT_PAYABLE, description: invoice.invoiceNumber, debit: 0, credit: vat, dimensions: client }]
         : []),
     ],
-  });
+  };
 }
 
 /**

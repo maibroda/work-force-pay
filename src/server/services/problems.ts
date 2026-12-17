@@ -6,7 +6,7 @@
  *   3. open findings on runs not yet approved (PayrollValidationIssue)               -> critical blocks payroll; an unexplained variance blocks sign-off; the rest is worth a look
  *   4. open reconciliation findings (they block the waiver, the tie-out and archiving) -> blocks sign-off
  *      open payroll input issues (tracking only, they block nothing)                  -> worth a look
- *   5. locked payrolls with no invoices, for payment officers of a company that bills clients (billing.ts unbilledRuns)  -> blocks invoicing
+ *   5. locked payrolls with no invoices, for payment officers (the invoice readiness check, which asks the planner and posting engine Generate uses) -> blocks invoicing if refused, else worth a look
  * A row never carries a person's name, the finding's own message, or text typed by a person: only the kind of fault, how many, and where to fix it.
  * Needs payroll.view, like the People check and the setup card. Everything is for the caller's company only.
  */
@@ -18,7 +18,7 @@ import { arrange, headline, titleForCode, withoutRepeats, type ProblemGroup, typ
 import { assertCan, db } from "./_base";
 import { payrollSetupStatus, setupDateFor } from "./payroll-setup";
 import { peopleCheck } from "./payroll-precheck";
-import { unbilledRuns } from "./billing";
+import { invoiceReadiness } from "./invoice-readiness";
 
 const CAP = 5000; // a company with more open findings than this still gets a page, built from the first 5,000
 
@@ -151,26 +151,55 @@ async function inputIssueRows(ctx: Ctx): Promise<ProblemRow[]> {
   }));
 }
 
+const BLOCKED_TITLE: Record<string, string> = {
+  TAX_RATE: "A tax rate is missing for invoicing",
+  PERIOD: "The accounting period is closed for invoicing",
+  LEDGER: "A ledger account stops invoices posting",
+  OTHER: "Invoicing is refused for a locked payroll",
+};
+
+/** Invoicing rows come from the invoice readiness check, so they say what Generate and Approve would say. A payroll with nothing to bill is not a problem and is left out. */
 async function invoicingRows(ctx: Ctx): Promise<ProblemRow[]> {
   if (!can(ctx.role, "payment.manage")) return [];
-  if ((await db.client.count({ where: { organizationId: ctx.orgId } })) === 0) return []; // a company that bills no clients has nothing to invoice
-  const runs = await unbilledRuns(ctx);
-  if (!runs.length) return [];
-  return [
-    {
-      key: "invoicing:unbilled",
+  const { runs } = await invoiceReadiness(ctx);
+  const rows: ProblemRow[] = [];
+  const ready = runs.filter((r) => r.state === "READY");
+  if (ready.length)
+    rows.push({
+      key: "invoicing:ready",
       source: "INVOICING",
-      group: "BLOCKS_INVOICING",
-      severity: "WARNING",
-      code: "UNBILLED_RUN",
-      title: "Locked payrolls have no invoices yet",
-      detail: "The payroll is locked, so the client charges can be invoiced now.",
-      count: runs.length,
+      group: "WORTH_A_LOOK",
+      severity: "INFO",
+      code: "READY_TO_INVOICE",
+      title: "Locked payrolls are ready to be invoiced",
+      detail: "Nothing stops the invoices from being generated.",
+      count: ready.length,
       unit: "payroll",
       fixHref: "/finance/invoices",
       fixLabel: "Open Client invoices",
-    },
-  ];
+    });
+  const byKind = new Map<string, { runs: Set<string>; first: (typeof runs)[number]["reasons"][number] }>();
+  for (const r of runs.filter((x) => x.state === "BLOCKED"))
+    for (const reason of r.reasons.filter((x) => x.kind !== "NOTHING_TO_BILL")) {
+      const g = byKind.get(reason.kind) ?? { runs: new Set<string>(), first: reason };
+      g.runs.add(r.runId);
+      byKind.set(reason.kind, g);
+    }
+  for (const [kind, g] of byKind)
+    rows.push({
+      key: `invoicing:blocked:${kind}`,
+      source: "INVOICING",
+      group: "BLOCKS_INVOICING",
+      severity: "WARNING",
+      code: `INVOICE_BLOCKED_${kind}`,
+      title: BLOCKED_TITLE[kind] ?? BLOCKED_TITLE.OTHER,
+      detail: g.first.text,
+      count: g.runs.size,
+      unit: "payroll",
+      fixHref: g.first.fixHref,
+      fixLabel: g.first.fixLabel,
+    });
+  return rows;
 }
 
 type Page = Awaited<ReturnType<typeof problemsFor>>;

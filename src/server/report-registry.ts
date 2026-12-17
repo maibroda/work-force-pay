@@ -33,6 +33,7 @@ import {
 } from "@/server/services/reports";
 import { analyticsReport, isAnalyticsReport } from "@/server/services/analytics-reports";
 import type { ScorecardView } from "@/server/services/scorecard";
+import { personnelStatement } from "@/server/services/personnel-statement";
 
 export type Col = { key: string; label: string; money?: boolean; num?: boolean };
 export interface Report {
@@ -53,6 +54,7 @@ export interface Report {
 export const REPORT_TYPES = [
   "payroll-register",
   "payslips",
+  "personnel-earnings",
   "employer-contributions",
   "work-register",
   "staff-movement",
@@ -151,6 +153,32 @@ export async function buildReport(
     case "hourly-monthly":
     case "hourly-status":
       return buildHourlyReport(ctx, type, p);
+    case "personnel-earnings": {
+      // Per person per contract, from the allocations the payroll calculated; CALCULATED, NOT APPROVED until the payroll is approved (E1 of the phase E plan).
+      const s = await personnelStatement(ctx, p.runId, { clientId: p.clientId });
+      const columns: Col[] = [
+        { key: "contractNumber", label: "Contract" },
+        { key: "contractName", label: "Contract name" },
+        { key: "clientName", label: "Client" },
+        { key: "employeeNumber", label: "Emp. No." },
+        { key: "employeeName", label: "Name" },
+        { key: "days", label: "Days", num: true },
+        { key: "gross", label: "Gross earnings", money: true },
+        { key: "overtime", label: "Overtime", money: true },
+        { key: "net", label: "Net amount", money: true },
+        { key: "status", label: "Status" },
+      ];
+      return {
+        title: s ? `Personnel earnings statement: ${s.status.label}` : "Personnel earnings statement",
+        description: "What each person earned on each client contract in the payroll run, as calculated. It is a statement of calculated figures, not a payslip and not a payment instruction, and it is not final until the payroll is approved.",
+        usesRun: true,
+        filters: ["client"],
+        columns,
+        rows: s?.rows ?? [],
+        totals: s ? { days: s.totals.days, gross: s.totals.gross, overtime: s.totals.overtime, net: s.totals.net } : undefined,
+        runLabel,
+      };
+    }
     case "payroll-register": {
       const recs = run ? await payrollRegister(ctx, run.id, { clientId: p.clientId, beatId: p.beatId }) : [];
       const columns: Col[] = [
