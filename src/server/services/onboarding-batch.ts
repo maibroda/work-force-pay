@@ -10,9 +10,10 @@ import { BULK_MAX_BYTES, readOnboardingWorkbook, type ParsedWorkbook } from "@/l
 import { sheetDefs, SHEET_ORDER, type SheetKey } from "@/lib/bulk-onboarding/schema";
 import { buildTemplate } from "@/lib/bulk-onboarding/template";
 import { planPosting, type NotPosted, type PostPlan } from "@/lib/bulk-onboarding/post-plan";
-import { validateOnboarding, type Issue, type ReferenceData, type ValidationResult } from "@/lib/bulk-onboarding/validate";
+import { validateOnboarding, type Issue, type ReferenceData, type ValidationResult, type WageFloorSummary } from "@/lib/bulk-onboarding/validate";
 import { assertCan, BusinessError, db, toJson, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { loadWageFloorReference } from "./onboarding-wage-floor";
 
 /**
  * Bulk onboarding, phase 2 (docs/plans/bulk-onboarding.md): STORE a filled workbook encrypted, READ it as a stream, CHECK every row against the workbook's rules and the company's
@@ -89,6 +90,8 @@ export async function loadReference(orgId: string, tx: Tx = db): Promise<Referen
       structures: structureKeys,
       accounts,
     },
+    // the company's minimum wage rule and contract rates, for the wage-floor warning (a warning only; docs/plans/minimum-wage-onboarding-warning.md)
+    wageFloor: await loadWageFloorReference(orgId, tx),
   };
 }
 
@@ -116,7 +119,7 @@ export const shape = (b: BatchRow) => ({
   fileSize: b.fileSize,
   status: b.status,
   templateVersion: b.templateVersion,
-  summary: (b.summary ?? null) as { sheets?: Record<string, { rows: number; errors: number; warnings: number; create: number; update: number }>; overQuota?: { sites: number; guards: number } } | null,
+  summary: (b.summary ?? null) as { sheets?: Record<string, { rows: number; errors: number; warnings: number; create: number; update: number }>; overQuota?: { sites: number; guards: number }; wageFloor?: WageFloorSummary | null } | null,
   errorCount: b.errorCount,
   warningCount: b.warningCount,
   issuesTruncated: b.issuesTruncated,
@@ -218,7 +221,7 @@ export async function checkOnboardingBatch(ctx: Ctx, id: string) {
         templateVersion: parsed.meta?.templateVersion || null,
         schemaHash: parsed.meta?.schemaHash || null,
         modules: parsed.meta?.modules.join(",") ?? "",
-        summary: toJson({ sheets: result.sheets, overQuota: result.overQuota }),
+        summary: toJson({ sheets: result.sheets, overQuota: result.overQuota, wageFloor: result.wageFloor }),
         plan: plan ? toJson(planSummary(plan)) : Prisma.DbNull,
         errorCount: result.totalErrors,
         warningCount: result.totalWarnings,
