@@ -2,7 +2,20 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Not yet merged (branch min-wage-pay-warning, NO migration): a warning in the payroll run for pay below the statutory minimum wage (plan docs/plans/minimum-wage-pay-warning.md)
+## Not yet merged (branch min-wage-onboarding-warning, NO migration): a warning in the bulk onboarding check for guards paid below the statutory minimum wage (plan docs/plans/minimum-wage-onboarding-warning.md)
+
+**What changes for you.** When a bulk onboarding workbook is checked, each guard on the Guards sheet who would be paid **below the statutory minimum wage** gets one **warning** on their row, in the same list as the other warnings and in the problems report. It says what the guard would be paid for a full month and how (the contract rate times the operative share, or the personal gross on the row), the floor and its state, the exact shortfall, the rule version and the day judged. It is a warning only: the upload stays ready, no error is added, nothing is posted and no pay is changed.
+
+- **What is compared.** The full-month pay: the contract rate the company holds for the guard's client and grade times the operative share (the rate's own share, else its contract's), rounded half up to the kobo once, exactly as the payroll splits it; or the row's personal gross when it has one. Strictly below the floor warns; equal to it does not.
+- **Which floor.** The company's own minimum wage rule: the state amount for the state of the guard's **site** (never the state they live in), else the national amount. A grade the rule does not cover is passed. The floor, the state amounts and the exemptions note are the rule's data; nothing is written into the code.
+- **Which day.** The **later of the deployment date and today**, so a guard deployed in 2023 is judged under today's floor and today's rate.
+- **Unverified figure.** A company with no bureau (or a rule HR and Finance have not signed) still gets the warning, and the sentence adds "This figure has not been verified."
+- **Left out, and counted.** People already in the company (this workbook does not set their pay), guards who have left, a rule that names the pay components that count (the pay-run warning checks those at the first payroll), and guards with no day's rule. The upload's page shows one line saying how many guards were compared, how many were below, and how many could not be compared and why, so a missing warning is never mistaken for a pass.
+- **A new client's guards cannot be compared at the first check**, because the contract rates are entered by hand after the setup sheets are posted and none exists yet. The line says so ("could not be compared because no contract rate is held yet"). The pay-run warning checks them at the first payroll.
+- **Not built:** no block, no tick before posting, no "no contract rate" error row, no change to pay, tax, pension or the payroll engine, no migration, no new permission.
+- **Tests.** Pure golden cases and the checker with plain data (`tests/unit/bulk-onboarding-wage-floor.test.ts`, `...-validate-wage-floor.test.ts`, `...-wage-floor-line.test.ts`), and a real upload in two companies (`tests/integration/onboarding-wage-floor.test.ts`).
+
+## Merged earlier as #392 (branch min-wage-pay-warning, NO migration): a warning in the payroll run for pay below the statutory minimum wage (plan docs/plans/minimum-wage-pay-warning.md)
 
 **What changes for you.** When a payroll is calculated, anyone whose **full-month pay** is below the statutory minimum wage gets one **warning** on the payroll's findings, in the Salary group. It says who, what their pay counted towards the minimum is, the floor and where it comes from (the state and site when a state amount applies), the exact shortfall to the kobo, and the rule version. It always ends "This is a warning only: the pay is not changed."
 

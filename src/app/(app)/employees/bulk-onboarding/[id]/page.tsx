@@ -10,6 +10,7 @@ import { ActionButton } from "@/components/action-button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { discardOnboardingAction, postOnboardingAction, recheckOnboardingAction } from "@/app/actions/bulk-onboarding";
+import { wageFloorLine } from "@/lib/bulk-onboarding/wage-floor-line";
 import { STATUS_LABEL } from "../status";
 
 const SEVERITY_TONE = { ERROR: "red", WARNING: "amber", INFO: "gray" } as const;
@@ -30,6 +31,7 @@ export default async function OnboardingBatchPage({ params, searchParams }: { pa
   const page = Math.max(1, Number(sp.page) || 1);
   const list = await listOnboardingIssues(ctx, id, { sheet: sp.sheet, severity: sp.severity, page });
   const status = STATUS_LABEL[batch.status];
+  const wageLine = wageFloorLine(batch.summary?.wageFloor);
   const sheets = batch.summary?.sheets ?? {};
   const qs = (over: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
@@ -65,6 +67,7 @@ export default async function OnboardingBatchPage({ params, searchParams }: { pa
             ["Stored file removed on", batch.status === "DISCARDED" ? "Discarded" : fmtDate(batch.retainUntil)],
           ]}
         />
+        {wageLine && <p className="mt-3 rounded bg-gray-50 px-3 py-2 text-sm text-gray-800" data-testid="wage-floor-line">{wageLine}</p>}
         {batch.issuesTruncated && <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">There are more problems than are listed (the list stops at 10,000). Fix these, upload again, and the rest will be listed.</p>}
         {batch.status !== "DISCARDED" && (
           <div className="mt-4 flex flex-wrap gap-2">
