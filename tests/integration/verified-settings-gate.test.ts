@@ -82,10 +82,11 @@ beforeAll(async () => {
 }, 300_000);
 
 describe("a production client whose rules are verified", () => {
-  it("is gated, all three rules are verified, and who signed and when is shown", async () => {
+  it("is gated, all four rules are verified, and who signed and when is shown", async () => {
     const s = await statutoryStatus(demo.founder, nov.id);
     expect(s.gated).toBe(true);
-    expect(s.verdicts.map((v) => [v.kind, v.verified])).toEqual([["TAX", true], ["PENSION", true], ["EMPLOYER_COST", true]]);
+    // slice 1b-C: the statutory minimum wage is the fourth required rule (it was three before); the demo bureau puts it through the library like the others
+    expect(s.verdicts.map((v) => [v.kind, v.verified])).toEqual([["TAX", true], ["PENSION", true], ["EMPLOYER_COST", true], ["MINIMUM_WAGE", true]]);
     expect(s.unverified).toEqual([]);
     const tax = s.verdicts[0];
     expect(tax.signedBy.map((x) => x.slot).sort()).toEqual(["FINANCE", "HR"]);
@@ -216,8 +217,10 @@ describe("baseline rules and later clients", () => {
     const ctx = asClient(b.staff.founder, client.id, b.bureauId);
     const s = await statutoryStatus(ctx, (await createPeriod(ctx, 2026, 11)).id);
     expect(s.gated).toBe(true);
-    expect(s.unverified.map((v) => v.kind)).toEqual(["TAX", "PENSION", "EMPLOYER_COST"]);
-    expect(s.unverified.every((v) => /never put through verification/i.test(v.reason))).toBe(true);
+    // slice 1b-C: the three older rules were never put through the library; the bureau holds no minimum wage rule at all, so the fourth requirement says none is in force
+    expect(s.unverified.map((v) => v.kind)).toEqual(["TAX", "PENSION", "EMPLOYER_COST", "MINIMUM_WAGE"]);
+    expect(s.unverified.slice(0, 3).every((v) => /never put through verification/i.test(v.reason))).toBe(true);
+    expect(s.unverified[3].reason).toMatch(/no statutory minimum wage \(pay floor\) rule in force/i);
     const period = await db.payrollPeriod.findFirstOrThrow({ where: { organizationId: client.id, year: 2026, month: 11 } });
     await expect(runPayroll(ctx, period.id)).rejects.toThrow(/can't be calculated.*PAYE.*never put through verification/is);
     expect((await blockedLog(client.id)).length).toBe(1);
@@ -234,7 +237,7 @@ describe("baseline rules and later clients", () => {
     const va = await statutoryVerification(db, clientOfA.id, d("2026-10-31"));
     const vb = await statutoryVerification(db, clientOfB.id, d("2026-10-31"));
     expect(va.unverified).toEqual([]);
-    expect(vb.unverified).toHaveLength(3);
+    expect(vb.unverified).toHaveLength(4); // slice 1b-C: PAYE, pension, employer cost and the minimum wage
   });
 
   it("a client onboarded AFTER the rules were published is verified without any publication record", async () => {

@@ -321,12 +321,16 @@ describe("what the verification check says about a client's copy (the gate will 
   });
 });
 
-describe("nothing about payroll changes in this slice", () => {
-  it("the gate still looks at PAYE, pension and employer contributions only, even with an unverified minimum wage in force", async () => {
+// DELIBERATE CHANGE in slice 1b-C (docs/plans/minimum-wage-gate-1b-c.md). In slice 1b-B this test said the gate looked at PAYE, pension and employer contributions only, so that nothing about payroll changed
+// before the founder's go. The founder's go for 1b-C was given on 2026-12-16, so the same fixture now proves the opposite: the gate asks for the minimum wage too, and an unverified one is a verdict against it.
+// The full behaviour is tested in minimum-wage-gate.test.ts.
+describe("the payroll gate asks for the minimum wage from slice 1b-C", () => {
+  it("an unverified minimum wage in force is the fourth verdict, and it is not verified", async () => {
     const w = await world();
     await enter(w);
     const out = await statutoryVerification(db, w.a.id, d("2026-11-30"));
     expect(out.bureauClient).toBe(true);
-    expect(out.verdicts.map((v) => v.kind)).toEqual(["TAX", "PENSION", "EMPLOYER_COST"]);
+    expect(out.verdicts.map((v) => v.kind)).toEqual(["TAX", "PENSION", "EMPLOYER_COST", "MINIMUM_WAGE"]);
+    expect(out.verdicts.find((v) => v.kind === "MINIMUM_WAGE")).toMatchObject({ verified: false });
   });
 });

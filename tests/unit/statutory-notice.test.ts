@@ -10,7 +10,7 @@ const ok = (kind: RuleVerdict["kind"], label: string): RuleVerdict => ({ kind, l
 const bad = (kind: RuleVerdict["kind"], label: string, reason: string): RuleVerdict => ({ kind, label, verified: false, reason, signedBy: [] });
 
 type Status = Parameters<typeof StatutoryNotice>[0]["status"];
-const status = (over: Partial<Status>): Status => ({ period: { id: "p", name: "November 2026", endDate: at }, bureauClient: true, gated: true, verdicts: [], unverified: [], ...over });
+const status = (over: Partial<Status>): Status => ({ period: { id: "p", name: "November 2026", endDate: at }, bureauClient: true, gated: true, minimumWageApplies: true, verdicts: [], unverified: [], ...over });
 const html = (s: Status) => renderToStaticMarkup(createElement(StatutoryNotice, { status: s }));
 
 describe("the statutory rules notice", () => {
@@ -41,6 +41,34 @@ describe("the statutory rules notice", () => {
     expect(out).toContain("Statutory rules verified");
     expect(out).toContain("Hauwa HR");
     expect(out).toContain("Femi Finance");
+    expect(out).not.toContain("role=\"alert\"");
+  });
+
+  it("names the minimum wage among the verified rules, with who signed it", () => {
+    const v = [ok("TAX", "PAYE NTA v2026.1"), ok("PENSION", "Pension v2026.1"), ok("EMPLOYER_COST", "Employer contributions v2026.1"), ok("MINIMUM_WAGE", "Minimum wage (pay floor) v2024.1")];
+    const out = html(status({ gated: true, verdicts: v }));
+    expect(out).toContain("Minimum wage (pay floor) v2024.1");
+    expect(out).not.toContain("switched off");
+  });
+
+  it("blocked on the minimum wage: names it, and says it can be switched off on the Minimum wage page with a second person's approval", () => {
+    const u = [bad("MINIMUM_WAGE", "Minimum wage (pay floor) v2024.1", "Waiting for HR and Finance (1 of 2 signed).")];
+    const out = html(status({ gated: true, verdicts: u, unverified: u }));
+    expect(out).toContain("Payroll is blocked");
+    expect(out).toContain("Minimum wage (pay floor) v2024.1");
+    expect(out).toMatch(/switched off on the Minimum wage page/);
+    expect(out).toMatch(/second person/);
+  });
+
+  it("blocked on something else: no minimum wage hint", () => {
+    const u = [bad("PENSION", "Pension v2026.1", "Changed since it was verified: the rule held no longer matches what HR and Finance signed.")];
+    expect(html(status({ gated: true, verdicts: u, unverified: u }))).not.toMatch(/Minimum wage page/);
+  });
+
+  it("says plainly that the minimum wage requirement is switched off for this company", () => {
+    const v = [ok("TAX", "PAYE NTA v2026.1"), ok("PENSION", "Pension v2026.1"), ok("EMPLOYER_COST", "Employer contributions v2026.1")];
+    const out = html(status({ gated: true, minimumWageApplies: false, verdicts: v }));
+    expect(out).toMatch(/minimum wage requirement is switched off for this company/i);
     expect(out).not.toContain("role=\"alert\"");
   });
 
