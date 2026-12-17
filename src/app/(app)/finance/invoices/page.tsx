@@ -51,6 +51,11 @@ export default async function InvoicesPage({
         description="One invoice per client per payroll run, generated from that run's client billing. Record client payments and deductions here to track what's outstanding."
         actions={
           <span className="flex flex-wrap items-center gap-3">
+            {manage && (
+              <Link className="text-sm text-primary underline" href="/finance/invoices/new">
+                New manual invoice →
+              </Link>
+            )}
             <Link className="text-sm text-primary underline" href="/finance/proforma">
               Proforma →
             </Link>
