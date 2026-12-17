@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { invoiceApprovalRequired, receivablesSummary, unbilledRuns } from "@/server/services/billing";
+import { invoiceReadiness } from "@/server/services/invoice-readiness";
+import { InvoiceReadinessNote } from "@/components/invoice-readiness-note";
 import { db } from "@/lib/db";
 import { defaultsOn } from "@/server/services/tax-engine";
 import { amountDue } from "@/lib/notes";
@@ -24,11 +26,13 @@ export default async function InvoicesPage({
   const ctx = await requirePage("client.view");
   const sp = await searchParams;
   const manage = can(ctx.role, "payment.manage");
-  const [summary, ready, o] = await Promise.all([
+  const [summary, ready, o, readiness] = await Promise.all([
     receivablesSummary(ctx, { from: sp.from, to: sp.to }),
     manage ? unbilledRuns(ctx) : Promise.resolve([]),
     options(ctx),
+    manage ? invoiceReadiness(ctx) : Promise.resolve(null),
   ]);
+  const readinessOf = new Map((readiness?.runs ?? []).map((r) => [r.runId, r]));
   const today = iso(new Date());
   const approvalRequired = await invoiceApprovalRequired(db, ctx.orgId);
   const waiting = summary.invoices.filter((i) => i.status === "DRAFT" || i.status === "SUBMITTED");
@@ -95,6 +99,7 @@ export default async function InvoicesPage({
                 <p className="mb-2 text-sm font-medium">
                   {r.period.name} #{r.runNumber} — {naira(r.totalClientBilling)}
                 </p>
+                {readinessOf.get(r.id) && <InvoiceReadinessNote r={readinessOf.get(r.id)!} />}
                 <SmartForm
                   columns={3}
                   submitLabel="Generate invoices"

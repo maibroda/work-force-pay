@@ -15,6 +15,8 @@ const SPECIFIC: Record<string, Permission> = {
   "records-completeness": "employee.sensitive",
   "detail-changes": "employee.sensitive",
   // hourly pay (docs/plans/hourly-payroll-assessment.md, phase 5): the three cost reports show pay, so they need the payroll right; the status report is hours only
+  // the personnel earnings statement (phase E, E1) shows what each person was paid on each contract, so it needs the payroll right
+  "personnel-earnings": "payroll.view",
   "hourly-summary": "payroll.view",
   "hourly-by-client": "payroll.view",
   "hourly-monthly": "payroll.view",

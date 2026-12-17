@@ -260,6 +260,7 @@ export const REPORT_LINKS: Array<{ href: string; label: string; group: string }>
   },
   { href: "/reports/payroll-register", label: "Payroll Register", group: "Payroll" },
   { href: "/reports/payslips", label: "Payslips", group: "Payroll" },
+  { href: "/reports/personnel-earnings", label: "Personnel earnings statement", group: "Payroll" },
   { href: "/reports/employer-contributions", label: "Employer Contributions", group: "Payroll" },
   { href: "/reports/overtime", label: "Overtime Report", group: "Payroll" },
   { href: "/reports/hourly-summary", label: "Hourly pay: by employee", group: "Payroll" },
