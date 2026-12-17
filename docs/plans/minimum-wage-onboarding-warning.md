@@ -1,6 +1,6 @@
 # Plan: a warning in the bulk onboarding check for guards paid below the statutory minimum wage (bulk onboarding 3b-3, the wage-floor piece)
 
-**Status: plan only. Nothing is built, and no migration is needed.** Written 2026-12-17, after the pay-run warning (#392) and the minimum wage gate (#386) were merged. The build needs the founder's answers (section 8) and a separate "go".
+**Status: plan only. Nothing is built, and no migration is needed.** Written 2026-12-17, after the pay-run warning (#392) and the minimum wage gate (#386) were merged. The founder accepted all six recommended answers on 2026-12-17 (section 8). The build still waits for a separate "go".
 
 Requirement IDs: CLAUDE.md rules 2 (money), 3 (statutory settings are data), 4 (tests first), 5 (security), 6 (synthetic data), 9 (scope), 14 (documentation); the founder's decisions of 2026-12-09, 2026-12-10 and 2026-12-13 for bulk onboarding 3b (Q1 pay comes from the contract rate x operative share; Q5 "warning on import"; decision 3 "the warning on import stays"); `docs/plans/minimum-wage-verified-gate.md` item 4 ("the onboarding check reads the figure in force on the deployment date and warns when rate x operative share is below it").
 
@@ -60,14 +60,16 @@ No change to pay, tax, pension, employer cost or any bank file; no change to the
 - Money is whole kobo through the shared money code; the floor and every amount come from data (rule 3).
 - **Risk:** an unverified rule in an onboarding client warns with the caveat; that is intended. **Risk:** a guard on a rate entered later will not be compared at the first check; the summary line and the check at posting cover it. **Risk:** the existing onboarding tests count warnings; companies in those tests hold no minimum wage rule, so nothing new appears. I will prove it by running them unchanged.
 
-## 8. Questions for the founder (my recommended answer first)
+## 8. Founder's answers (2026-12-17: "Accept all six recommended")
 
-1. **Which date decides the floor and the rate?** Your words were "the deployment date". (Recommended: the **later of the deployment date and today**, because a guard deployed in 2023 is paid under today's floor, and before the first rule date there is no floor at all.)
-2. **A rule that names counted components:** (recommended) the import does not check it, says so in the summary, and the pay-run warning checks it at the first payroll; the alternative is to build the salary structure split inside the import, which is a much larger change.
-3. **Show a guard's personal gross in the warning sentence?** (Recommended: yes, the uploader typed it and needs it to fix the row; the report is as sensitive as the uploaded file itself and is kept per company.) The alternative is to name only the shortfall.
-4. **Rows for people already in the company** (the file would update them): (recommended) skip the wage check, since this workbook does not set their pay.
-5. **A new client's guards in the same workbook** have no contract rate yet, so no warning can be raised at that check. (Recommended: accept this, show it in the summary line, and rely on the check at posting and the pay-run warning.) The alternative is to compare the workbook's own billing rate (billing module only), which you said is not used for pay.
-6. **Should a wage-floor warning need a tick before posting?** (Recommended: no, keep it a plain warning stored for the activation step; the gate and the pay-run warning already cover it.)
+Each answer is the recommendation that was put to the founder, accepted as written. The design in section 3 already follows them.
+
+1. **Which date decides the floor and the rate? ACCEPTED:** the **later of the deployment date and today**, because a guard deployed in 2023 is paid under today's floor, and before the first rule date there is no floor at all. (The founder's earlier words were "the deployment date"; this refines them.)
+2. **A rule that names counted components. ACCEPTED:** the import does not check it, says so in the summary, and the pay-run warning checks it at the first payroll. Building the salary structure split inside the import is a much larger change and is not done.
+3. **Show a guard's personal gross in the warning sentence? ACCEPTED: yes.** The uploader typed it and needs it to fix the row; the report is as sensitive as the uploaded file itself and is kept per company.
+4. **Rows for people already in the company (the file would update them). ACCEPTED:** skip the wage check, since this workbook does not set their pay.
+5. **A new client's guards in the same workbook have no contract rate yet, so no warning can be raised at that check. ACCEPTED:** accept this, show it in the summary line, and rely on the check at posting and the pay-run warning. The workbook's own billing rate is not used (the founder said it is not pay).
+6. **A tick before posting? ACCEPTED: no.** Keep it a plain warning stored for the activation step; the gate and the pay-run warning already cover it.
 
 ## 9. Findings for the list
 
