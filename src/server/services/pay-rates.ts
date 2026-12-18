@@ -1,7 +1,18 @@
 import type { Ctx } from "@/lib/auth/context";
-import { d } from "@/lib/dates";
-import { BusinessError, type Tx } from "./_base";
+import { d, newestStartFirst } from "@/lib/dates";
+import { BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+
+/**
+ * A person's personal pay rate in force on a day (the last day of a rate counts), or null. If two start the same day, the one entered last applies, then the higher id: the same rule the pay run uses
+ * (rates.ts, #405). Used by the loan pay and the final settlement, which used to read it by start date alone (docs/plans/version-tables-ties.md, the founder's answers 1 and 2).
+ */
+export async function personalPayRateOn(orgId: string, employeeId: string, date: Date, client: Tx = db) {
+  return client.employeePayRate.findFirst({
+    where: { organizationId: orgId, employeeId, effectiveFrom: { lte: date }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }] },
+    orderBy: newestStartFirst(),
+  });
+}
 
 /**
  * Makes the pay rate: closes the previous open one the day before, writes the new one and audits it. Used by createPayRate and when a proposed gross is approved

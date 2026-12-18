@@ -25,6 +25,7 @@ import { outstandingKitValue } from "./inventory";
 import { getLeavePolicy } from "./leave";
 import { employeeLoanBalances } from "./loans";
 import { nextNumber } from "./numbering";
+import { personalPayRateOn } from "./pay-rates";
 
 const DEDUCTION_CODES = ["LOAN", "SALARY_ADVANCE", "RECOVERY", "PENALTY", "OTHER"] as const;
 
@@ -68,15 +69,7 @@ async function payReference(
       else notes.push("Basic pay couldn't be read from the latest payslip — gross is used for basic-based formulas.");
       source = `Latest payroll (${rec.run.period.name}) contractual gross`;
     } else {
-      const rate = await db.employeePayRate.findFirst({
-        where: {
-          organizationId: ctx.orgId,
-          employeeId,
-          effectiveFrom: { lte: lastWorkingDate },
-          OR: [{ effectiveTo: null }, { effectiveTo: { gte: lastWorkingDate } }],
-        },
-        orderBy: { effectiveFrom: "desc" },
-      });
+      const rate = await personalPayRateOn(ctx.orgId, employeeId, lastWorkingDate);
       if (rate) {
         monthlyGross = num(rate.monthlyGross);
         source = "Personal pay rate in force at the last working date";
