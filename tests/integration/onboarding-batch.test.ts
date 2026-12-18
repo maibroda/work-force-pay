@@ -100,7 +100,10 @@ describe("bulk onboarding: store and check", () => {
       batchId = b.id;
       expect(b.status).toBe("READY");
       expect(b.errorCount).toBe(0);
-      expect(b.warningCount).toBe(1);
+      // the company holds no contract rates yet, so each of the 13 guards without a personal gross also gets the "no contract rate" warning (a warning, not an error: the setup sheets can still be posted)
+      const noRate = (await listOnboardingIssues(payroll, b.id, { severity: "WARNING" })).issues.filter((i) => i.code === "NO_CONTRACT_RATE").length;
+      expect(noRate).toBe(13);
+      expect(b.warningCount - noRate).toBe(1);
       expect(b.overQuotaSites).toBe(1);
       expect(b.summary?.sheets?.GUARDS).toMatchObject({ rows: 14, create: 14, update: 0 });
       expect(b.summary?.sheets?.CLIENTS).toMatchObject({ rows: 2, create: 2 });
