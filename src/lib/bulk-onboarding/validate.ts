@@ -518,6 +518,16 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
     if (val(r, "gross_override") && !wrong.has("gross_override")) {
       if (toKobo(val(r, "gross_override")) <= 0) add("GUARDS", r.row, "ERROR", "INVALID_VALUE", "Gross override must be more than 0.", field("GUARDS", "gross_override"));
       if (!val(r, "override_reason")) add("GUARDS", r.row, "ERROR", "REASON_MISSING", "Override reason is required when a gross override is filled.", field("GUARDS", "override_reason"));
+      // a personal gross from the workbook always ends (founder, 2026-12-13, decision 8): no date, no override
+      if (!val(r, "override_valid_to")) add("GUARDS", r.row, "ERROR", "OVERRIDE_EXPIRY_MISSING", "Override valid to is required when a gross override is filled: a personal gross from the workbook always ends on a date and is never permanent.", field("GUARDS", "override_valid_to"));
+    }
+    {
+      const until = !wrong.has("override_valid_to") ? toIsoDate(val(r, "override_valid_to")) : null;
+      if (until && val(r, "gross_override") && !wrong.has("gross_override")) {
+        if (deployed && until < deployed) add("GUARDS", r.row, "ERROR", "OVERRIDE_EXPIRY_BEFORE_START", "Override valid to is before the deployment date, so the override would end before the guard is deployed.", field("GUARDS", "override_valid_to"));
+        else if (until < ref.today) add("GUARDS", r.row, "WARNING", "OVERRIDE_EXPIRY_PASSED", "Override valid to has already passed, so this override would never apply.", field("GUARDS", "override_valid_to"));
+      }
+      if (until && !val(r, "gross_override")) add("GUARDS", r.row, "WARNING", "OVERRIDE_EXPIRY_UNUSED", "Override valid to is filled but there is no gross override, so the date is ignored.", field("GUARDS", "override_valid_to"));
     }
     // a fixed-amount structure and a personal gross cannot be combined (founder Q4): the gross is the sum of the amounts, so there is nothing for a personal gross to replace
     if (client && grade && deployed && !wrong.has("grade") && val(r, "gross_override") && !wrong.has("gross_override")) {
