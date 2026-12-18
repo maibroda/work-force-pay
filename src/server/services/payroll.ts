@@ -35,7 +35,8 @@ import { logAudit } from "./audit";
 import { recordRunStatus } from "./run-status";
 import { activeRecurringDeductionRules } from "./deduction-rules";
 import { findDuplicates } from "./employees";
-import { bankIssue, bankRecentlyChangedIssue, duplicateIssue, noDeploymentIssue, pendingArrearsIssue, pendingDeductionsIssue, pendingOvertimeIssue, periodPeopleWhere, workAfterExitIssue, type PersonIssue } from "@/lib/payroll/people-check";
+import { bankIssue, bankRecentlyChangedIssue, duplicateIssue, noDeploymentIssue, payRateEndingIssue, pendingArrearsIssue, pendingDeductionsIssue, pendingOvertimeIssue, periodPeopleWhere, workAfterExitIssue, type PersonIssue } from "@/lib/payroll/people-check";
+import { payRatesEndingFor } from "./pay-rate-ending";
 import { recentBankChanges } from "./change-requests";
 import { CLIENT_MISMATCH, LOCATION_MISMATCH } from "./operations";
 import { payrollReviewRequired, submissionBlockers, varianceIssues } from "./payroll-controls";
@@ -1071,6 +1072,8 @@ async function validate(
   };
   const inPeriod = (x?: Date | null) => Boolean(x && x >= period.startDate && x <= period.endDate);
   const paidIds = new Set(rows.map((r) => r.emp.id));
+  // personal pay rates that end in this period or the next and are not taken over: the same question and the same wording as the People check (docs/plans/csv-import-pay-rate-expiry.md, section 4.4)
+  const rateEndings = await payRatesEndingFor(ctx.orgId, period);
 
   for (const emp of a.employees) {
     const tag = `${emp.employeeNumber} ${fullName(emp)}`;
@@ -1115,6 +1118,8 @@ async function validate(
       );
     const active = emp.deployments.some((x) => x.status === "ACTIVE");
     addPerson(emp.id, noDeploymentIssue({ tag, status: emp.status }, active, Boolean(a.book.employeePayRate(emp.id, period.endDate))));
+    const rateEndsOn = rateEndings.get(emp.id);
+    if (rateEndsOn && !EXITED.includes(emp.status)) addPerson(emp.id, payRateEndingIssue({ tag }, iso(rateEndsOn)));
     if (emp.status === "SUSPENDED" && paidIds.has(emp.id))
       add(
         emp.id,

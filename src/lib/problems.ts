@@ -92,6 +92,7 @@ const CODE_TITLE: Record<string, string> = {
   DUPLICATE_BANK_ACCOUNT: "The same bank account is on more than one person",
   NO_DEPLOYMENT: "Not deployed to a site",
   WORK_AFTER_EXIT: "Work recorded after the person left",
+  PAY_RATE_ENDING: "A personal pay rate is about to end",
   OVERTIME_PENDING: "Overtime waiting for approval",
   ARREARS_PENDING: "Arrears waiting for approval",
   DEDUCTION_PENDING: "Deductions waiting for approval",

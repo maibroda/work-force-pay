@@ -92,13 +92,17 @@ describe("everything else is as it was", () => {
     expect((await db.employeePayRate.findFirstOrThrow({ where: { employeeId: e.id } })).effectiveTo).toBeNull();
   });
 
-  it("the existing employee CSV import (source IMPORT) still records a permanent proposal with no expiry", async () => {
+  // CHANGED 2026-12-18 on purpose, on the founder's decision (docs/plans/csv-import-pay-rate-expiry.md, accepted "both" and all four answers): this test used to pin that the employee CSV import
+  // (source IMPORT) records a permanent proposal with no expiry. That reading was reversed: an import proposal now needs an expiry (the same rule as the workbook), and one that has an expiry
+  // is recorded as before. The new rule is tested end to end in tests/integration/pay-rate-expiry-import.test.ts.
+  it("the employee CSV import (source IMPORT) now needs an expiry, and records the proposal as before when it has one", async () => {
     const t = await isolatedOrg();
     const hr = person(t.org.id, "HR_ADMIN");
     const e = await createEmployee(hr, emp(t.officeId, "Seven"));
-    const p = await db.$transaction((tx) => recordProposal(hr, tx, ask(e.id, { monthlyGross: "250000" }) as never, "IMPORT"));
+    await expect(db.$transaction((tx) => recordProposal(hr, tx, ask(e.id, { monthlyGross: "250000" }) as never, "IMPORT"))).rejects.toThrow(/needs an expiry date/i);
+    const p = await db.$transaction((tx) => recordProposal(hr, tx, ask(e.id, { monthlyGross: "250000", effectiveTo: "2027-04-30" }) as never, "IMPORT"));
     expect(p).toMatchObject({ status: "PENDING", source: "IMPORT" });
-    expect(p.effectiveTo).toBeNull();
+    expect(p.effectiveTo?.toISOString().slice(0, 10)).toBe("2027-04-30");
   });
 
   it("a manual proposal that does carry an expiry has it checked the same way", async () => {

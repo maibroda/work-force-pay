@@ -23,7 +23,7 @@ Written 2026-12-08 from the founder's brief and the discovery report of the same
 | 9 | Rollback | Deletes only the rows the batch created, only when nothing else refers to them (no payroll, no later edit); otherwise it refuses and lists what blocks it. Needs a batch id on each created record (phase 2 migration). |
 | 10 | Minimum wage | A company setting with **no value until the founder supplies one**; the check is off until then. I do not supply a figure. |
 | 11 | Quota is one number per site | A new quota table per client, site, grade (and shift when used). Over-quota is a warning that can be acknowledged. |
-| 12 | `% of basic` components | The structure sheet's percentages are of gross, as the app does today. The calculation method on PAY_COMPONENTS is kept for the record. **To confirm.** |
+| 12 | `% of basic` components | The structure sheet's percentages are of gross, as the app does today. The calculation method on PAY_COMPONENTS is kept for the record. **CONFIRMED 2026-12-18 by the founder: percentages are of gross.** |
 
 ## 3. Phases (one commit each; a PR per phase)
 

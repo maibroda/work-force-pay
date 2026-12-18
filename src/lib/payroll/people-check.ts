@@ -44,6 +44,19 @@ export function workAfterExitIssue(p: Pick<PersonForCheck, "tag">, exitDate: str
   return { category: "ATTENDANCE", severity: "CRITICAL", code: "WORK_AFTER_EXIT", message: `${p.tag} has ${recordsAfterExit} work record(s) after exit date ${exitDate}.` };
 }
 
+/**
+ * A personal pay rate with an end date that is close (docs/plans/csv-import-pay-rate-expiry.md, section 4.4). A warning only: it changes no figure and blocks nothing.
+ * After the last day the rate no longer applies, so the person is paid from their site's contract rate if they have one, and otherwise has no pay rate until a new one is approved.
+ */
+export function payRateEndingIssue(p: Pick<PersonForCheck, "tag">, endsOn: string): PersonIssue {
+  return {
+    category: "SALARY",
+    severity: "WARNING",
+    code: "PAY_RATE_ENDING",
+    message: `${p.tag}: the personal pay rate ends on ${endsOn}. After that day it no longer applies: without a new one the person is paid from the contract rate of their site, or has no pay rate.`,
+  };
+}
+
 /** The wording of the queue notices (shared by the run and the People check). */
 export function pendingOvertimeIssue(n: number): PersonIssue | null {
   return n > 0 ? { category: "OVERTIME", severity: "WARNING", code: "OVERTIME_PENDING", message: `${n} overtime line(s) awaiting approval are not included.` } : null;

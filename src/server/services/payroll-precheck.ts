@@ -16,6 +16,7 @@ import {
   noDeploymentIssue,
   pendingArrearsIssue,
   pendingDeductionsIssue,
+  payRateEndingIssue,
   pendingOvertimeIssue,
   periodPeopleWhere,
   workAfterExitIssue,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/payroll/people-check";
 import { assertCan, BusinessError, db } from "./_base";
 import { findDuplicates } from "./employees";
+import { payRatesEndingFor } from "./pay-rate-ending";
 import { recentBankChanges } from "./change-requests";
 import { setupItemsFor } from "./payroll-setup";
 
@@ -41,7 +43,7 @@ export async function peopleCheck(ctx: Ctx, periodId: string) {
   const period = await db.payrollPeriod.findFirst({ where: { id: periodId, organizationId: ctx.orgId } });
   if (!period) throw new BusinessError("Payroll period not found.");
 
-  const [people, payRates, workRows, pendingOt, pendingArr, pendingDed, setup] = await Promise.all([
+  const [people, payRates, workRows, pendingOt, pendingArr, pendingDed, setup, endings] = await Promise.all([
     db.employee.findMany({
       where: periodPeopleWhere(ctx.orgId, period),
       select: {
@@ -63,6 +65,7 @@ export async function peopleCheck(ctx: Ctx, periodId: string) {
     db.arrears.count({ where: { organizationId: ctx.orgId, status: "PENDING" } }),
     db.deduction.count({ where: { organizationId: ctx.orgId, periodId: period.id, status: "PENDING" } }),
     setupItemsFor(db, ctx.orgId, period.endDate, period.startDate),
+    payRatesEndingFor(ctx.orgId, period), // the same question the run asks (docs/plans/csv-import-pay-rate-expiry.md, section 4.4)
   ]);
 
   const withRate = new Set(payRates.map((r) => r.employeeId));
@@ -79,6 +82,9 @@ export async function peopleCheck(ctx: Ctx, periodId: string) {
     const who = `/employees/${p.id}`;
     const exited = EXITED.includes(p.status);
     about(p.id, noDeploymentIssue({ tag, status: p.status }, p.deployments.some((d) => d.status === "ACTIVE"), withRate.has(p.id)), who);
+    // a person who has left is not paid next period, so an ending pay rate is no news to them
+    const endsOn = endings.get(p.id);
+    if (endsOn && !exited) about(p.id, payRateEndingIssue({ tag }, iso(endsOn)), who);
     if (exited && p.exitDate) {
       const after = workRows.filter((w) => w.employeeId === p.id && w.date > p.exitDate!).length;
       about(p.id, workAfterExitIssue({ tag }, iso(p.exitDate), after), "/operations/work-register");
