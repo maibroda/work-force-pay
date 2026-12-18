@@ -69,8 +69,11 @@ describe("the wage-floor warning in a real upload and check", () => {
     batchId = b.id;
     expect(b.status).toBe("READY");
     expect(b.errorCount).toBe(0);
-    expect(b.warningCount).toBe(1 + 7); // the site over quota, and seven guards below the floor
     const issues = await listOnboardingIssues(t.payroll, b.id, { severity: "WARNING" });
+    // the site over quota, and seven guards below the floor; guards whose client and grade have no contract rate in this company also get their own "no contract rate" warning
+    const noRate = issues.issues.filter((i) => i.code === "NO_CONTRACT_RATE").length;
+    expect(noRate).toBe(6); // the six guards of the client the company holds no rate for; the other seven (rate in force) are not warned
+    expect(b.warningCount - noRate).toBe(1 + 7);
     const below = issues.issues.filter((i) => i.code === "BELOW_MINIMUM_WAGE");
     expect(below.map((i) => i.row)).toEqual([2, 3, 4, 5, 7, 8, 9]);
     expect(below[0]).toMatchObject({ sheet: "GUARDS", severity: "WARNING" });
@@ -128,7 +131,8 @@ describe("the wage-floor warning in a real upload and check", () => {
     const none = await company(null, "95000");
     const b = await uploadOnboardingFile(none.payroll, { fileName: "sample.xlsx", bytes: sample });
     expect(b.status).toBe("READY");
-    expect(b.warningCount).toBe(1);
+    const noRate = (await listOnboardingIssues(none.payroll, b.id, { severity: "WARNING" })).issues.filter((i) => i.code === "NO_CONTRACT_RATE").length;
+    expect(b.warningCount - noRate).toBe(1); // only the site over quota (no rule, so no wage warning); the "no contract rate" warnings are counted apart
     expect((await db.onboardingBatch.findUniqueOrThrow({ where: { id: b.id } })).summary).toMatchObject({ wageFloor: { state: "NO_RULE", warned: 0 } });
   }, 180_000);
 
