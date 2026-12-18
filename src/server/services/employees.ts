@@ -79,6 +79,8 @@ export const employeeSchema = z.object({
     .transform((v) => (v === undefined || String(v).trim() === "" ? undefined : v)),
   /** The salary structure (its code) the gross is to be split by; blank means the company's default. */
   salaryStructure: opt,
+  /** The last day the personal gross applies (YYYY-MM-DD). The bulk import always passes it with the gross (the import proposal is refused without it); optional when adding one employee. It becomes the end date of the proposal and, on approval, of the pay rate. */
+  payEnds: opt,
 });
 export type EmployeeInput = z.input<typeof employeeSchema>;
 
@@ -169,7 +171,7 @@ export async function createEmployeeInTx(ctx: Ctx, tx: Tx, input: z.output<typeo
     await recordProposal(
       ctx,
       tx,
-      { employeeId: emp.id, monthlyGross: v.monthlyGross, structureCode: v.salaryStructure, reason: extra.importBatchId ? "Set in the bulk import" : "Set when the employee was added", effectiveFrom: String(v.employmentDate).slice(0, 10) },
+      { employeeId: emp.id, monthlyGross: v.monthlyGross, structureCode: v.salaryStructure, reason: extra.importBatchId ? "Set in the bulk import" : "Set when the employee was added", effectiveFrom: String(v.employmentDate).slice(0, 10), effectiveTo: v.payEnds ?? null },
       extra.importBatchId ? "IMPORT" : "NEW_EMPLOYEE",
     );
   }

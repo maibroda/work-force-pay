@@ -58,12 +58,13 @@ describe("adding an employee with a monthly gross", () => {
 });
 
 describe("the bulk import with Monthly Gross and Salary Structure columns", () => {
-  const header = "First Name,Last Name,Employment Date,Category,Monthly Gross,Salary Structure";
+  // CHANGED 2026-12-18 on purpose (docs/plans/csv-import-pay-rate-expiry.md): a gross in the import needs a Pay Ends date, so these rows carry one; every assertion is as before.
+  const header = "First Name,Last Name,Employment Date,Category,Monthly Gross,Salary Structure,Pay Ends";
   it("creates each employee, and a PENDING proposal for the rows with a usable gross; a row with an unusable gross is still imported, without a proposal, and says so", async () => {
     const t = await isolatedOrg();
     await db.salaryStructure.create({ data: { organizationId: t.org.id, code: "OFFICE", name: "Office", status: "ACTIVE", effectiveFrom: new Date("2026-01-01") } });
     const hr = person(t.org.id, "HR_ADMIN");
-    const csv = [header, 'Ada,Good,01/11/2026,OFF,"₦250,000",office', "Bola,Annual,01/11/2026,OFF,3000000 per annum,", "Chi,NoStructure,01/11/2026,OFF,180000,NOPE", "Dayo,NoGross,01/11/2026,OFF,,"].join("\n");
+    const csv = [header, 'Ada,Good,01/11/2026,OFF,"₦250,000",office,31/12/2099', "Bola,Annual,01/11/2026,OFF,3000000 per annum,,31/12/2099", "Chi,NoStructure,01/11/2026,OFF,180000,NOPE,31/12/2099", "Dayo,NoGross,01/11/2026,OFF,,,"].join("\n");
     const preview = await previewEmployeeImport(hr, csv);
     expect(preview.summary.errors).toBe(0);
     expect(preview.rows[1].warnings.join(" ")).toMatch(/monthly gross/i);
@@ -82,7 +83,7 @@ describe("the bulk import with Monthly Gross and Salary Structure columns", () =
     const a = await isolatedOrg();
     const b = await isolatedOrg();
     await db.salaryStructure.create({ data: { organizationId: b.org.id, code: "THEIRS", name: "Theirs", status: "ACTIVE", effectiveFrom: new Date("2026-01-01") } });
-    const preview = await previewEmployeeImport(person(a.org.id, "HR_ADMIN"), [header, "Ada,Good,01/11/2026,OFF,250000,THEIRS"].join("\n"));
+    const preview = await previewEmployeeImport(person(a.org.id, "HR_ADMIN"), [header, "Ada,Good,01/11/2026,OFF,250000,THEIRS,31/12/2099"].join("\n"));
     expect(preview.rows[0].warnings.join(" ")).toMatch(/Salary structure "THEIRS"/);
     expect(preview.rows[0].employee?.monthlyGross).toBeUndefined();
   });

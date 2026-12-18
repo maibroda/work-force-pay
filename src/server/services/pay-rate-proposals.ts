@@ -18,7 +18,7 @@ export interface ProposalInput {
   structureCode?: string | null;
   reason: string;
   effectiveFrom: string;
-  /** The last day the adjustment applies. Required for an adjustment from the onboarding workbook (ONBOARDING_OVERRIDE); optional otherwise. */
+  /** The last day the adjustment applies. Required for an adjustment from the onboarding workbook (ONBOARDING_OVERRIDE) and from the employee CSV import (IMPORT); optional otherwise. */
   effectiveTo?: string | null;
 }
 
@@ -38,7 +38,9 @@ export async function checkProposal(tx: Tx, orgId: string, v: ProposalInput, sou
   if (!isIsoDate(v.effectiveFrom)) throw new BusinessError("Effective from must be a valid date (YYYY-MM-DD).");
   // the founder's decision 8 of 2026-12-13: an adjustment from the onboarding workbook always has an expiry; it never continues by itself
   const effectiveTo = (v.effectiveTo ?? "").trim() || null;
+  // extended on 2026-12-18 to the employee CSV import (docs/plans/csv-import-pay-rate-expiry.md); the single proposal on a record and adding an employee keep an optional end date
   if (source === "ONBOARDING_OVERRIDE" && !effectiveTo) throw new BusinessError("An adjustment from the onboarding workbook needs an expiry date, the last day it applies. It does not continue by itself after that day.");
+  if (source === "IMPORT" && !effectiveTo) throw new BusinessError("A personal gross from the employee import needs an expiry date, the last day it applies. It does not continue by itself after that day.");
   if (effectiveTo) {
     if (!isIsoDate(effectiveTo)) throw new BusinessError("The expiry date must be a valid date (YYYY-MM-DD).");
     if (effectiveTo <= v.effectiveFrom) throw new BusinessError("The expiry date must be after the day the adjustment starts.");

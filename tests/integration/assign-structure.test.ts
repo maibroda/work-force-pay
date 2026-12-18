@@ -110,7 +110,7 @@ describe("a client's structure is not for a personal pay rate", () => {
   it("is not accepted in the import either: the row is still imported, without a pay rate, with a warning", async () => {
     const { t, admin, abc } = await setup();
     await createStructure(admin, struct("CLIENT-IMPORT", { clientId: abc.id }));
-    const csv = "First Name,Last Name,Employment Date,Category,Monthly Gross,Salary Structure\nAda,Obi,01/11/2026,OFF,250000,CLIENT-IMPORT";
+    const csv = "First Name,Last Name,Employment Date,Category,Monthly Gross,Salary Structure,Pay Ends\nAda,Obi,01/11/2026,OFF,250000,CLIENT-IMPORT,31/12/2099";
     const preview = await previewEmployeeImport(admin, csv);
     expect(preview.summary.errors).toBe(0);
     expect(preview.rows[0].employee?.monthlyGross).toBeUndefined();

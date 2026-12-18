@@ -33,7 +33,8 @@ export type ImportKey =
   | "pfa"
   | "annualRent"
   | "monthlyGross"
-  | "salaryStructure";
+  | "salaryStructure"
+  | "payEnds";
 
 export const IMPORT_COLUMNS: { key: ImportKey; header: string; required: boolean; aliases: string[]; example: string; help: string }[] = [
   { key: "firstName", header: "First Name", required: true, aliases: ["firstname", "forename", "givenname"], example: "Chinedu", help: "Required" },
@@ -58,6 +59,7 @@ export const IMPORT_COLUMNS: { key: ImportKey; header: string; required: boolean
   { key: "annualRent", header: "Annual Rent", required: false, aliases: ["annualrent", "rent"], example: "", help: "Naira, for rent relief" },
   { key: "monthlyGross", header: "Monthly Gross", required: false, aliases: ["monthlygross", "grosssalary", "monthlygrosssalary", "monthlygrosspay"], example: "", help: "Only for staff paid a personal monthly gross, not from a client contract rate. The MONTHLY amount in naira (not annual). It is a proposal: a payroll manager approves it before it counts" },
   { key: "salaryStructure", header: "Salary Structure", required: false, aliases: ["salarystructure", "structure", "structurecode"], example: "", help: "The salary structure code the gross is split by; leave blank for the company's default. Used only with a Monthly Gross" },
+  { key: "payEnds", header: "Pay Ends", required: false, aliases: ["payends", "payenddate", "payrateends", "lastdayofpay"], example: "", help: "Required whenever Monthly Gross is filled: the last day the gross applies (DD/MM/YYYY or YYYY-MM-DD). It does not continue by itself after that day. Without it no pay rate is proposed" },
 ];
 
 /** The other names a required column goes by, as a person would write them (the stored aliases are normalised: lower case, no spaces), for the message that says what is missing. */
@@ -280,6 +282,8 @@ export type ImportRowResult = {
     annualRent?: number;
     monthlyGross?: string;
     salaryStructure?: string;
+    /** The last day the personal gross applies (YYYY-MM-DD); present only together with monthlyGross. */
+    payEnds?: string;
   };
 };
 
@@ -424,7 +428,9 @@ export function checkImport(
     if (!get("taxId")) warnings.push("Tax ID is missing.");
 
     // a personal monthly gross becomes a PROPOSAL (a payroll manager approves it). One that cannot be used does not stop the person being captured: they are saved without a pay rate.
-    let payRate: { gross: string; structure?: string } | null = null;
+    // CHANGED 2026-12-18 (the founder's answers, docs/plans/csv-import-pay-rate-expiry.md): a personal gross from the import must end on a date. With no usable Pay Ends date the gross is treated like any other
+    // gross that cannot be used: a warning, the person is still saved, and NO pay rate is proposed (so nothing open-ended is ever created from a file).
+    let payRate: { gross: string; structure?: string; ends?: string } | null = null;
     if (get("monthlyGross")) {
       const gross = parseTypedAmount(get("monthlyGross"));
       if (gross === null) warnings.push(`Monthly gross "${get("monthlyGross")}" is not a monthly amount in naira (at most two decimals; an annual figure is not accepted), so it was left blank and no pay rate was proposed. Set it on the employee's record.`);
@@ -433,7 +439,21 @@ export function checkImport(
         if (!code) warnings.push(`Salary structure "${get("salaryStructure")}" is not one of this company's active salary structures, so no pay rate was proposed. Fix the code in the file, or set the pay rate on the employee's record.`);
         else payRate = { gross, structure: code };
       } else payRate = { gross };
-    }
+      if (payRate) {
+        const endsRaw = get("payEnds");
+        const ends = endsRaw ? parseDate(endsRaw) : null;
+        if (!endsRaw) {
+          warnings.push("Pay Ends is missing: a personal gross needs the last day it applies, so no pay rate was proposed. Add the date in the file, or set the pay rate on the employee's record.");
+          payRate = null;
+        } else if (!ends) {
+          warnings.push(`Pay Ends "${endsRaw}" is not a date (use DD/MM/YYYY), so no pay rate was proposed. Fix the date in the file, or set the pay rate on the employee's record.`);
+          payRate = null;
+        } else if (employmentDate && ends <= employmentDate) {
+          warnings.push(`Pay Ends ${ends} is not after the day the pay starts (${employmentDate}), so no pay rate was proposed. Fix the date in the file, or set the pay rate on the employee's record.`);
+          payRate = null;
+        } else payRate.ends = ends;
+      }
+    } else if (get("payEnds")) warnings.push(`Pay Ends "${get("payEnds")}" was ignored: there is no Monthly Gross on this row.`);
 
     const phone = get("phone") ? normalizePhone(get("phone")) : "";
     if (get("phone") && !/^0\d{10}$/.test(phone)) warnings.push(`Phone "${get("phone")}" is not an 11-digit Nigerian number.`);
@@ -490,7 +510,7 @@ export function checkImport(
         ...(get("pensionPin") ? { pensionPin: get("pensionPin") } : {}),
         ...(pfa ? { pfa } : {}),
         ...(annualRent !== undefined ? { annualRent } : {}),
-        ...(payRate ? { monthlyGross: payRate.gross, ...(payRate.structure ? { salaryStructure: payRate.structure } : {}) } : {}),
+        ...(payRate ? { monthlyGross: payRate.gross, ...(payRate.structure ? { salaryStructure: payRate.structure } : {}), ...(payRate.ends ? { payEnds: payRate.ends } : {}) } : {}),
       };
     }
     return result;

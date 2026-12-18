@@ -72,6 +72,7 @@ describe("the title of a fault", () => {
     expect(titleForCode("BANK_MISSING")).toBe("No bank account");
     expect(titleForCode("DUPLICATE_BANK_ACCOUNT")).toBe("The same bank account is on more than one person");
     expect(titleForCode("WORK_AFTER_EXIT")).toBe("Work recorded after the person left");
+    expect(titleForCode("PAY_RATE_ENDING")).toBe("A personal pay rate is about to end");
     expect(titleForCode("OVERTIME_PENDING")).toBe("Overtime waiting for approval");
   });
   it("turns any other code into plain words", () => {
