@@ -224,27 +224,57 @@ export async function listAttendanceForApproval(
   return { rows, truncated };
 }
 
-/** Approves every waiting day in the range (and site, if given) except the days the approver recorded or last corrected and the days in a month whose payroll is closed, and says how many of each were left. */
-export async function approveWaiting(ctx: Ctx, f: { from: string; to: string; beatId?: string }) {
+/** Days read and approved in one go, and the most batches one call works through (40 x 5,000 = 200,000 days). docs/plans/unordered-reads-fixes.md, the founder's answer 3. */
+const APPROVE_BATCH = 5000;
+const APPROVE_MAX_BATCHES = 40;
+
+/**
+ * Approves every waiting day in the range (and site, if given) except the days the approver recorded or last corrected and the days in a month whose payroll is closed, and says how many of each were left.
+ * It works through the waiting days in batches, always in the same order (date, then id), until none are left. Each batch is approved all-or-nothing, as before, with its own audit entry.
+ * If the safety limit is reached first, the answer also says how many waiting days it did not reach (`notReached`), and running it again carries on.
+ */
+export async function approveWaiting(ctx: Ctx, f: { from: string; to: string; beatId?: string }, opts: { batchSize?: number; maxBatches?: number } = {}) {
   assertCan(ctx, "attendance.approve");
   const from = d(f.from);
   const to = d(f.to);
-  const waiting = await db.workRegister.findMany({
-    where: { organizationId: ctx.orgId, approvalStatus: "WAITING", date: { gte: from, lte: to }, ...(f.beatId ? { beatId: f.beatId } : {}) },
-    select: { id: true, date: true, recordedBy: true, recordedByUserId: true },
-    take: 5000,
-  });
+  const batchSize = opts.batchSize ?? APPROVE_BATCH;
+  const maxBatches = opts.maxBatches ?? APPROVE_MAX_BATCHES;
   const frozen = await frozenRanges(ctx.orgId, from, to);
+  // the days after the last one looked at, in (date, id) order: a day skipped as the approver's own or as closed stays waiting, so the next batch must start after it
+  const waitingAfter = (last: { date: Date; id: string } | null): Prisma.WorkRegisterWhereInput => ({
+    organizationId: ctx.orgId,
+    approvalStatus: "WAITING",
+    date: { gte: from, lte: to },
+    ...(f.beatId ? { beatId: f.beatId } : {}),
+    ...(last ? { OR: [{ date: { gt: last.date } }, { date: last.date, id: { gt: last.id } }] } : {}),
+  });
+  let approved = 0;
   let skippedOwn = 0;
   let skippedLocked = 0;
-  const ids: string[] = [];
-  for (const r of waiting) {
-    if (frozen.some((p) => p.startDate <= r.date && p.endDate >= r.date)) skippedLocked++;
-    else if (sameRecorder(r, ctx)) skippedOwn++;
-    else ids.push(r.id);
+  let last: { date: Date; id: string } | null = null;
+  let reachedEnd = false;
+  for (let batch = 0; batch < maxBatches; batch++) {
+    const waiting: Array<{ id: string; date: Date; recordedBy: string; recordedByUserId: string | null }> = await db.workRegister.findMany({
+      where: waitingAfter(last),
+      select: { id: true, date: true, recordedBy: true, recordedByUserId: true },
+      orderBy: [{ date: "asc" }, { id: "asc" }],
+      take: batchSize,
+    });
+    const ids: string[] = [];
+    for (const r of waiting) {
+      if (frozen.some((p) => p.startDate <= r.date && p.endDate >= r.date)) skippedLocked++;
+      else if (sameRecorder(r, ctx)) skippedOwn++;
+      else ids.push(r.id);
+    }
+    if (ids.length) approved += await approveAttendance(ctx, ids);
+    if (waiting.length < batchSize) {
+      reachedEnd = true;
+      break;
+    }
+    last = { date: waiting[waiting.length - 1].date, id: waiting[waiting.length - 1].id };
   }
-  const approved = ids.length ? await approveAttendance(ctx, ids) : 0;
-  return { approved, skippedOwn, skippedLocked };
+  const notReached = reachedEnd ? 0 : await db.workRegister.count({ where: waitingAfter(last) });
+  return { approved, skippedOwn, skippedLocked, ...(notReached > 0 ? { notReached } : {}) };
 }
 
 /** The history of one day (corrections with the original, approvals, withdrawals), oldest first. */
