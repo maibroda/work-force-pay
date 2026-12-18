@@ -13,6 +13,19 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not done here:** editing an attendance invoice (cancel and re-issue instead); invoices for many clients at once; lump-sum and per-shift contracts follow payroll (billed per head).
 - **Database:** no migration of its own, but it needs the E3a migration (`20270223090000_invoice_source`), which is **not yet applied to the development database**.
 
+## Not yet merged (branch min-wage-onboarding-warning, NO migration): a warning in the bulk onboarding check for guards paid below the statutory minimum wage (plan docs/plans/minimum-wage-onboarding-warning.md)
+
+**What changes for you.** When a bulk onboarding workbook is checked, each guard on the Guards sheet who would be paid **below the statutory minimum wage** gets one **warning** on their row, in the same list as the other warnings and in the problems report. It says what the guard would be paid for a full month and how (the contract rate times the operative share, or the personal gross on the row), the floor and its state, the exact shortfall, the rule version and the day judged. It is a warning only: the upload stays ready, no error is added, nothing is posted and no pay is changed.
+
+- **What is compared.** The full-month pay: the contract rate the company holds for the guard's client and grade times the operative share (the rate's own share, else its contract's), rounded half up to the kobo once, exactly as the payroll splits it; or the row's personal gross when it has one. Strictly below the floor warns; equal to it does not.
+- **Which floor.** The company's own minimum wage rule: the state amount for the state of the guard's **site** (never the state they live in), else the national amount. A grade the rule does not cover is passed. The floor, the state amounts and the exemptions note are the rule's data; nothing is written into the code.
+- **Which day.** The **later of the deployment date and today**, so a guard deployed in 2023 is judged under today's floor and today's rate.
+- **Unverified figure.** A company with no bureau (or a rule HR and Finance have not signed) still gets the warning, and the sentence adds "This figure has not been verified."
+- **Left out, and counted.** People already in the company (this workbook does not set their pay), guards who have left, a rule that names the pay components that count (the pay-run warning checks those at the first payroll), and guards with no day's rule. The upload's page shows one line saying how many guards were compared, how many were below, and how many could not be compared and why, so a missing warning is never mistaken for a pass.
+- **A new client's guards cannot be compared at the first check**, because the contract rates are entered by hand after the setup sheets are posted and none exists yet. The line says so ("could not be compared because no contract rate is held yet"). The pay-run warning checks them at the first payroll.
+- **Not built:** no block, no tick before posting, no "no contract rate" error row, no change to pay, tax, pension or the payroll engine, no migration, no new permission.
+- **Tests.** Pure golden cases and the checker with plain data (`tests/unit/bulk-onboarding-wage-floor.test.ts`, `...-validate-wage-floor.test.ts`, `...-wage-floor-line.test.ts`), and a real upload in two companies (`tests/integration/onboarding-wage-floor.test.ts`).
+
 ## Not yet merged (branch vat-finance-plan, NO migration): VAT is a Finance decision alone (plan docs/plans/vat-finance-decision.md)
 
 **What changed for you.** The founder decided that VAT is a Finance decision alone. A **Finance person can now propose and approve a VAT rate by themselves**, at **Accounting, Tax codes**: the Approve and Turn down buttons now show on their own VAT proposal. Entering the 7.5% rate is still to be done there; this change does not enter it.
@@ -35,7 +48,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Says when it cannot be trusted:** a contract that excludes public holidays while the year's list is unconfirmed is reported as blocking, as in a real payroll.
 - **Behind the scenes (payroll module):** the payroll calculation is now one shared routine used by the payroll run and the preview; the per-contract/category adding-up moved to a shared function in reports. Payroll results are unchanged (golden and payroll tests pass unchanged).
 
-## Not yet merged (branch min-wage-pay-warning, NO migration): a warning in the payroll run for pay below the statutory minimum wage (plan docs/plans/minimum-wage-pay-warning.md)
+## Merged earlier as #392 (branch min-wage-pay-warning, NO migration): a warning in the payroll run for pay below the statutory minimum wage (plan docs/plans/minimum-wage-pay-warning.md)
 
 **What changes for you.** When a payroll is calculated, anyone whose **full-month pay** is below the statutory minimum wage gets one **warning** on the payroll's findings, in the Salary group. It says who, what their pay counted towards the minimum is, the floor and where it comes from (the state and site when a state amount applies), the exact shortfall to the kobo, and the rule version. It always ends "This is a warning only: the pay is not changed."
 
