@@ -2,7 +2,7 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch onboarding-no-contract-rate (not yet merged, NO migration): a warning on the bulk onboarding workbook for a guard with no contract rate (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, second part)
+## Merged in #411 (branch onboarding-no-contract-rate, NO migration): a warning on the bulk onboarding workbook for a guard with no contract rate (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, second part)
 
 **What changed for you.** When a workbook is checked, a new guard who has no personal gross and whose client and grade have no contract rate in force gets a **warning** on their row, naming the client, the grade and the day judged (the later of the deployment date and today, the same day the minimum wage warning judges). It says the guard cannot be posted until a rate is added or the guard is given a personal gross. Nothing is posted by this change and no pay figure changes.
 - **Not raised** for a guard who has a personal gross, who is already in the company (the row only updates them), who has left, or whose client or grade is unknown (that error comes first).
@@ -12,7 +12,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not built yet from the 3b-3 list:** the "Rotating" shift mapping, the supplied staff-number format check and the exact duplicate check against the company's NIN and bank account hashes (they wait on posting or on D8).
 - **Database:** no migration, no permission, no setting.
 
-## Branch ordering-fixes (not yet merged, NO migration): database row order no longer decides rates, bulk approval or capped reads (plan docs/plans/unordered-reads-fixes.md)
+## Merged in #405 (branch ordering-fixes, NO migration): database row order no longer decides rates, bulk approval or capped reads (plan docs/plans/unordered-reads-fixes.md)
 
 **What changed for you.** Three places where the answer used to depend on the order the database happened to return rows in now give the same answer every time.
 - **Two rates that start on the same day.** For a contract rate, a person's own pay rate or a salary override, the one that started latest still applies; if two start on the same day, **the one entered last applies** (then the higher id). Before, the database decided. Entering rates is unchanged, and a same-day correction now simply works. **No figure changes unless two rates really do share a start date**: then the one entered last is used from the next calculation. Runs already calculated and locked are not touched.
@@ -23,7 +23,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not changed:** tax, pension, payroll, billing and minimum wage versions (same pattern, left for their own plan, as you decided); the sales jobs that may keep taking the same first rows (a finding for that module).
 - **Database:** no migration, no new permission, no setting.
 
-## Branch onboarding-3b3-staff-checks (not yet merged, NO migration): two more checks on the bulk onboarding workbook's GUARDS sheet (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, first part)
+## Merged in #403 (branch onboarding-3b3-staff-checks, NO migration): two more checks on the bulk onboarding workbook's GUARDS sheet (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, first part)
 
 **What changed for you.** When a workbook is checked, two more things are caught before anything is posted. Nothing is posted by this change, and no pay figure changes.
 - **A personal gross on a fixed-amount structure is an error.** If a guard's client and grade have a salary structure entered as component amounts, the guard cannot also have a personal gross override (your answer Q4, 2026-12-09). The error names the client and grade, and says to clear the override or enter the structure as a gross and percentage split.
@@ -32,7 +32,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not built yet from the 3b-3 list** (each needs your answer or belongs to a later slice): the "no contract rate for this client and grade" error, the "Rotating" shift mapping, the supplied staff-number format check, and the exact duplicate check against the company's NIN and bank account hashes.
 - **Database:** no migration, no permission, no setting.
 
-## Branch precheck-duplicate-order (not yet merged, NO migration): the duplicate finding is on the same person in the People check and in the pay run (plan docs/plans/payroll-precheck-duplicate-order.md)
+## Merged in #402 (branch precheck-duplicate-order, NO migration): the duplicate finding is on the same person in the People check and in the pay run (plan docs/plans/payroll-precheck-duplicate-order.md)
 
 **What changed for you.** When two people share a bank account, tax number, pension PIN, phone number, name and birth date, or have very similar names, the "Suspected duplicate" finding is now always put on the person with the **lowest staff number**, and its sentence always lists the staff numbers lowest first. Before, the People check did this but the pay run took whichever person the database happened to return first, so after a record was edited the two could name different people or list them in a different order.
 - **Pay does not change.** No pay figure, tax, pension or bank file is affected. Only which of the two people carries the warning, and the order of the numbers in its sentence, is made steady.
