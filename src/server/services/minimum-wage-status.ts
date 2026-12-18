@@ -28,7 +28,7 @@ export async function minimumWageStatus(ctx: Ctx, onDate: string = iso(new Date(
   const [org, current, next] = await Promise.all([
     db.organization.findUniqueOrThrow({ where: { id: ctx.orgId }, select: { minimumWageApplies: true, bureauOrganizationId: true } }),
     minimumWageRuleInForce(db, ctx.orgId, date),
-    db.minimumWageRule.findFirst({ where: { organizationId: ctx.orgId, effectiveFrom: { gt: date } }, orderBy: { effectiveFrom: "asc" }, select: { version: true, effectiveFrom: true } }),
+    db.minimumWageRule.findFirst({ where: { organizationId: ctx.orgId, effectiveFrom: { gt: date } }, orderBy: [{ effectiveFrom: "asc" }, { createdAt: "desc" }, { id: "desc" }], select: { version: true, effectiveFrom: true } }),
   ]);
 
   let verdict: RuleVerdict | null = null;

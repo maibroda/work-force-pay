@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
-import { d } from "@/lib/dates";
+import { d, newestStartFirst } from "@/lib/dates";
 import { num } from "@/lib/money";
 import { toKobo } from "@/lib/money-exact";
 import { overlappingVersion, validateTiming } from "@/lib/paye-dates";
@@ -34,7 +34,7 @@ export async function taxRuleFor(tx: Tx, orgId: string, date: Date) {
       OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }],
     },
     include: { bands: { orderBy: { sortOrder: "asc" } }, reliefs: true, exemptions: true },
-    orderBy: { effectiveFrom: "desc" },
+    orderBy: newestStartFirst(),
   });
   if (!rule) throw new BusinessError("No active PAYE tax rule is configured for this payroll date.", ruleMissing("RULE_MISSING_TAX", "PAYE rule", "/settings/statutory", "Open Statutory rules"));
   const def: TaxRuleDef = {
@@ -161,7 +161,7 @@ export async function pensionRuleFor(tx: Tx, orgId: string, date: Date) {
       effectiveFrom: { lte: date },
       OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }],
     },
-    orderBy: { effectiveFrom: "desc" },
+    orderBy: newestStartFirst(),
   });
   if (!r) throw new BusinessError("No pension rule is configured for this payroll date.", ruleMissing("RULE_MISSING_PENSION", "pension rule", "/settings/statutory", "Open Statutory rules"));
   return {
@@ -180,7 +180,7 @@ export async function payrollRuleFor(tx: Tx, orgId: string, date: Date) {
       effectiveFrom: { lte: date },
       OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }],
     },
-    orderBy: { effectiveFrom: "desc" },
+    orderBy: newestStartFirst(),
   });
   if (!r) throw new BusinessError("No payroll rule is configured for this payroll date.", ruleMissing("RULE_MISSING_PAYROLL", "payroll rule", "/settings/payroll-rules", "Open Payroll rules"));
   return {
@@ -217,7 +217,7 @@ export async function employerCostRuleFor(tx: Tx, orgId: string, date: Date) {
       effectiveFrom: { lte: date },
       OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }],
     },
-    orderBy: { effectiveFrom: "desc" },
+    orderBy: newestStartFirst(),
   });
   if (!r)
     throw new BusinessError(

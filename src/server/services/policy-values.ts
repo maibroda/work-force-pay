@@ -4,7 +4,7 @@
  * Read for ONE company, never written. The scope the comparison covers is every place the company pays under: the leave policy (sick days, the waiting period); every payroll rule version in force today or later (leave pay, averaging, the cap on
  * deductions: an old version that ended before today is history); and, for the leave pay percentage, every contract rate in force today or later that sets its own percentage. A rule version made later counts too, so a change is seen before it takes effect.
  */
-import { d, iso } from "@/lib/dates";
+import { d, iso, newestStartFirst } from "@/lib/dates";
 import type { PolicyRef } from "@/lib/policy-register";
 import { checkValues, POLICY_VALUE_FIELDS, type ActualSources, type ApprovedValues, type Scalar, type ValuesCheck } from "@/lib/policy-values";
 import { POLICY_REFS } from "@/lib/policy-register";
@@ -64,7 +64,7 @@ export async function configuredValuesFor(ref: PolicyRef, orgId: string, client:
     for (const f of fields) out[f.key] = leave ? leave[f.key as LeaveKey] : LEAVE_DEFAULTS[f.key as LeaveKey];
     return out;
   }
-  const rule = await client.payrollRule.findFirst({ where: { organizationId: orgId, effectiveFrom: { lte: t }, ...notEndedBefore(t) }, orderBy: { effectiveFrom: "desc" } });
+  const rule = await client.payrollRule.findFirst({ where: { organizationId: orgId, effectiveFrom: { lte: t }, ...notEndedBefore(t) }, orderBy: newestStartFirst() });
   if (!rule) return out;
   for (const f of fields) {
     const v = scalar((rule as unknown as Record<string, unknown>)[f.key]);

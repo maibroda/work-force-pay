@@ -2,6 +2,7 @@ import { randomUUID, createHash } from "node:crypto";
 import ExcelJS from "exceljs";
 import { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
+import { newestStartFirst } from "@/lib/dates";
 import { decryptBytes, DocumentKeyError, documentKey, encryptBytes } from "@/lib/document-crypto";
 import { csvField } from "@/lib/employee-import";
 import { DEFAULT_CALENDAR_RULE } from "@/lib/payroll-calendar";
@@ -71,7 +72,7 @@ export async function loadReference(orgId: string, tx: Tx = db): Promise<Referen
     tx.pensionFundAdministrator.findMany({ where: { organizationId: orgId, active: true }, select: { name: true } }),
     tx.salaryStructure.findMany({ where: { organizationId: orgId, clientId: { not: null }, categoryId: { not: null } }, select: { client: { select: { code: true } }, category: { select: { name: true } } } }),
     tx.payrollCalendarSetting.findUnique({ where: { organizationId: orgId }, select: { payDayOfMonth: true } }),
-    tx.payrollRule.findFirst({ where: { organizationId: orgId, effectiveFrom: { lte: new Date(`${today}T00:00:00Z`) }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: new Date(`${today}T00:00:00Z`) } }] }, orderBy: { effectiveFrom: "desc" }, select: { prorationBasis: true } }),
+    tx.payrollRule.findFirst({ where: { organizationId: orgId, effectiveFrom: { lte: new Date(`${today}T00:00:00Z`) }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: new Date(`${today}T00:00:00Z`) } }] }, orderBy: newestStartFirst(), select: { prorationBasis: true } }),
   ]);
   const accounts = new Map<string, string>();
   for (const e of employees) if (e.accountNumber) accounts.set(e.accountNumber, e.employeeNumber);

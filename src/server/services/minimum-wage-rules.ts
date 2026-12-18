@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { iso } from "@/lib/dates";
+import { iso, newestStartFirst } from "@/lib/dates";
 import { minimumWageFingerprint, type MinimumWageRuleInput } from "@/lib/minimum-wage";
 import { assessRules, releaseFactsOf, type InForceRule, type RuleVerdict } from "@/lib/rule-verification";
 import { db, type Tx } from "./_base";
@@ -41,6 +41,6 @@ export async function minimumWageRuleInForce(client: Tx | typeof db, orgId: stri
   return client.minimumWageRule.findFirst({
     where: { organizationId: orgId, effectiveFrom: { lte: date }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }] },
     include: { stateAmounts: true },
-    orderBy: { effectiveFrom: "desc" },
+    orderBy: newestStartFirst(),
   });
 }
