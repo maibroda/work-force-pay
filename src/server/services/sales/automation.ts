@@ -174,7 +174,7 @@ export async function scanQuietDeals(now = new Date(), opts: { orgId?: string } 
     const deals = await db.crmOpportunity.findMany({
       where: { organizationId: r.organizationId, pipelineId: r.pipelineId, status: "ACTIVE", stage: { stageType: "OPEN" }, lastActivityAt: { lt: new Date(now.getTime() - (r.quietDays ?? 0) * DAY) } },
       select: { id: true, lastActivityAt: true },
-      take: 500,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 500,
     });
     if (!deals.length) continue;
     const res = await db.crmAutomationRun.createMany({ data: deals.map((d) => ({ organizationId: r.organizationId, ruleId: r.id, opportunityId: d.id, entryKey: d.lastActivityAt.toISOString(), runAt: now })), skipDuplicates: true });

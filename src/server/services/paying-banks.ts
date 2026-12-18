@@ -15,6 +15,14 @@ import { logAudit } from "./audit";
 
 const BUILT_IN_LAYOUTS: Partial<Record<BuiltInListKey, PayingLayout>> = { ACCESS_BANK: ACCESS_BANK_LAYOUT, FIRST_BANK: FIRST_BANK_LAYOUT };
 
+/**
+ * The company's default paying bank. The service keeps one default per company, but the database does not forbid two; if two ever exist this is still the same bank every time: the OLDEST
+ * default, then the lower id (docs/plans/unordered-reads-fixes.md, answer 4). Null when none is marked. Used by the payment batches and the payment file, so both agree.
+ */
+export async function defaultPayingBank(orgId: string, client: Tx = db): Promise<{ id: string } | null> {
+  return client.payingBank.findFirst({ where: { organizationId: orgId, isDefault: true }, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+}
+
 const account = z.string().trim().regex(/^\d{10}$/, "The debit account number must be 10 digits.");
 
 function asLayout(json: unknown): PayingLayout | null {

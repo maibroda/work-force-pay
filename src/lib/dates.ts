@@ -38,6 +38,31 @@ export function isEffective(date: Date, from: Date, to?: Date | null): boolean {
   return from.getTime() <= date.getTime() && (!to || to.getTime() >= date.getTime());
 }
 
+/** What `latestStarting` needs to know about an effective-dated record. `createdAt` and `id` are optional only so older stand-in fixtures still work; stored records always have both. */
+export interface StartRow {
+  effectiveFrom: Date;
+  createdAt?: Date;
+  id?: string;
+}
+
+/**
+ * The ONE rule for which of two records applies when both are in force on a day (docs/plans/unordered-reads-fixes.md, the founder's answer 1, 2026-12-18): the one that STARTED later; if they
+ * start on the same day, the one ENTERED later (createdAt); if they were entered at the same moment, the higher id. Negative when `a` applies in preference to `b`. Never depends on the order
+ * the database returned the rows in.
+ */
+export function compareNewestStart(a: StartRow, b: StartRow): number {
+  return (
+    b.effectiveFrom.getTime() - a.effectiveFrom.getTime() ||
+    (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) ||
+    (b.id ?? "").localeCompare(a.id ?? "")
+  );
+}
+
+/** Of the records in force, the one that applies (see `compareNewestStart`), or null when there are none. Does not change the list it is given. */
+export function latestStarting<T extends StartRow>(rows: readonly T[]): T | null {
+  return [...rows].sort(compareNewestStart)[0] ?? null;
+}
+
 export function fmtDate(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const x = typeof date === "string" ? new Date(date) : date;

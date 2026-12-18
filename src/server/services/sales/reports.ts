@@ -73,14 +73,14 @@ async function stageRefs(orgId: string): Promise<StageRef[]> {
 const dealWhere = (ctx: Ctx) => ({ organizationId: ctx.orgId, status: "ACTIVE" as const, ...ownerFilter(ctx) });
 
 async function closedDeals(ctx: Ctx, s: ReturnType<typeof span>, newBusinessOnly = false): Promise<ClosedDeal[]> {
-  const rows = await db.crmOpportunity.findMany({ where: { ...dealWhere(ctx), stage: { stageType: { in: ["WON", "LOST"] } }, ...(newBusinessOnly ? { pipeline: { kind: "NEW_BUSINESS" } } : {}) }, include: { stage: { select: { stageType: true } } }, take: 20000 });
+  const rows = await db.crmOpportunity.findMany({ where: { ...dealWhere(ctx), stage: { stageType: { in: ["WON", "LOST"] } }, ...(newBusinessOnly ? { pipeline: { kind: "NEW_BUSINESS" } } : {}) }, include: { stage: { select: { stageType: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 20000 });
   return rows
     .map((o) => ({ id: o.id, outcome: o.stage.stageType as "WON" | "LOST", at: (o.stage.stageType === "WON" ? o.wonAt : o.lostAt) ?? o.stageEnteredAt, createdAt: o.createdAt, ownerName: o.ownerName, source: o.source, serviceType: o.serviceType, lostReason: o.lostReason, competitor: o.competitor, monthlyContractValue: o.monthlyContractValue, accountId: o.accountId }))
     .filter((d) => within(d.at, s));
 }
 
 async function caseRows(ctx: Ctx, where: object): Promise<CaseRow[]> {
-  const rows = await db.crmCase.findMany({ where: { organizationId: ctx.orgId, account: { ...ownerFilter(ctx) }, ...where }, include: { account: { select: { name: true } } }, take: 20000 });
+  const rows = await db.crmCase.findMany({ where: { organizationId: ctx.orgId, account: { ...ownerFilter(ctx) }, ...where }, include: { account: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 20000 });
   const beats = await db.beat.findMany({ where: { organizationId: ctx.orgId, id: { in: [...new Set(rows.map((r) => r.beatId).filter(Boolean) as string[])] } }, select: { id: true, name: true } });
   const site = new Map(beats.map((b) => [b.id, b.name]));
   return rows.map((c) => ({
@@ -102,7 +102,7 @@ async function build(ctx: Ctx, key: string, s: ReturnType<typeof span>, now: Dat
   switch (key) {
     case "pipeline":
     case "forecast": {
-      const rows = await db.crmOpportunity.findMany({ where: { ...dealWhere(ctx), stage: { stageType: "OPEN" }, ...(key === "pipeline" && s.filter ? { createdAt: s.filter } : {}), ...(key === "forecast" && s.filter ? { expectedCloseDate: s.filter } : {}) }, take: 20000 });
+      const rows = await db.crmOpportunity.findMany({ where: { ...dealWhere(ctx), stage: { stageType: "OPEN" }, ...(key === "pipeline" && s.filter ? { createdAt: s.filter } : {}), ...(key === "forecast" && s.filter ? { expectedCloseDate: s.filter } : {}) }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 20000 });
       const deals: OpenDeal[] = rows.map((o) => ({ id: o.id, stageId: o.stageId, monthlyContractValue: o.monthlyContractValue, probability: o.probability, expectedCloseDate: o.expectedCloseDate }));
       return key === "pipeline" ? funnelWidget(deals, await stageRefs(ctx.orgId)) : forecastWidget(deals);
     }
@@ -122,7 +122,7 @@ async function build(ctx: Ctx, key: string, s: ReturnType<typeof span>, now: Dat
       return activityWidget(rows.map((a) => ({ id: a.id, userName: a.createdBy, kind: a.kind, at: a.occurredAt })));
     }
     case "margins": {
-      const rows = await db.crmQuote.findMany({ where: { organizationId: ctx.orgId, status: { in: ["SENT", "ACCEPTED", "REJECTED"] }, opportunity: { ...ownerFilter(ctx) }, ...(s.filter ? { createdAt: s.filter } : {}) }, select: { id: true, marginBps: true, belowMinimum: true, belowMarginApproved: true }, take: 20000 });
+      const rows = await db.crmQuote.findMany({ where: { organizationId: ctx.orgId, status: { in: ["SENT", "ACCEPTED", "REJECTED"] }, opportunity: { ...ownerFilter(ctx) }, ...(s.filter ? { createdAt: s.filter } : {}) }, select: { id: true, marginBps: true, belowMinimum: true, belowMarginApproved: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 20000 });
       return marginWidget(rows);
     }
     case "health": {
@@ -133,7 +133,7 @@ async function build(ctx: Ctx, key: string, s: ReturnType<typeof span>, now: Dat
       const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
       const accounts = await db.crmAccount.findMany({ where: { organizationId: ctx.orgId, status: "ACTIVE", clientId: { not: null }, ...ownerFilter(ctx) }, select: { clientId: true, name: true } });
       const byClient = new Map(accounts.map((a) => [a.clientId as string, a.name]));
-      const contracts = await db.contract.findMany({ where: { organizationId: ctx.orgId, status: "ACTIVE", clientId: { in: [...byClient.keys()] }, endDate: { gte: today, lte: new Date(today.getTime() + 90 * DAY) } }, take: 5000 });
+      const contracts = await db.contract.findMany({ where: { organizationId: ctx.orgId, status: "ACTIVE", clientId: { in: [...byClient.keys()] }, endDate: { gte: today, lte: new Date(today.getTime() + 90 * DAY) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 5000 });
       const links = await db.crmRenewalLink.findMany({ where: { organizationId: ctx.orgId, contractId: { in: contracts.map((c) => c.id) } } });
       const opps = await db.crmOpportunity.findMany({ where: { id: { in: links.map((l) => l.opportunityId) } }, select: { id: true, status: true, stage: { select: { name: true, stageType: true } } } });
       const state = (contractId: string) => {

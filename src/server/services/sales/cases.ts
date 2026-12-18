@@ -314,7 +314,7 @@ async function tell(orgId: string, people: Array<{ id: string; email: string }>,
  */
 export async function runCaseSlaJob(now = new Date(), opts: { orgId?: string } = {}) {
   const out = { warned: 0, breached: 0, escalated: 0 };
-  const found = await db.crmCase.findMany({ where: { status: "OPEN", ...(opts.orgId ? { organizationId: opts.orgId } : {}), OR: [{ firstResponseDueAt: { not: null } }, { resolutionDueAt: { not: null } }] }, take: 2000 });
+  const found = await db.crmCase.findMany({ where: { status: "OPEN", ...(opts.orgId ? { organizationId: opts.orgId } : {}), OR: [{ firstResponseDueAt: { not: null } }, { resolutionDueAt: { not: null } }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 2000 });
   const allowed = new Set(await entitledOrgs([...new Set(found.map((c) => c.organizationId))], "sales-cases")); // a company whose module is enforced and was not bought is skipped
   const open = found.filter((c) => allowed.has(c.organizationId));
   for (const c of open) {
@@ -363,7 +363,7 @@ export async function runRenewalsJob(now = new Date(), opts: { orgId?: string } 
   const settings = enabled.filter((s) => allowed.has(s.organizationId));
   const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
   for (const s of settings) {
-    const contracts = await db.contract.findMany({ where: { organizationId: s.organizationId, status: "ACTIVE", endDate: { gte: today, lte: new Date(today.getTime() + s.renewalWindowDays * DAY) } }, take: 500 });
+    const contracts = await db.contract.findMany({ where: { organizationId: s.organizationId, status: "ACTIVE", endDate: { gte: today, lte: new Date(today.getTime() + s.renewalWindowDays * DAY) } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 500 });
     for (const k of contracts) {
       if (await db.crmRenewalLink.findUnique({ where: { contractId: k.id } })) { out.alreadyOpen++; continue; }
       const account = await db.crmAccount.findFirst({ where: { organizationId: s.organizationId, clientId: k.clientId, status: "ACTIVE" }, orderBy: { createdAt: "asc" } });

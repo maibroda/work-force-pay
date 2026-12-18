@@ -218,7 +218,7 @@ export async function timeline(ctx: Ctx, t: Target, opts: { types?: TimelineType
     db.crmActivity.findMany({ where: { organizationId: org, ...activityWhere }, orderBy: [{ occurredAt: "desc" }, { id: "desc" }], take: 500 }),
     dealIds.length ? db.crmStageHistory.findMany({ where: { organizationId: org, opportunityId: { in: dealIds } }, orderBy: { changedAt: "desc" }, take: 500 }) : [],
     dealIds.length ? db.crmQuote.findMany({ where: { organizationId: org, opportunityId: { in: dealIds } } }) : [],
-    dealIds.length ? db.crmHandoverEvent.findMany({ where: { organizationId: org, handover: { opportunityId: { in: dealIds } } }, include: { handover: { select: { number: true } } }, take: 500 }) : [],
+    dealIds.length ? db.crmHandoverEvent.findMany({ where: { organizationId: org, handover: { opportunityId: { in: dealIds } } }, include: { handover: { select: { number: true } } }, orderBy: [{ at: "asc" }, { id: "asc" }], take: 500 }) : [],
     leadId || contactIds.length ? db.crmConsent.findMany({ where: { organizationId: org, ...(leadId ? { leadId } : { contactId: { in: contactIds } }) }, orderBy: { seq: "desc" }, take: 500 }) : [],
     t.accountId || t.contactId ? db.crmCaseEvent.findMany({ where: { organizationId: org, case: t.accountId ? { accountId: t.accountId } : { contactId: t.contactId } }, include: { case: { select: { number: true, priority: true } } }, orderBy: { at: "desc" }, take: 500 }) : [],
   ]);
@@ -337,7 +337,7 @@ const taskInclude = { lead: { select: { id: true, companyName: true } }, account
 export async function myTasks(ctx: Ctx, opts: { scope?: "mine" | "all"; now?: Date } = {}) {
   await requireSales(ctx, "sales.view");
   if (opts.scope === "all" && !isManager(ctx)) throw new BusinessError("Only a sales manager can see everyone's tasks.");
-  const rows = await db.crmTask.findMany({ where: { organizationId: ctx.orgId, status: "OPEN", ...(opts.scope === "all" ? ownerFilter(ctx) : { ownerUserId: ctx.userId }) }, include: taskInclude, take: 1000 });
+  const rows = await db.crmTask.findMany({ where: { organizationId: ctx.orgId, status: "OPEN", ...(opts.scope === "all" ? ownerFilter(ctx) : { ownerUserId: ctx.userId }) }, include: taskInclude, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 1000 });
   return groupTasks(rows, opts.now ?? new Date());
 }
 

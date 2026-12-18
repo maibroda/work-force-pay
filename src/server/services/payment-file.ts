@@ -16,7 +16,7 @@ import { buildPaymentRows, type PaymentLine } from "@/lib/payment-file";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { assertNotDemo } from "./demo-guard";
-import { payingBankForFile } from "./paying-banks";
+import { defaultPayingBank, payingBankForFile } from "./paying-banks";
 import { isRunFrom } from "@/lib/run-status";
 
 // ─────────────────────────────── Bank codes ───────────────────────────────
@@ -89,7 +89,7 @@ export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { paying
   if (!allTxns.length) throw new BusinessError("Create the payment batches for this payroll first.");
   // one payroll may be paid from several banks: each payment says which (fixed when the batches were made); an older one with none follows the default bank
   const payingNames = new Map((await db.payingBank.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, name: true, isDefault: true } })).map((b) => [b.id, b]));
-  const defaultId = [...payingNames.values()].find((b) => b.isDefault)?.id ?? null;
+  const defaultId = (await defaultPayingBank(ctx.orgId))?.id ?? null;
   const bankOf = (t: { payingBankId: string | null }) => t.payingBankId ?? defaultId;
   const groups = new Map<string | null, { count: number; amounts: number[] }>();
   for (const t of allTxns) {

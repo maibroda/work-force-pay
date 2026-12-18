@@ -23,6 +23,8 @@ export async function loadWageFloorReference(orgId: string, tx: Tx | typeof db =
     tx.contractRate.findMany({
       where: { organizationId: orgId },
       select: {
+        id: true,
+        createdAt: true,
         agreedRate: true,
         operativeSharePct: true,
         effectiveFrom: true,
@@ -52,6 +54,8 @@ export async function loadWageFloorReference(orgId: string, tx: Tx | typeof db =
       sharePct: (r.operativeSharePct ?? r.contract.operativeSharePct).toFixed(2),
       effectiveFrom: iso(r.effectiveFrom),
       effectiveTo: r.effectiveTo ? iso(r.effectiveTo) : null,
+      enteredAt: r.createdAt.toISOString(),
+      id: r.id,
     })),
     categoryCodes: new Map(categories.map((c) => [c.name.trim().toLowerCase(), c.code])),
     siteStates: new Map(beats.map((b) => [b.code.toUpperCase(), b.state])),

@@ -1,6 +1,7 @@
 "use server";
 import { actFor } from "./_run";
 import * as svc from "@/server/services/attendance-approval";
+import { approveWaitingMessage } from "@/lib/attendance-approval-message";
 const act = actFor("attendance-approval.ts");
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -23,8 +24,7 @@ export async function approveWaitingAttendanceAction(f: { from: string; to: stri
     "attendance.approve",
     async (ctx) => {
       const r = await svc.approveWaiting(ctx, f);
-      const left = [r.skippedOwn ? `${r.skippedOwn} you recorded yourself` : "", r.skippedLocked ? `${r.skippedLocked} in a month whose payroll is closed` : ""].filter(Boolean);
-      return { message: `${r.approved} ${plural(r.approved, "day", "days")} approved${left.length ? `; left waiting: ${left.join(" and ")}` : ""}.` };
+      return { message: approveWaitingMessage(r) };
     },
     ["/operations", "/payroll"],
   );
