@@ -78,7 +78,7 @@ export async function recordSickSpell(ctx: Ctx, raw: z.input<typeof sickSpellSch
   return db.$transaction(async (tx) => {
     const policy = await getLeavePolicy(ctx.orgId, tx);
     if (policy.sickDaysPerYear <= 0) throw new BusinessError("Paid sick leave is not set up for this company: HR sets the paid sick days a year in the leave policy.");
-    const comp = await tx.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId, status: "APPROVED", effectiveFrom: { lte: end } }, select: { type: true, effectiveFrom: true, status: true } });
+    const comp = await tx.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId, status: "APPROVED", effectiveFrom: { lte: end } }, select: { type: true, effectiveFrom: true, status: true, createdAt: true, id: true } });
     if (compensationTypeOn(comp, start) !== "HOURLY") throw new BusinessError("Paid sick leave is for staff paid by the hour: this person is paid monthly on those dates.");
     const cycle = sickCycleFor(emp.employmentDate, start, policy.eligibilityMonths);
     if (!cycle) {
@@ -244,7 +244,7 @@ export async function mySickLeave(ctx: Ctx) {
   if (!emp) return null;
   const policy = await getLeavePolicy(ctx.orgId);
   const today = d(iso(new Date()));
-  const comp = await db.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId: emp.id, status: "APPROVED", effectiveFrom: { lte: today } }, select: { type: true, effectiveFrom: true, status: true } });
+  const comp = await db.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId: emp.id, status: "APPROVED", effectiveFrom: { lte: today } }, select: { type: true, effectiveFrom: true, status: true, createdAt: true, id: true } });
   const none = { show: false, entitled: policy.sickDaysPerYear, balance: null, spells: [] as Awaited<ReturnType<typeof listSickSpells>>, certificates: [] as Awaited<ReturnType<typeof listMedicalCertificates>> };
   if (policy.sickDaysPerYear <= 0 || compensationTypeOn(comp, today) !== "HOURLY") return none;
   const [balance, spells, certificates] = await Promise.all([sickLeaveBalance(ctx, emp.id), listSickSpells(ctx, { employeeId: emp.id }), listMedicalCertificates(ctx, { ownOnly: true })]);

@@ -30,11 +30,13 @@ export const taxCodeSchema = z.object({
 });
 export type TaxCodeInput = z.input<typeof taxCodeSchema>;
 
-const rowOf = (r: { ratePct: unknown; effectiveFrom: Date; effectiveTo: Date | null; status: string }): RateRow => ({
+const rowOf = (r: { ratePct: unknown; effectiveFrom: Date; effectiveTo: Date | null; status: string; createdAt?: Date; id?: string }): RateRow => ({
   ratePct: num(r.ratePct),
   effectiveFrom: r.effectiveFrom,
   effectiveTo: r.effectiveTo,
   status: r.status as RateStatus,
+  createdAt: r.createdAt,
+  id: r.id,
 });
 
 async function loadCode(ctx: Ctx, tx: Tx, id: string) {

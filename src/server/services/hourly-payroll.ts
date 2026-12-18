@@ -49,13 +49,13 @@ export async function loadHourlyForPeriod(tx: Tx, orgId: string, start: Date, en
   const until = new Date(parseWatLocal(`${iso(end)}T00:00`).getTime() + 86_400_000);
   const [rates, comp, waiting, approvedEntries, beats] = await Promise.all([
     loadApprovedHourlyRates(tx, orgId, start, end),
-    tx.employeeCompensationType.findMany({ where: { organizationId: orgId, status: "APPROVED", effectiveFrom: { lte: end } }, select: { employeeId: true, type: true, effectiveFrom: true, status: true } }),
+    tx.employeeCompensationType.findMany({ where: { organizationId: orgId, status: "APPROVED", effectiveFrom: { lte: end } }, select: { employeeId: true, type: true, effectiveFrom: true, status: true, createdAt: true, id: true } }),
     tx.timeEntry.findMany({ where: { organizationId: orgId, status: { in: ["DRAFT", "SUBMITTED"] }, clockIn: { gte: from, lt: until } }, select: { employeeId: true, clockIn: true, clockOut: true } }),
     entryIds.length ? tx.timeEntry.findMany({ where: { organizationId: orgId, id: { in: entryIds } }, select: { employeeId: true, calendarConfirmed: true, placeState: true } }) : Promise.resolve([]),
     beatIds.length ? tx.beat.findMany({ where: { organizationId: orgId, id: { in: beatIds } }, select: { id: true, name: true, client: { select: { name: true } } } }) : Promise.resolve([]),
   ]);
   const compByEmp = new Map<string, CompensationRow[]>();
-  for (const c of comp) compByEmp.set(c.employeeId, [...(compByEmp.get(c.employeeId) ?? []), { type: c.type, effectiveFrom: c.effectiveFrom, status: c.status }]);
+  for (const c of comp) compByEmp.set(c.employeeId, [...(compByEmp.get(c.employeeId) ?? []), { type: c.type, effectiveFrom: c.effectiveFrom, status: c.status, createdAt: c.createdAt, id: c.id }]);
   const waitingByEmp = new Map<string, { shifts: number; minutes: number }>();
   for (const w of waiting) {
     const cur = waitingByEmp.get(w.employeeId) ?? { shifts: 0, minutes: 0 };

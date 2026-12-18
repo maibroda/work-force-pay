@@ -305,7 +305,7 @@ export async function cancelCompensationType(ctx: Ctx, id: string) {
 export async function compensationTypeFor(ctx: Ctx, employeeId: string, date: Date): Promise<CompensationKind> {
   assertCan(ctx, "payroll.view");
   await assertOn(ctx);
-  const rows = await db.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId, status: "APPROVED" }, select: { type: true, effectiveFrom: true, status: true } });
+  const rows = await db.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId, status: "APPROVED" }, select: { type: true, effectiveFrom: true, status: true, createdAt: true, id: true } });
   return compensationTypeOn(rows, date);
 }
 

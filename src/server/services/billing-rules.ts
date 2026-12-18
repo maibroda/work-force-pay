@@ -21,7 +21,7 @@ import { DEFAULT_TREATMENT, ruleOn, ruleProblems, type BillingBase, type RuleRow
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 
-const rowOf = (r: { directPct: unknown; indirectPct: unknown; vatBase: string; whtBase: string; effectiveFrom: Date; effectiveTo: Date | null; status: string }): RuleRow => ({
+const rowOf = (r: { directPct: unknown; indirectPct: unknown; vatBase: string; whtBase: string; effectiveFrom: Date; effectiveTo: Date | null; status: string; createdAt?: Date; id?: string }): RuleRow => ({
   directPct: num(r.directPct),
   indirectPct: num(r.indirectPct),
   vatBase: r.vatBase as BillingBase,
@@ -29,6 +29,8 @@ const rowOf = (r: { directPct: unknown; indirectPct: unknown; vatBase: string; w
   effectiveFrom: r.effectiveFrom,
   effectiveTo: r.effectiveTo,
   status: r.status as RuleStatus,
+  createdAt: r.createdAt,
+  id: r.id,
 });
 
 // ───────────────────────────── Service types ─────────────────────────────

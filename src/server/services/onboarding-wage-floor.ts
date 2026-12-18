@@ -41,7 +41,7 @@ export async function loadWageFloorReference(orgId: string, tx: Tx | typeof db =
   for (const row of ruleRows) {
     // a company with no bureau has no library to verify against, so its figure is unverified; the sentence says so
     const verified = org.bureauOrganizationId ? (await minimumWageVerdictFor(tx, org.bureauOrganizationId, row)).verified : false;
-    rules.push({ effectiveFrom: iso(row.effectiveFrom), effectiveTo: row.effectiveTo ? iso(row.effectiveTo) : null, rule: minimumWageRuleToInput(row), verified });
+    rules.push({ effectiveFrom: iso(row.effectiveFrom), effectiveTo: row.effectiveTo ? iso(row.effectiveTo) : null, enteredAt: row.createdAt.toISOString(), id: row.id, rule: minimumWageRuleToInput(row), verified });
   }
   return {
     applies: true,

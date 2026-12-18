@@ -6,6 +6,8 @@
  * keeps what it used, so a change of rate never touches an invoice already issued.
  */
 
+import { latestStarting } from "./dates";
+
 export type TaxType = "VAT" | "WHT";
 export type RateStatus = "PENDING" | "APPROVED" | "REJECTED";
 
@@ -18,14 +20,15 @@ export interface RateRow {
   effectiveFrom: Date;
   effectiveTo: Date | null;
   status: RateStatus;
+  /** When the rate was entered, and its id: they decide between two rates that start the same day (the one entered last applies). Optional so older stand-in data still works. */
+  createdAt?: Date;
+  id?: string;
 }
 
 /** The approved rate in force on a date, or null when none is. A proposal that hasn't been approved never applies. */
 export function rateOn<T extends RateRow>(rates: T[], date: Date): T | null {
-  const hit = rates
-    .filter((r) => r.status === "APPROVED" && r.effectiveFrom <= date && (!r.effectiveTo || r.effectiveTo >= date))
-    .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
-  return hit[0] ?? null;
+  // the one that started latest; on the same start date the one entered last (src/lib/dates.ts, docs/plans/version-tables-ties.md)
+  return latestStarting(rates.filter((r) => r.status === "APPROVED" && r.effectiveFrom <= date && (!r.effectiveTo || r.effectiveTo >= date)));
 }
 
 const day = (x: Date) => x.toISOString().slice(0, 10);

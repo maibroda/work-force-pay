@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { latestStarting } from "./dates";
 import { MoneyError, sumKobo, toKobo, type Kobo } from "./money-exact";
 import { normaliseState } from "./nigeria-states";
 import { isIsoDate } from "./pay-rate";
@@ -136,8 +137,13 @@ export function countedPayKobo(components: ReadonlyArray<{ code: string; kobo: K
 /** Whether pay is below the floor: strictly, so pay exactly equal to the floor is not below it. */
 export const isBelowFloor = (pay: Kobo, floor: Kobo): boolean => pay < floor;
 
-/** The version in force on a date (YYYY-MM-DD): the one that started latest on or before the day and has not ended before it. The last day counts. Null when there is none. */
-export function ruleInForceOn<T extends { effectiveFrom: string; effectiveTo: string | null }>(rules: readonly T[], date: string): T | null {
-  const live = rules.filter((r) => r.effectiveFrom <= date && (r.effectiveTo === null || r.effectiveTo >= date));
-  return live.sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0] ?? null;
+/**
+ * The version in force on a date (YYYY-MM-DD): the one that started latest on or before the day and has not ended before it. The last day counts. If two started the same day, the one entered last
+ * (`enteredAt`, an ISO timestamp), then the higher id. Null when there is none.
+ */
+export function ruleInForceOn<T extends { effectiveFrom: string; effectiveTo: string | null; enteredAt?: string; id?: string }>(rules: readonly T[], date: string): T | null {
+  const live = rules
+    .filter((r) => r.effectiveFrom <= date && (r.effectiveTo === null || r.effectiveTo >= date))
+    .map((r) => ({ r, effectiveFrom: new Date(`${r.effectiveFrom}T00:00:00Z`), createdAt: r.enteredAt ? new Date(r.enteredAt) : undefined, id: r.id }));
+  return latestStarting(live)?.r ?? null;
 }
