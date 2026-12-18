@@ -6,6 +6,7 @@ import { totalOf } from "@/lib/payroll/pay-inputs";
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
 import { assertNotDemo } from "./demo-guard";
+import { defaultPayingBank } from "./paying-banks";
 import { nextNumber } from "./numbering";
 import { EMPLOYER_COST_FIELDS, type EmployerCostField } from "./reports";
 import { isRunFrom } from "@/lib/run-status";
@@ -46,7 +47,7 @@ export async function createPaymentBatches(ctx: Ctx, runId: string) {
   await raiseHolds(ctx, runId, await payableLinesOf(db, ctx.orgId, runId));
   const records = await db.payrollRecord.findMany({ where: { runId, netPay: { gt: 0 } } });
   // who each person is paid from is fixed now: their own paying bank, or the organization's default (docs/plans/paying-bank-files.md)
-  const defaultBank = await db.payingBank.findFirst({ where: { organizationId: ctx.orgId, isDefault: true }, select: { id: true } });
+  const defaultBank = await defaultPayingBank(ctx.orgId);
   const own = new Map((await db.employee.findMany({ where: { id: { in: records.map((r) => r.employeeId) }, organizationId: ctx.orgId }, select: { id: true, payingBankId: true } })).map((e) => [e.id, e.payingBankId]));
   const byBank = new Map<string, typeof records>();
   for (const r of records)

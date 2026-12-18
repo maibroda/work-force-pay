@@ -79,7 +79,7 @@ async function runFindingRows(ctx: Ctx): Promise<ProblemRow[]> {
   const issues = await db.payrollValidationIssue.findMany({
     where: { organizationId: ctx.orgId, resolved: false, overridden: false, policyRef: null, run: { status: { in: runStatusesBefore("APPROVED") } } },
     select: { code: true, severity: true, employeeId: true, requiresExplanation: true, explanation: true, runId: true, run: { select: { runNumber: true, periodId: true, period: { select: { name: true } } } } },
-    take: CAP,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: CAP,
   });
   const groups = new Map<string, { rows: typeof issues; group: ProblemGroup }>();
   for (const i of issues) {
@@ -113,7 +113,7 @@ async function reconciliationRows(ctx: Ctx): Promise<ProblemRow[]> {
   const open = await db.reconciliationFinding.findMany({
     where: { organizationId: ctx.orgId, status: "OPEN" },
     select: { runId: true, run: { select: { runNumber: true, period: { select: { name: true } } } } },
-    take: CAP,
+    orderBy: [{ raisedAt: "asc" }, { id: "asc" }], take: CAP,
   });
   const byRun = new Map<string, { n: number; label: string }>();
   for (const f of open) byRun.set(f.runId, { n: (byRun.get(f.runId)?.n ?? 0) + 1, label: `${f.run.period.name}, run ${f.run.runNumber}.` });
@@ -133,7 +133,7 @@ async function reconciliationRows(ctx: Ctx): Promise<ProblemRow[]> {
 }
 
 async function inputIssueRows(ctx: Ctx): Promise<ProblemRow[]> {
-  const open = await db.payrollInputIssue.findMany({ where: { organizationId: ctx.orgId, status: "OPEN" }, select: { periodId: true, period: { select: { name: true } } }, take: CAP });
+  const open = await db.payrollInputIssue.findMany({ where: { organizationId: ctx.orgId, status: "OPEN" }, select: { periodId: true, period: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: CAP });
   const byPeriod = new Map<string, { n: number; name: string }>();
   for (const i of open) byPeriod.set(i.periodId, { n: (byPeriod.get(i.periodId)?.n ?? 0) + 1, name: i.period.name });
   return [...byPeriod].map(([periodId, v]): ProblemRow => ({
