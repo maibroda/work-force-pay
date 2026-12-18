@@ -2,6 +2,17 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch ordering-fixes (not yet merged, NO migration): database row order no longer decides rates, bulk approval or capped reads (plan docs/plans/unordered-reads-fixes.md)
+
+**What changed for you.** Three places where the answer used to depend on the order the database happened to return rows in now give the same answer every time.
+- **Two rates that start on the same day.** For a contract rate, a person's own pay rate or a salary override, the one that started latest still applies; if two start on the same day, **the one entered last applies** (then the higher id). Before, the database decided. Entering rates is unchanged, and a same-day correction now simply works. **No figure changes unless two rates really do share a start date**: then the one entered last is used from the next calculation. Runs already calculated and locked are not touched.
+- **The onboarding wage warning** now judges that same rate. Before, on a tie it used the lower amount, so it could judge a different rate from the one payroll pays.
+- **Approve everything waiting (attendance).** It used to read at most 5,000 waiting days and say "approved N" without saying more were waiting. It now works through the waiting days in a fixed order (date, then id) in batches of 5,000 until none are left. Each day follows the same rules as before (never your own days, never a month whose payroll is closed), and each batch has its own audit entry. If a very large approval reaches its safety limit (40 batches, 200,000 days) it says how many days it did not reach, and running it again carries on.
+- **Capped reads.** 20 other reads that take only a limited number of rows (three on the People pages, 17 in the sales module, which is off by default) now take them oldest first, so the same rows are chosen every time. The default paying bank is now the oldest one marked as default if two ever exist.
+- **A guard test** fails if a new database read takes a limited number of rows without an order.
+- **Not changed:** tax, pension, payroll, billing and minimum wage versions (same pattern, left for their own plan, as you decided); the sales jobs that may keep taking the same first rows (a finding for that module).
+- **Database:** no migration, no new permission, no setting.
+
 ## Branch onboarding-3b3-staff-checks (not yet merged, NO migration): two more checks on the bulk onboarding workbook's GUARDS sheet (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, first part)
 
 **What changed for you.** When a workbook is checked, two more things are caught before anything is posted. Nothing is posted by this change, and no pay figure changes.
