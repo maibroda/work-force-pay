@@ -19,13 +19,15 @@ import type { Ctx } from "@/lib/auth/context";
 import { addDays, d, iso } from "@/lib/dates";
 import { num, round2 } from "@/lib/money";
 import { koboFromNaira } from "@/lib/money-exact";
+import { watDate } from "@/lib/payroll/hourly";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { nextNumber } from "./numbering";
-import { payrollByContractAndCategory } from "./reports";
+import { payrollByContractAndCategory, type ContractLine } from "./reports";
 import { postArDeduction, postArInvoice, postArInvoiceCancellation, postArReceipt } from "./gl-posting";
 import { recordInvoiceTax, resolveTax, reverseInvoiceTax, type ResolvedTax, type TaxGroup } from "./tax-engine";
 import { resolveBilling } from "./billing-rules";
+import { payrollBillingPreview } from "./payroll";
 import { amountDue, effectiveTotal } from "@/lib/notes";
 import { splitCharge, taxableOf, type BillingBase, type RuleSource } from "@/lib/billing-rules";
 import { isRunFrom, runStatusesFrom } from "@/lib/run-status";
@@ -133,6 +135,30 @@ export async function planInvoices(ctx: Ctx, tx: Tx, runId: string, opts: Genera
   );
   const contractLines = billable.filter((c) => !onAttendance.has(c.contractId) && !billedFromAttendance.has(c.contractId));
   if (!contractLines.length) throw new BusinessError("Every billable contract on this payroll run is invoiced from locked attendance, so there is nothing to invoice from the payroll.");
+  const invoiceDate = run.period.endDate;
+  const dueDate = addDays(invoiceDate, DEFAULT_PAYMENT_TERMS_DAYS);
+  const { plans, rules } = await planFromContractLines(ctx, tx, contractLines, opts, typedSplit, invoiceDate);
+  return {
+    run: { id: run.id, periodId: run.periodId, runNumber: run.runNumber, period: { name: run.period.name, endDate: run.period.endDate } },
+    invoiceDate,
+    dueDate,
+    plans,
+    typedSplit,
+    audit: {
+      period: run.period.name,
+      typedSplit,
+      typedVatPct: opts.vatPct ?? null,
+      typedWhtPct: opts.whtPct ?? null,
+      rules,
+    },
+  };
+}
+
+/**
+ * From the billable contract lines (revenue per contract and category) to the invoices: one per client, each contract under its billing rule, the direct and indirect split, and the tax at the rates in force on
+ * the invoice date. Nothing is saved. The lines come from a saved payroll run (planInvoices) or from the payroll billing preview (an invoice from locked attendance, E3b); the working is the same.
+ */
+async function planFromContractLines(ctx: Ctx, tx: Tx, contractLines: ContractLine[], opts: GenerateInvoicesOptions, typedSplit: { directPct: number; indirectPct: number } | null, invoiceDate: Date) {
   const byClient = new Map<string, { clientName: string; contracts: typeof contractLines }>();
   for (const c of contractLines) {
     const g = byClient.get(c.clientId) ?? { clientName: c.clientName, contracts: [] };
@@ -140,8 +166,6 @@ export async function planInvoices(ctx: Ctx, tx: Tx, runId: string, opts: Genera
     byClient.set(c.clientId, g);
   }
 
-  const invoiceDate = run.period.endDate;
-  const dueDate = addDays(invoiceDate, DEFAULT_PAYMENT_TERMS_DAYS);
   // How each contract is billed on the invoice date: its rule, with the tax rates in force that day (or typed for this run).
   const contractRows = await tx.contract.findMany({ where: { id: { in: contractLines.map((c) => c.contractId) } }, select: { id: true, serviceTypeId: true } });
   const rules = await resolveBilling(tx, ctx.orgId, contractRows, invoiceDate);
@@ -241,20 +265,7 @@ export async function planInvoices(ctx: Ctx, tx: Tx, runId: string, opts: Genera
       },
     });
   }
-  return {
-    run: { id: run.id, periodId: run.periodId, runNumber: run.runNumber, period: { name: run.period.name, endDate: run.period.endDate } },
-    invoiceDate,
-    dueDate,
-    plans,
-    typedSplit,
-    audit: {
-      period: run.period.name,
-      typedSplit,
-      typedVatPct: opts.vatPct ?? null,
-      typedWhtPct: opts.whtPct ?? null,
-      rules: [...how.entries()].map(([contractId, h]) => ({ contractId, source: h.source, ruleId: h.ruleId, directPct: h.directPct, vat: h.vat.source, wht: h.wht.source })),
-    },
-  };
+  return { plans, rules: [...how.entries()].map(([contractId, h]) => ({ contractId, source: h.source, ruleId: h.ruleId, directPct: h.directPct, vat: h.vat.source, wht: h.wht.source })) };
 }
 
 /** Whether invoices are generated as drafts that a second person approves before they post. */
@@ -455,6 +466,165 @@ export async function createManualInvoice(ctx: Ctx, raw: ManualInvoiceInput) {
     );
     return inv;
   });
+}
+
+// ───────────────────────────── An invoice from locked attendance (E3b) ─────────────────────────────
+
+export const attendanceInvoiceSchema = z.object({
+  clientId: z.string({ message: "Choose the client." }).min(1, "Choose the client."),
+  month: z.string({ message: "Choose the month." }).regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose the month as year and month, for example 2026-10."),
+  /** Blank: the last day of the month. */
+  invoiceDate: z.string().optional(),
+  vatPct: z.number().min(0, "VAT % cannot be negative.").max(100, "VAT % cannot be more than 100.").optional(),
+  whtPct: z.number().min(0, "WHT % cannot be negative.").max(100, "WHT % cannot be more than 100.").optional(),
+});
+export type AttendanceInvoiceInput = z.input<typeof attendanceInvoiceSchema>;
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthName = (m: string) => `${MONTH_NAMES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+
+function parseAttendanceInvoice(raw: AttendanceInvoiceInput) {
+  const parsed = attendanceInvoiceSchema.safeParse(raw);
+  if (!parsed.success) throw new BusinessError(parsed.error.issues[0]?.message ?? "The invoice is not complete.");
+  return parsed.data;
+}
+
+/**
+ * The cheap checks that decide whether a client's month may be invoiced from attendance, read from `t` so they can be repeated inside the saving transaction. In the order a person would fix them: the month is
+ * over, the date is sensible, the client is theirs, its attendance is locked, a contract is set to invoice on attendance, the payroll period exists, and the month is not already invoiced.
+ */
+async function checkAttendanceInvoice(ctx: Ctx, t: Tx, v: z.output<typeof attendanceInvoiceSchema>) {
+  const label = monthName(v.month);
+  const monthStart = d(`${v.month}-01`);
+  const monthEnd = new Date(Date.UTC(Number(v.month.slice(0, 4)), Number(v.month.slice(5, 7)), 0));
+  if (iso(monthEnd) >= watDate(new Date())) throw new BusinessError(`${label} has not finished yet, so it cannot be invoiced from attendance.`);
+  let invoiceDate = monthEnd;
+  if (v.invoiceDate) {
+    const typed = d(v.invoiceDate);
+    if (Number.isNaN(typed.getTime()) || iso(typed) !== v.invoiceDate) throw new BusinessError("Invoice date must be a date like 2026-11-05.");
+    if (iso(typed) < iso(monthEnd)) throw new BusinessError(`The invoice date can be the last day of the month or later, not before ${iso(monthEnd)}.`);
+    invoiceDate = typed;
+  }
+  const client = await t.client.findFirst({ where: { id: v.clientId, organizationId: ctx.orgId }, select: { id: true, name: true } });
+  if (!client) throw new BusinessError("Client not found.");
+  const lock = await t.attendancePeriodLock.findFirst({ where: { organizationId: ctx.orgId, clientId: client.id, month: monthStart, releasedAt: null }, select: { id: true } });
+  if (!lock) throw new BusinessError(`${client.name}'s attendance for ${label} is not locked. Lock it first (Operations, attendance lock), so the days cannot change after the invoice is made.`);
+  const contracts = await t.contract.findMany({ where: { organizationId: ctx.orgId, clientId: client.id, invoiceBasis: "ATTENDANCE_LOCKED" }, select: { id: true } });
+  if (!contracts.length) throw new BusinessError(`No contract of ${client.name} is invoiced from locked attendance. Switch a contract's invoice basis on the Contracts page first.`);
+  const period = await t.payrollPeriod.findFirst({ where: { organizationId: ctx.orgId, year: Number(v.month.slice(0, 4)), month: Number(v.month.slice(5, 7)) }, select: { id: true, name: true } });
+  if (!period) throw new BusinessError(`There is no payroll period for ${label} yet. Create it under Payroll first: the amounts are worked out with the payroll rules.`);
+  const existing = await t.clientInvoice.findFirst({ where: { organizationId: ctx.orgId, clientId: client.id, source: "ATTENDANCE", billingMonth: monthStart, status: { not: "CANCELLED" } }, select: { invoiceNumber: true } });
+  if (existing) throw new BusinessError(`An invoice from attendance for ${client.name} for ${label} already exists (${existing.invoiceNumber}). Cancel it first to make another.`);
+  return { label, monthStart, monthEnd, invoiceDate, dueDate: addDays(invoiceDate, DEFAULT_PAYMENT_TERMS_DAYS), client, contractIds: new Set(contracts.map((c) => c.id)), period };
+}
+
+/** Stage one: the checks, then payroll's own calculation of what the client would be billed (the slow part, so it is done before the saving transaction opens). */
+async function prepareAttendanceInvoice(ctx: Ctx, v: z.output<typeof attendanceInvoiceSchema>) {
+  const c = await checkAttendanceInvoice(ctx, db, v);
+  const preview = await payrollBillingPreview(ctx, c.period.id, c.client.id);
+  if (preview.blocking.length)
+    throw new BusinessError(`The amounts for ${c.client.name} for ${c.label} cannot be trusted yet: ${preview.blocking[0]}${preview.blocking.length > 1 ? ` (and ${preview.blocking.length - 1} more)` : ""}`);
+  const onAttendance = preview.contracts.filter((l) => c.contractIds.has(l.contractId) && l.revenue > 0);
+  // a contract the payroll already billed for this month is not billed again
+  const billedByPayroll = new Set(
+    (
+      await db.clientInvoiceLine.findMany({
+        where: { contractId: { in: onAttendance.map((l) => l.contractId) }, invoice: { organizationId: ctx.orgId, source: "PAYROLL_RUN", periodId: c.period.id, status: { not: "CANCELLED" } } },
+        select: { contractId: true },
+      })
+    ).map((l) => l.contractId),
+  );
+  const lines = onAttendance.filter((l) => !billedByPayroll.has(l.contractId));
+  if (!lines.length)
+    throw new BusinessError(
+      onAttendance.length
+        ? `${c.client.name}'s contracts invoiced from attendance were already billed by a payroll invoice for ${c.label}, so there is nothing left to bill.`
+        : `Nothing to bill for ${c.client.name} for ${c.label}: no charges were worked out from the attendance recorded.`,
+    );
+  return { lines, skippedContractIds: onAttendance.filter((l) => billedByPayroll.has(l.contractId)).map((l) => l.contractId) };
+}
+
+/** Stage two: the checks again (inside the saving transaction), and the invoice worked out exactly as a payroll invoice is. Nothing is saved here. */
+async function planAttendanceInvoice(ctx: Ctx, tx: Tx, v: z.output<typeof attendanceInvoiceSchema>, prepared: Awaited<ReturnType<typeof prepareAttendanceInvoice>>) {
+  const c = await checkAttendanceInvoice(ctx, tx, v);
+  const { plans, rules } = await planFromContractLines(ctx, tx, prepared.lines, { vatPct: v.vatPct, whtPct: v.whtPct }, null, c.invoiceDate);
+  return { c, plan: plans[0], rules };
+}
+
+/** What the invoice from locked attendance would be, worked out in full and saved nowhere: for the screen to show before anyone makes it. */
+export async function previewAttendanceInvoice(ctx: Ctx, raw: AttendanceInvoiceInput) {
+  assertCan(ctx, "payment.manage");
+  const v = parseAttendanceInvoice(raw);
+  const prepared = await prepareAttendanceInvoice(ctx, v);
+  const { c, plan } = await planAttendanceInvoice(ctx, db, v, prepared);
+  return { ...plan, month: v.month, monthLabel: c.label, invoiceDate: c.invoiceDate, dueDate: c.dueDate, periodName: c.period.name };
+}
+
+/**
+ * An invoice for one client and one finished month, made from that client's LOCKED attendance and not from a payroll run (E3b). It bills exactly what payroll would bill for the same days (the payroll billing
+ * preview), only for the contracts set to invoice on attendance, once per client and month; a contract the payroll already billed that month is left out. Drafts, approval, tax, numbering and posting are the
+ * invoice's own: where approval is required it is a draft that someone other than its maker approves.
+ */
+export async function createAttendanceInvoice(ctx: Ctx, raw: AttendanceInvoiceInput) {
+  assertCan(ctx, "payment.manage");
+  const v = parseAttendanceInvoice(raw);
+  const prepared = await prepareAttendanceInvoice(ctx, v);
+  return db.$transaction(
+    async (tx) => {
+      const { c, plan: p, rules } = await planAttendanceInvoice(ctx, tx, v, prepared);
+      const draft = await invoiceApprovalRequired(tx, ctx.orgId);
+      let inv;
+      try {
+        inv = await tx.clientInvoice.create({
+          data: {
+            organizationId: ctx.orgId,
+            clientId: p.clientId,
+            source: "ATTENDANCE",
+            billingMonth: c.monthStart,
+            invoiceNumber: draft ? `DRAFT-${Math.random().toString(36).slice(2, 10).toUpperCase()}` : await nextNumber(tx, ctx.orgId, "INVOICE"),
+            status: draft ? "DRAFT" : "ISSUED",
+            invoiceDate: c.invoiceDate,
+            dueDate: c.dueDate,
+            subtotal: p.subtotal,
+            directChargePct: p.directChargePct,
+            indirectChargePct: p.indirectChargePct,
+            totalDirectCharge: p.totalDirectCharge,
+            totalIndirectCharge: p.totalIndirectCharge,
+            vatPct: p.vatPct,
+            vatAmount: p.vatAmount,
+            whtPct: p.whtPct,
+            whtAmount: p.whtAmount,
+            totalAmount: p.totalAmount,
+            taxBasis: p.taxBasis as never,
+            generatedByUserId: ctx.userId,
+            createdBy: ctx.name,
+            lines: { create: p.lines },
+          },
+          include: { lines: true },
+        });
+      } catch (e) {
+        if ((e as { code?: string }).code === "P2002") throw new BusinessError(`An invoice from attendance for ${c.client.name} for ${c.label} already exists. Cancel it first to make another.`);
+        throw e;
+      }
+      if (!draft) {
+        await recordInvoiceTax(tx, ctx.orgId, inv, { vat: null, wht: null }, { vat: p.vatGroups, wht: p.whtGroups });
+        await postArInvoice(ctx, tx, inv);
+      }
+      // ids, the month and totals only: no names of people or clients
+      await logAudit(
+        ctx,
+        {
+          action: "CLIENT_INVOICE_ATTENDANCE_CREATE",
+          entity: "ClientInvoice",
+          entityId: inv.id,
+          newValue: { source: "ATTENDANCE", clientId: p.clientId, month: v.month, payrollPeriodId: c.period.id, invoiceDate: iso(c.invoiceDate), lines: p.lines.length, subtotal: p.subtotal, vatAmount: p.vatAmount, total: p.totalAmount, asDraft: draft, skippedContractIds: prepared.skippedContractIds, rules },
+        },
+        tx,
+      );
+      return inv;
+    },
+    { timeout: 60_000 },
+  );
 }
 
 // ───────────────────────────── The invoice lifecycle ─────────────────────────────

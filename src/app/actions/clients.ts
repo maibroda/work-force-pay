@@ -56,6 +56,10 @@ export async function setContractInvoiceBasisAction(v: V) {
     ["/contracts", "/clients", "/finance/invoices"],
   );
 }
+/** For a button that asks for the reason: the reason arrives last. */
+export async function switchContractInvoiceBasisAction(contractId: string, basis: string, reason?: string) {
+  return setContractInvoiceBasisAction({ contractId, basis, reason: reason ?? "" });
+}
 export async function addContractRateAction(v: V) {
   return act(
     "client.manage",

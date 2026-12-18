@@ -9,7 +9,8 @@ import { FormPanel, PageHeader, Section } from "@/components/page";
 import { SmartForm } from "@/components/smart-form";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { createContractAction, setContractBusinessLineAction } from "@/app/actions/clients";
+import { createContractAction, setContractBusinessLineAction, switchContractInvoiceBasisAction } from "@/app/actions/clients";
+import { ActionButton } from "@/components/action-button";
 import { InlineSelect } from "@/components/inline-select";
 import { contractFields } from "./fields";
 
@@ -75,7 +76,21 @@ export default async function ContractsPage() {
                 </TD>
                 <TD className="text-right">{c.contractValue ? naira(c.contractValue) : "—"}</TD>
                 <TD className="text-xs">{c.billingMethod.replace(/_/g, " ")}</TD>
-                <TD className="text-xs">{c.invoiceBasis === "PAYROLL_LOCKED" ? "A locked payroll" : "A locked attendance period"}</TD>
+                <TD className="text-xs">
+                  {c.invoiceBasis === "PAYROLL_LOCKED" ? "A locked payroll" : "A locked attendance period"}
+                  {can(ctx.role, "client.manage") && (
+                    <div className="mt-1">
+                      <ActionButton
+                        action={switchContractInvoiceBasisAction.bind(null, c.id, c.invoiceBasis === "PAYROLL_LOCKED" ? "ATTENDANCE_LOCKED" : "PAYROLL_LOCKED")}
+                        reason
+                        reasonPlaceholder="Why (at least 10 characters), kept in the audit trail"
+                        variant="outline"
+                      >
+                        {c.invoiceBasis === "PAYROLL_LOCKED" ? "Invoice from attendance instead" : "Invoice from payroll instead"}
+                      </ActionButton>
+                    </div>
+                  )}
+                </TD>
                 <TD>
                   <InlineSelect
                     value={c.businessLine}
