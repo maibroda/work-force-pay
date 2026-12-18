@@ -56,6 +56,11 @@ export default async function InvoicesPage({
                 New manual invoice →
               </Link>
             )}
+            {manage && (
+              <Link className="text-sm text-primary underline" href="/finance/invoices/attendance">
+                New invoice from attendance →
+              </Link>
+            )}
             <Link className="text-sm text-primary underline" href="/finance/proforma">
               Proforma →
             </Link>

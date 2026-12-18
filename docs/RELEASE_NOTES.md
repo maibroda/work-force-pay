@@ -2,6 +2,17 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Not yet merged (branch e3b2b-attendance-invoice, NO migration): E3b-2b, an invoice from locked attendance (plan docs/plans/e3b-attendance-invoice.md)
+
+**What changed for you.** You can now invoice a client for a **finished month** from the **locked attendance** instead of from a payroll run. At **Billing & receivables, New invoice from attendance**, pick the client and the month: the page shows the invoice that would be made (lines, 90/10 split, VAT, total, dates, and which payroll period the figures come from), or says in plain words why it cannot be made yet. Nothing is saved until you confirm.
+- **Same money as payroll:** it bills exactly what payroll would bill for the same days (the shared calculation from E3b-1), only for the contracts set to **A locked attendance period**. A client's other contracts stay with the payroll invoice.
+- **Once per client and month:** a second one is refused (the first must be cancelled). A contract-month already billed by a payroll invoice is left out, so nothing is billed twice.
+- **Approval follows your company setting:** with approval on, it is saved as a draft and someone else (not the person who made it) must approve it before it is numbered and posted; with approval off it is numbered and posted at once. Invoice date: the last day of the month, or the date you type (never before the month end).
+- **Switch a contract's basis from the Contracts page:** people with client management rights see "Invoice from attendance instead" / "Invoice from payroll instead" with a reason (at least 10 characters, kept in the audit trail).
+- **Who:** the payment managers (Finance, payroll). Audit `CLIENT_INVOICE_ATTENDANCE_CREATE` holds ids, the month and totals, no names.
+- **Not done here:** editing an attendance invoice (cancel and re-issue instead); invoices for many clients at once; lump-sum and per-shift contracts follow payroll (billed per head).
+- **Database:** no migration of its own, but it needs the E3a migration (`20270223090000_invoice_source`), which is **not yet applied to the development database**.
+
 ## Not yet merged (branch min-wage-onboarding-warning, NO migration): a warning in the bulk onboarding check for guards paid below the statutory minimum wage (plan docs/plans/minimum-wage-onboarding-warning.md)
 
 **What changes for you.** When a bulk onboarding workbook is checked, each guard on the Guards sheet who would be paid **below the statutory minimum wage** gets one **warning** on their row, in the same list as the other warnings and in the problems report. It says what the guard would be paid for a full month and how (the contract rate times the operative share, or the personal gross on the row), the floor and its state, the exact shortfall, the rule version and the day judged. It is a warning only: the upload stays ready, no error is added, nothing is posted and no pay is changed.

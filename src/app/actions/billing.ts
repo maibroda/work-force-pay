@@ -101,6 +101,27 @@ export async function cancelInvoiceAction(id: string, reason?: string) {
   );
 }
 
+export async function createAttendanceInvoiceAction(v: V) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      const blank = (x: unknown) => x === undefined || x === null || String(x).trim() === "";
+      const inv = await billing.createAttendanceInvoice(ctx, {
+        clientId: String(v.clientId ?? ""),
+        month: String(v.month ?? ""),
+        invoiceDate: blank(v.invoiceDate) ? undefined : String(v.invoiceDate),
+        vatPct: blank(v.vatPct) ? undefined : Number(v.vatPct),
+        whtPct: blank(v.whtPct) ? undefined : Number(v.whtPct),
+      });
+      return {
+        message: inv.status === "DRAFT" ? "Saved as a draft. Submit it for approval from the invoice." : `Posted as ${inv.invoiceNumber}.`,
+        redirectTo: `/finance/invoices/${inv.id}`,
+      };
+    },
+    PATHS,
+  );
+}
+
 export async function createManualInvoiceAction(v: V) {
   return act(
     "payment.manage",

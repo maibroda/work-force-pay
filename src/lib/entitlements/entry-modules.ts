@@ -108,6 +108,7 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/finance/invoices": "client_billing",
   "/finance/invoices/[id]": "client_billing",
   "/finance/invoices/new": "client_billing",
+  "/finance/invoices/attendance": "client_billing",
   "/finance/notes": "client_billing",
   "/finance/notes/[id]": "client_billing",
   "/finance/notes/new": "client_billing",
