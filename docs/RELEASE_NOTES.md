@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch onboarding-3b3-staff-checks (not yet merged, NO migration): two more checks on the bulk onboarding workbook's GUARDS sheet (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, first part)
+
+**What changed for you.** When a workbook is checked, two more things are caught before anything is posted. Nothing is posted by this change, and no pay figure changes.
+- **A personal gross on a fixed-amount structure is an error.** If a guard's client and grade have a salary structure entered as component amounts, the guard cannot also have a personal gross override (your answer Q4, 2026-12-09). The error names the client and grade, and says to clear the override or enter the structure as a gross and percentage split.
+- **A possible duplicate person is a warning.** Two guards with the same name and date of birth (spelling case, spaces and punctuation ignored) but different staff numbers, NINs and accounts, or a guard who looks like someone the company already has, get a warning on the later row. For someone the company already has, the warning names their staff number only, never their name or date of birth. Exact repeats of a staff number or NIN stay errors, as before.
+- **A new test proves no report repeats a full NIN, bank account number or RSA PIN.**
+- **Not built yet from the 3b-3 list** (each needs your answer or belongs to a later slice): the "no contract rate for this client and grade" error, the "Rotating" shift mapping, the supplied staff-number format check, and the exact duplicate check against the company's NIN and bank account hashes.
+- **Database:** no migration, no permission, no setting.
+
 ## Branch precheck-duplicate-order (not yet merged, NO migration): the duplicate finding is on the same person in the People check and in the pay run (plan docs/plans/payroll-precheck-duplicate-order.md)
 
 **What changed for you.** When two people share a bank account, tax number, pension PIN, phone number, name and birth date, or have very similar names, the "Suspected duplicate" finding is now always put on the person with the **lowest staff number**, and its sentence always lists the staff numbers lowest first. Before, the People check did this but the pay run took whichever person the database happened to return first, so after a record was edited the two could name different people or list them in a different order.
