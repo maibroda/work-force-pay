@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch precheck-duplicate-order (not yet merged, NO migration): the duplicate finding is on the same person in the People check and in the pay run (plan docs/plans/payroll-precheck-duplicate-order.md)
+
+**What changed for you.** When two people share a bank account, tax number, pension PIN, phone number, name and birth date, or have very similar names, the "Suspected duplicate" finding is now always put on the person with the **lowest staff number**, and its sentence always lists the staff numbers lowest first. Before, the People check did this but the pay run took whichever person the database happened to return first, so after a record was edited the two could name different people or list them in a different order.
+- **Pay does not change.** No pay figure, tax, pension or bank file is affected. Only which of the two people carries the warning, and the order of the numbers in its sentence, is made steady.
+- **Existing payroll runs are left alone.** A run already calculated keeps the findings it has. Only runs calculated after this change use the steady order.
+- **One rule, in one place.** The Employees duplicate list sorts by staff number (compared as numbers, so EMP-9 comes before EMP-10); the People check no longer has its own copy of the sort.
+- **Why it matters.** A payroll-precheck test failed once in continuous integration for exactly this reason (the check and the run named different people); it passed on rerun. The cause was found by reading the code and is now proved by tests that force the database into the "wrong" order.
+- **Database:** no migration, no new permission, no setting.
+
 ## Merged in #398 (branch e3b2b-attendance-invoice, NO migration): E3b-2b, an invoice from locked attendance (plan docs/plans/e3b-attendance-invoice.md)
 
 **What changed for you.** You can now invoice a client for a **finished month** from the **locked attendance** instead of from a payroll run. At **Billing & receivables, New invoice from attendance**, pick the client and the month: the page shows the invoice that would be made (lines, 90/10 split, VAT, total, dates, and which payroll period the figures come from), or says in plain words why it cannot be made yet. Nothing is saved until you confirm.

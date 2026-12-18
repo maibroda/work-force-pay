@@ -65,6 +65,14 @@ export function bankRecentlyChangedIssue(appliedAt: Date, requestedBy: string, d
   };
 }
 
+/**
+ * The ONE rule for which of two people comes first when they share a detail: the lower staff number, compared by its number (EMP-9 before EMP-10), not letter by letter.
+ * findDuplicates sorts with it, so the People check and the pay run name the same person and write the same sentence (docs/plans/payroll-precheck-duplicate-order.md).
+ */
+export function compareStaffNumbers(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
 /** A suspected duplicate. A shared bank account is the dangerous one. */
 export function duplicateIssue(type: string, value: string, employeeNumbers: string[]): PersonIssue {
   return {
