@@ -94,9 +94,9 @@ export async function peopleCheck(ctx: Ctx, periodId: string) {
     seen.add(c.employeeId);
     about(c.employeeId, bankRecentlyChangedIssue(c.appliedAt!, c.requestedBy, c.decidedBy), `/employees/${c.employeeId}`);
   }
-  // findDuplicates returns each group in no particular order, so the finding is put on the lowest staff number: the same person every time
+  // findDuplicates lists each group lowest staff number first (one shared rule), which is also how the pay run reads it: the finding is on the same person with the same sentence
   for (const f of dups) {
-    const people = [...f.employees].sort((a, b) => a.employeeNumber.localeCompare(b.employeeNumber, undefined, { numeric: true }));
+    const people = f.employees;
     about(people[0].id, duplicateIssue(f.type, f.value, people.map((e) => e.employeeNumber)), `/employees/${people[0].id}`);
   }
   about(null, pendingOvertimeIssue(pendingOt), "/payroll/overtime");

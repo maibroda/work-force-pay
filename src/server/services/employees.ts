@@ -10,6 +10,7 @@ import { fullName } from "@/lib/utils";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { maskedChange } from "@/lib/audit-mask";
+import { compareStaffNumbers } from "@/lib/payroll/people-check";
 import { recordSensitiveAccess } from "./sensitive-access";
 import { nextNumber } from "./numbering";
 import { seedOnboardingTasks } from "./hr";
@@ -402,6 +403,9 @@ export async function findDuplicates(ctx: Ctx, onlyEmployeeIds?: string[]): Prom
       phone: true,
     },
   });
+  // The database returns rows in no particular order (and an edit moves a row), so they are put in staff-number order here, once: every group and every pair below then lists the
+  // lowest staff number first, and the People check and the pay run agree on who carries the finding.
+  emps.sort((a, b) => compareStaffNumbers(a.employeeNumber, b.employeeNumber));
   const flags: DuplicateFlag[] = [];
   const group = (type: DuplicateFlag["type"], keyFn: (e: (typeof emps)[number]) => string | null) => {
     const map = new Map<string, typeof emps>();
