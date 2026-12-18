@@ -55,6 +55,8 @@ export interface ReferenceData {
     structures: ReadonlySet<string>;
     /** bank account number -> staff number that holds it */
     accounts: ReadonlyMap<string, string>;
+    /** "name key|date of birth" (see personKey) -> staff number of the person the company already has. Optional: absent means the possible-duplicate check against the company is not run. */
+    people?: ReadonlyMap<string, string>;
   };
   /**
    * The company's minimum wage rule and contract rates, for the wage-floor warning (docs/plans/minimum-wage-onboarding-warning.md). Absent means the check is not run at all, so every caller
@@ -124,6 +126,9 @@ const isInt = (t: string) => /^\d+$/.test(t);
 const isDecimal = (t: string) => /^\d+(\.\d+)?$/.test(t);
 const PHONE = /^(0\d{10}|\+234\d{10})$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** One person's name and date of birth as a comparison key: letters only, lower case, so spacing, case and punctuation do not hide a repeat. */
+export const personKey = (firstName: string, surname: string, dob: string): string => `${(firstName + surname).toLowerCase().replace(/[^a-z]/g, "")}|${dob}`;
 
 const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -350,7 +355,7 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
   const siteOwner = (site: string): string | undefined => siteClient.get(site.toUpperCase())?.client ?? ref.existing.sites.get(site);
 
   // ───────────── SALARY_STRUCTURE ─────────────
-  interface StructRow { row: number; from: string; to: string | null; site: string }
+  interface StructRow { row: number; from: string; to: string | null; site: string; /** entered as component amounts (a fixed-amount structure) */ amounts: boolean }
   const structures = new Map<string, StructRow[]>(); // client|grade -> rows
   const earn = SEED_COMPONENTS.filter((c) => c.type === "Earning");
   for (const r of parsed.sheets.SALARY_STRUCTURE.rows) {
@@ -417,7 +422,7 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
           break;
         }
       }
-      list.push({ row: r.row, from, to, site });
+      list.push({ row: r.row, from, to, site, amounts: !!mode && !wrong.has("entry_mode") && sameText(mode, "Component amounts") });
       structures.set(k, list);
     }
   }
@@ -428,6 +433,7 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
   const accounts = new Map<string, number>();
   const filled = new Map<string, number>();
   const guardKeysStaff = new Set<string>();
+  const peopleInFile = new Map<string, number>(); // personKey -> first row
   for (const r of parsed.sheets.GUARDS.rows) {
     const wrong = generic("GUARDS", r);
     const staff = val(r, "staff_no");
@@ -494,10 +500,25 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
     // pension
     if (val(r, "rsa_pin") && !val(r, "pfa")) add("GUARDS", r.row, "ERROR", "PFA_MISSING", "PFA name is required when an RSA PIN is filled.", field("GUARDS", "pfa"));
     if (val(r, "pfa") && ref.pfas.length && !ref.pfas.some((p) => sameText(p, val(r, "pfa")))) add("GUARDS", r.row, "WARNING", "PFA_UNKNOWN", "This PFA is not on the company's list of pension fund administrators. Add it under Settings before posting.", field("GUARDS", "pfa"));
+    // the same name and date of birth as someone else: a warning only (an exact repeat of the staff number, NIN or account is already an error above)
+    if (dob && val(r, "first_name") && val(r, "surname")) {
+      const key = personKey(val(r, "first_name"), val(r, "surname"), dob);
+      const priorRow = peopleInFile.get(key);
+      if (priorRow !== undefined) add("GUARDS", r.row, "WARNING", "POSSIBLE_DUPLICATE_PERSON", `This person has the same name and date of birth as row ${priorRow} on this sheet. Check they are not the same person entered twice.`, field("GUARDS", "surname"));
+      else peopleInFile.set(key, r.row);
+      const holder = ref.existing.people?.get(key);
+      if (holder !== undefined && holder !== staff) add("GUARDS", r.row, "WARNING", "POSSIBLE_DUPLICATE_PERSON", `This person has the same name and date of birth as the person with staff number ${holder} already in the company. Check they are not the same person.`, field("GUARDS", "surname"));
+    }
     // the gross override
     if (val(r, "gross_override") && !wrong.has("gross_override")) {
       if (toKobo(val(r, "gross_override")) <= 0) add("GUARDS", r.row, "ERROR", "INVALID_VALUE", "Gross override must be more than 0.", field("GUARDS", "gross_override"));
       if (!val(r, "override_reason")) add("GUARDS", r.row, "ERROR", "REASON_MISSING", "Override reason is required when a gross override is filled.", field("GUARDS", "override_reason"));
+    }
+    // a fixed-amount structure and a personal gross cannot be combined (founder Q4): the gross is the sum of the amounts, so there is nothing for a personal gross to replace
+    if (client && grade && deployed && !wrong.has("grade") && val(r, "gross_override") && !wrong.has("gross_override")) {
+      const rows = structures.get(`${client.toUpperCase()}${KEY_SEP}${grade.toLowerCase()}`) ?? [];
+      const fixed = rows.some((s2) => s2.amounts && s2.from <= deployed && deployed <= (s2.to ?? "9999-12-31") && (!s2.site || s2.site.toUpperCase() === site.toUpperCase()));
+      if (fixed) add("GUARDS", r.row, "ERROR", "FIXED_AMOUNT_WITH_OVERRIDE", `The salary structure for client ${client} and grade ${grade} is entered as component amounts, so a personal gross cannot be combined with it. Clear the gross override, or enter the structure as a gross and percentage split.`, field("GUARDS", "gross_override"));
     }
     // where the pay comes from: a salary structure in force on the deployment date, or the company's existing one, or the override
     if (client && grade && deployed && !wrong.has("grade") && !val(r, "gross_override")) {

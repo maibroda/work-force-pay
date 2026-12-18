@@ -10,7 +10,7 @@ import { BULK_MAX_BYTES, readOnboardingWorkbook, type ParsedWorkbook } from "@/l
 import { sheetDefs, SHEET_ORDER, type SheetKey } from "@/lib/bulk-onboarding/schema";
 import { buildTemplate } from "@/lib/bulk-onboarding/template";
 import { planPosting, type NotPosted, type PostPlan } from "@/lib/bulk-onboarding/post-plan";
-import { validateOnboarding, type Issue, type ReferenceData, type ValidationResult, type WageFloorSummary } from "@/lib/bulk-onboarding/validate";
+import { personKey, validateOnboarding, type Issue, type ReferenceData, type ValidationResult, type WageFloorSummary } from "@/lib/bulk-onboarding/validate";
 import { assertCan, BusinessError, db, toJson, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { loadWageFloorReference } from "./onboarding-wage-floor";
@@ -66,7 +66,7 @@ export async function loadReference(orgId: string, tx: Tx = db): Promise<Referen
     tx.client.findMany({ where: { organizationId: orgId }, select: { code: true } }),
     tx.contract.findMany({ where: { organizationId: orgId }, select: { contractNumber: true, client: { select: { code: true } } } }),
     tx.beat.findMany({ where: { organizationId: orgId }, select: { code: true, client: { select: { code: true } } } }),
-    tx.employee.findMany({ where: { organizationId: orgId }, select: { employeeNumber: true, accountNumber: true } }),
+    tx.employee.findMany({ where: { organizationId: orgId }, select: { employeeNumber: true, accountNumber: true, firstName: true, lastName: true, dateOfBirth: true } }),
     tx.employeeCategory.findMany({ where: { organizationId: orgId }, select: { name: true } }),
     tx.pensionFundAdministrator.findMany({ where: { organizationId: orgId, active: true }, select: { name: true } }),
     tx.salaryStructure.findMany({ where: { organizationId: orgId, clientId: { not: null }, categoryId: { not: null } }, select: { client: { select: { code: true } }, category: { select: { name: true } } } }),
@@ -75,6 +75,9 @@ export async function loadReference(orgId: string, tx: Tx = db): Promise<Referen
   ]);
   const accounts = new Map<string, string>();
   for (const e of employees) if (e.accountNumber) accounts.set(e.accountNumber, e.employeeNumber);
+  // name and date of birth of the people the company has, for the "possible duplicate person" warning: held in memory for the check only, never written to a report (the warning names the staff number)
+  const people = new Map<string, string>();
+  for (const e of employees) if (e.dateOfBirth) people.set(personKey(e.firstName, e.lastName, e.dateOfBirth.toISOString().slice(0, 10)), e.employeeNumber);
   const structureKeys = new Set<string>();
   for (const s of structures) if (s.client && s.category) structureKeys.add(`${s.client.code}|${s.category.name.toLowerCase()}`);
   return {
@@ -89,6 +92,7 @@ export async function loadReference(orgId: string, tx: Tx = db): Promise<Referen
       employees: new Set(employees.map((e) => e.employeeNumber)),
       structures: structureKeys,
       accounts,
+      people,
     },
     // the company's minimum wage rule and contract rates, for the wage-floor warning (a warning only; docs/plans/minimum-wage-onboarding-warning.md)
     wageFloor: await loadWageFloorReference(orgId, tx),
