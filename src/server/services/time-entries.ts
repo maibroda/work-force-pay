@@ -73,7 +73,7 @@ async function assertDatesEditable(ctx: Ctx, tx: Tx, from: Date, to: Date | null
 
 /** Only a person who is paid by the hour on the day has time entries (a person on a monthly salary is never paid from hours, so nothing can be double counted). */
 async function assertHourlyOn(ctx: Ctx, tx: Tx, employeeId: string, clockIn: Date) {
-  const rows = await tx.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId, status: "APPROVED" }, select: { type: true, effectiveFrom: true, status: true } });
+  const rows = await tx.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId, status: "APPROVED" }, select: { type: true, effectiveFrom: true, status: true, createdAt: true, id: true } });
   if (compensationTypeOn(rows, d(watDate(clockIn))) !== "HOURLY") throw new BusinessError("This person is paid monthly on that date, so hours are not entered for them. Record that they are paid by the hour first.");
 }
 

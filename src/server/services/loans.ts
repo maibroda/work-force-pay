@@ -18,6 +18,7 @@ import { logAudit } from "./audit";
 import { postLoanCashRepayment, postLoanDisbursement, postLoanWriteOff } from "./gl-posting";
 import { getHrPolicy, todayUtc } from "./hr-policy";
 import { nextNumber } from "./numbering";
+import { personalPayRateOn } from "./pay-rates";
 
 const CURRENT = ["ACTIVE", "ON_LEAVE"];
 const GONE = ["EXITED", "TERMINATED", "RESIGNED"];
@@ -38,11 +39,7 @@ async function monthlyGrossFor(orgId: string, employeeId: string): Promise<numbe
   });
   if (rec) return num(rec.monthlyGross);
   const today = todayUtc();
-  const rate = await db.employeePayRate.findFirst({
-    where: { organizationId: orgId, employeeId, effectiveFrom: { lte: today }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }] },
-    orderBy: { effectiveFrom: "desc" },
-    select: { monthlyGross: true },
-  });
+  const rate = await personalPayRateOn(orgId, employeeId, today);
   return rate ? num(rate.monthlyGross) : null;
 }
 

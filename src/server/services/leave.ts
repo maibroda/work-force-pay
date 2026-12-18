@@ -426,7 +426,7 @@ export async function leaveNotPaidNotice(ctx: Ctx, employeeId: string, startDate
   if (!emp) return null;
   const [policy, comp, rule] = await Promise.all([
     getLeavePolicy(ctx.orgId),
-    db.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId, status: "APPROVED", effectiveFrom: { lte: end } }, select: { type: true, effectiveFrom: true, status: true } }),
+    db.employeeCompensationType.findMany({ where: { organizationId: ctx.orgId, employeeId, status: "APPROVED", effectiveFrom: { lte: end } }, select: { type: true, effectiveFrom: true, status: true, createdAt: true, id: true } }),
     payrollRuleFor(db, ctx.orgId, start).catch(() => null), // the leave percentage in force on the first day, when there is a payroll rule
   ]);
   return hourlyLeaveNotice(hourlyLeaveDates(comp, [{ startDate: start, endDate: end }], policy.workingDaysPerWeek, { from: start, to: end }), rule?.hourlyLeavePct);

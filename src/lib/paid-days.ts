@@ -1,4 +1,4 @@
-import { eachDay, daysInMonth, iso, isEffective, monthEnd, monthStart } from "./dates";
+import { eachDay, daysInMonth, iso, isEffective, latestStarting, monthEnd, monthStart } from "./dates";
 import { isWorkingDay } from "./leave";
 
 export { isWorkingDay };
@@ -31,6 +31,9 @@ export interface BasisRow {
   setting: BasisSetting;
   effectiveFrom: Date;
   effectiveTo: Date | null;
+  /** When the setting was entered, and its id: they decide between two settings that start the same day (the one entered last applies). Optional so older stand-in data still works. */
+  createdAt?: Date;
+  id?: string;
 }
 
 export interface Proration {
@@ -54,11 +57,9 @@ export function monthProration(year: number, month: number, setting: BasisSettin
   return { basisDays: working, nonProratedDates: off, mode: "WORKING_DAYS" };
 }
 
-/** The approved setting in force for a contract on a date; the newest start wins if two overlap; null if the contract has none (so the company's rule applies). */
+/** The approved setting in force for a contract on a date; the newest start wins if two overlap (on the same start date, the one entered last); null if the contract has none (so the company's rule applies). */
 export function resolveSetting(rows: readonly BasisRow[], contractId: string, onDate: Date): BasisSetting | null {
-  const hit = rows
-    .filter((r) => r.contractId === contractId && r.status === "APPROVED" && isEffective(onDate, r.effectiveFrom, r.effectiveTo))
-    .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())[0];
+  const hit = latestStarting(rows.filter((r) => r.contractId === contractId && r.status === "APPROVED" && isEffective(onDate, r.effectiveFrom, r.effectiveTo)));
   return hit ? hit.setting : null;
 }
 

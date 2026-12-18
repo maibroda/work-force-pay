@@ -120,6 +120,8 @@ export async function loadApprovedBases(tx: Tx, orgId: string, from: Date, to: D
     setting: { basis: r.basis, excludePublicHolidays: r.excludePublicHolidays, workingDaysPerWeek: r.workingDaysPerWeek },
     effectiveFrom: r.effectiveFrom,
     effectiveTo: r.effectiveTo,
+    createdAt: r.createdAt,
+    id: r.id,
   }));
 }
 
