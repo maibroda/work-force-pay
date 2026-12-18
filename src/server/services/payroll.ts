@@ -27,6 +27,7 @@ import {
   type WorkDay,
 } from "@/lib/payroll/engine";
 import type { ComponentOverride } from "@/lib/payroll/structure";
+import { overridesForEmployee } from "@/lib/payroll/overrides";
 import { postRunToGl } from "./accounting";
 import { assertCan, BusinessError, db, toJson } from "./_base";
 import { contractLinesFrom, type AllocationForLines } from "./reports";
@@ -340,17 +341,7 @@ function recurringDeductionsFor(
 }
 
 function overridesFor(a: Assembled, employeeId: string): ComponentOverride[] {
-  return a.overrides
-    .filter((o) => o.employeeId === employeeId)
-    .sort((x, y) => y.effectiveFrom.getTime() - x.effectiveFrom.getTime())
-    .filter((o, i, arr) => arr.findIndex((z) => z.componentCode === o.componentCode) === i)
-    .map((o) => ({
-      componentCode: o.componentCode,
-      calcType: o.calcType,
-      percentage: o.percentage === null ? null : num(o.percentage),
-      fixedAmount: o.fixedAmount === null ? null : num(o.fixedAmount),
-      reason: o.reason,
-    }));
+  return overridesForEmployee(a.overrides, employeeId);
 }
 
 /** The stored hourly pay lines of one person's record, and the marks of the approved pieces they were worked from (so a later supplementary payroll pays only what no payroll has paid). */

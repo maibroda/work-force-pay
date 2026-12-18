@@ -1,4 +1,4 @@
-import { isEffective } from "@/lib/dates";
+import { isEffective, latestStarting } from "@/lib/dates";
 import { num } from "@/lib/money";
 import type { RateInfo, WorkDay } from "@/lib/payroll/engine";
 import { splitAgreedRate, type StructureDef } from "@/lib/payroll/structure";
@@ -41,24 +41,19 @@ export async function loadRateBook(
 
   function contractRate(contractId: string | null, categoryId: string, date: Date) {
     if (!contractId) return null;
-    return (
-      rates
-        .filter(
-          (r) =>
-            r.contractId === contractId &&
-            r.categoryId === categoryId &&
-            isEffective(date, r.effectiveFrom, r.effectiveTo),
-        )
-        .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())[0] ?? null
+    // the one that started latest; on the same start date the one entered last (never database order): docs/plans/unordered-reads-fixes.md
+    return latestStarting(
+      rates.filter(
+        (r) =>
+          r.contractId === contractId &&
+          r.categoryId === categoryId &&
+          isEffective(date, r.effectiveFrom, r.effectiveTo),
+      ),
     );
   }
 
   function employeePayRate(employeeId: string, date: Date) {
-    return (
-      payRates
-        .filter((r) => r.employeeId === employeeId && isEffective(date, r.effectiveFrom, r.effectiveTo))
-        .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())[0] ?? null
-    );
+    return latestStarting(payRates.filter((r) => r.employeeId === employeeId && isEffective(date, r.effectiveFrom, r.effectiveTo)));
   }
 
   function resolve(
