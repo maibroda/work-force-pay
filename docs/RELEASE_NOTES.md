@@ -2,7 +2,7 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Not yet merged (branch e3b2b-attendance-invoice, NO migration): E3b-2b, an invoice from locked attendance (plan docs/plans/e3b-attendance-invoice.md)
+## Merged in #398 (branch e3b2b-attendance-invoice, NO migration): E3b-2b, an invoice from locked attendance (plan docs/plans/e3b-attendance-invoice.md)
 
 **What changed for you.** You can now invoice a client for a **finished month** from the **locked attendance** instead of from a payroll run. At **Billing & receivables, New invoice from attendance**, pick the client and the month: the page shows the invoice that would be made (lines, 90/10 split, VAT, total, dates, and which payroll period the figures come from), or says in plain words why it cannot be made yet. Nothing is saved until you confirm.
 - **Same money as payroll:** it bills exactly what payroll would bill for the same days (the shared calculation from E3b-1), only for the contracts set to **A locked attendance period**. A client's other contracts stay with the payroll invoice.
@@ -13,7 +13,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not done here:** editing an attendance invoice (cancel and re-issue instead); invoices for many clients at once; lump-sum and per-shift contracts follow payroll (billed per head).
 - **Database:** no migration of its own, but it needs the E3a migration (`20270223090000_invoice_source`), which is **not yet applied to the development database**.
 
-## Not yet merged (branch min-wage-onboarding-warning, NO migration): a warning in the bulk onboarding check for guards paid below the statutory minimum wage (plan docs/plans/minimum-wage-onboarding-warning.md)
+## Merged in #397 (branch min-wage-onboarding-warning, NO migration): a warning in the bulk onboarding check for guards paid below the statutory minimum wage (plan docs/plans/minimum-wage-onboarding-warning.md)
 
 **What changes for you.** When a bulk onboarding workbook is checked, each guard on the Guards sheet who would be paid **below the statutory minimum wage** gets one **warning** on their row, in the same list as the other warnings and in the problems report. It says what the guard would be paid for a full month and how (the contract rate times the operative share, or the personal gross on the row), the floor and its state, the exact shortfall, the rule version and the day judged. It is a warning only: the upload stays ready, no error is added, nothing is posted and no pay is changed.
 
@@ -26,7 +26,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not built:** no block, no tick before posting, no "no contract rate" error row, no change to pay, tax, pension or the payroll engine, no migration, no new permission.
 - **Tests.** Pure golden cases and the checker with plain data (`tests/unit/bulk-onboarding-wage-floor.test.ts`, `...-validate-wage-floor.test.ts`, `...-wage-floor-line.test.ts`), and a real upload in two companies (`tests/integration/onboarding-wage-floor.test.ts`).
 
-## Not yet merged (branch vat-finance-plan, NO migration): VAT is a Finance decision alone (plan docs/plans/vat-finance-decision.md)
+## Merged in #396 (branch vat-finance-plan, NO migration): VAT is a Finance decision alone (plan docs/plans/vat-finance-decision.md)
 
 **What changed for you.** The founder decided that VAT is a Finance decision alone. A **Finance person can now propose and approve a VAT rate by themselves**, at **Accounting, Tax codes**: the Approve and Turn down buttons now show on their own VAT proposal. Entering the 7.5% rate is still to be done there; this change does not enter it.
 - **Who may approve a tax rate:** Finance (new) and the company administrator (as before, a second route). Nobody else.
@@ -34,13 +34,13 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Traceable:** the rate keeps who proposed and who approved it, and the approval audit entry says `proposerApproved` when it was the same person, so an auditor can list them.
 - **Control removed, by decision:** the two-person check on a VAT rate. The date the rate starts (the installer uses 2020-02-01) should be confirmed with the tax adviser.
 
-## Not yet merged (branch e3b2a-invoice-basis, NO migration): E3b-2a, choosing what a contract is invoiced from (plan docs/plans/e3b-attendance-invoice.md)
+## Merged in #395 (branch e3b2a-invoice-basis, NO migration): E3b-2a, choosing what a contract is invoiced from (plan docs/plans/e3b-attendance-invoice.md)
 
 **What changed for you.** A contract can now be set to be invoiced from a **locked attendance period** instead of a locked payroll (service and action only; the button on the Contracts page comes with the attendance-invoice screen, E3b-2b). Until then nothing you can see changes, and every contract stays on a locked payroll.
 - **No double billing:** payroll invoices and the proforma now **leave out** a contract set to attendance, and also leave out a contract that an attendance invoice (not cancelled) already bills for that month. If nothing is left to bill, the message says so in plain words. Cancel the attendance invoice and the contract is billed from payroll again.
 - **Who and how:** administrators and Operations (the right to manage clients); a reason of at least 10 characters, kept in the audit trail with the old and new basis (ids only). Changing it does not touch any invoice already made.
 
-## Not yet merged (branch e3b-attendance-invoice, NO migration): E3b-1, the payroll billing preview (plan docs/plans/e3b-attendance-invoice.md)
+## Merged in #393 (branch e3b-attendance-invoice, NO migration): E3b-1, the payroll billing preview (plan docs/plans/e3b-attendance-invoice.md)
 
 **What changed for you.** Nothing you can see yet. This is the first of two steps towards invoicing a month from locked attendance without waiting for a payroll run. Payroll can now answer "what would this client be billed for this month?" using **its own calculation**, for the people with days at that client, and **saves nothing**. The invoice screen (E3b-2) is not built yet, and no payroll invoice or proforma changes in this step.
 - **Same figure as payroll:** per contract and category, and per person, it equals what a real calculated run saves for the same days, to the kobo (part months, absences, approved unpaid leave, a contract's own paid-days basis, a person who moved between clients). A test proves it against a real run.
@@ -61,7 +61,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not built:** no block, no entry in the People check (it depends on figures), no warning at import or onboarding (a separate piece), no change to the payroll engine.
 - **Pay-run figures to know about:** the check judges the full-month rate of the site where the person was paid most days. A salary override is respected only where the rule names counted components; where it names none, the whole rate counts and an override that lowers the pay is not seen (see the report).
 
-## Not yet merged (branch e3c-manual-invoice, NO migration): E3c, a manual client invoice (plan docs/plans/e3-invoice-without-payroll-run.md)
+## Merged in #391 (branch e3c-manual-invoice, NO migration): E3c, a manual client invoice (plan docs/plans/e3-invoice-without-payroll-run.md)
 
 **What changed for you.** Finance can now raise a client invoice that is **not** from a payroll run (a recruitment fee, a one-off charge): **Billing & receivables, "New manual invoice"**. It needs the E3a migration (`20270223090000_invoice_source`), which is **not applied to the development database yet**, so the screen will not work there until you approve that step.
 - **What you enter:** the contract (the client is the contract's client), the invoice date, the billing month, a reason (at least 10 characters; the approver reads it and it goes in the audit trail), one or more lines (description, whole quantity, rate in naira and kobo) and, optionally, a VAT % and a withholding %. Blank means the approved rate in force on the invoice date from Accounting, Tax codes.
@@ -72,7 +72,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not built (still open):** an invoice from locked attendance (E3b, waits on the amount rule), editing a draft in place (discard and re-enter for now), and a limit on billing the same manual charge twice (the reason and the audit trail are the control).
 - **Tests:** 25 new integration tests (exact kobo figures, draft and approval, posting and the ledger check, the tax engine, 12 refusals, tenant isolation, role, audit); 8 deliberate breaks of the new code, all caught (one escaped at first and led to an extra test). The existing billing, invoice-lifecycle, tax, invoice-source and registration tests still pass. Checked in a browser on a throwaway copy of the latest backup (draft saved and shown with the right figures, the refusal message, phone width); the development database was not touched.
 
-## Not yet merged (branch vat-line, NO migration): the VAT line is always on the client invoice and the proforma
+## Merged in #390 (branch vat-line, NO migration): the VAT line is always on the client invoice and the proforma
 
 **What changed for you.** Display only. The client invoice (and the proforma) now always show VAT, in the order you asked for: **Invoice value (before VAT)**, then **VAT (Value Added Tax) x% on the indirect charge**, then **Total due (invoice value plus VAT)**, then paid, credit and debit notes and deductions, then **Balance due**.
 - Before, the VAT row was **left out when the VAT rate was 0%**, so an invoice with no VAT showed no VAT at all. Now it says "VAT (Value Added Tax): not charged on this invoice" with 0.00, so it is clear VAT was considered.
@@ -95,7 +95,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not changed.** Pay arithmetic, tax, pension, employer cost and bank files; the golden datasets are unchanged. A warning for pay below the floor on a pay run, and gating companies that are not a bureau's clients, are later slices.
 - **Before it meets a database that has real clients,** the migrations that create the minimum wage tables must be applied there (they are not on the development database yet), or every payroll step will fail.
 
-## Not yet merged (branch e3-plan, ONE migration, NOT applied to the dev database): E3a, an invoice no longer has to come from a payroll run (plan docs/plans/e3-invoice-without-payroll-run.md)
+## Merged in #388 (branch e3-plan, ONE migration, applied to the development database on 2026-12-18 after a verified backup): E3a, an invoice no longer has to come from a payroll run (plan docs/plans/e3-invoice-without-payroll-run.md)
 
 **What changed for you.** Nothing you can do yet: this is the groundwork only. No screen can create an invoice without a payroll run; that comes in the next slices (manual invoices, then invoices from locked attendance).
 - **What the database now allows.** A client invoice has a **source** (payroll run, attendance, or manual). Every existing invoice and every invoice made from a payroll stays a payroll invoice and keeps its run and period. The run and period may now be empty, but **only for a non-payroll source**: the database refuses a payroll invoice without its run. An invoice made from attendance must name its month, and a client's month can be billed from attendance **once** (a cancelled invoice frees it). Different clients, and different months, are free.
@@ -106,7 +106,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Migration** `20270223090000_invoice_source` (additive; nothing is rewritten or deleted; dropping NOT NULL and adding a column with a constant default are metadata-only). **Down script refuses to run once any invoice without a payroll run exists**, and says nothing was changed. Rehearsed on a restored copy of the latest backup with 10 generated invoices: up, down, up gave byte-identical invoice rows; the schema diff afterwards is empty; down refused once a no-run invoice existed.
 - Tests: 6 unit and 11 integration; 9 deliberate breaks of the rules, all caught (one needed a stronger test first); the existing invoice, tax, ledger, receipt and period tests unchanged and green.
 
-## Not yet merged (branch phase-e-readiness, NO migration): phase E, slices E1 and E2 (plan docs/plans/phase-e-invoicing.md)
+## Merged in #385 (branch phase-e-readiness, NO migration): phase E, slices E1 and E2 (plan docs/plans/phase-e-invoicing.md)
 
 **What changed for you.** Two read-only additions to invoicing, and a sharper "Blocks invoicing" line on the Problems page.
 - **Invoice readiness (E2).** On **Billing & receivables**, each locked payroll that has no invoices now says **Ready**, **Nothing to bill**, or **Cannot be invoiced yet** with the reason and a link to where it is fixed (a VAT or withholding rate with no approved rate, a closed or locked accounting period, a ledger account that is inactive or missing). It does not decide anything itself: it asks the same planner Generate uses and the same posting engine Approve uses, so it says what they would say, in their words (a test compares them word for word). Each payroll is checked inside a step that is always undone, so nothing is kept, not even a fiscal year the posting check might create. It shows no names and no amounts, only how many clients would be invoiced.
@@ -116,7 +116,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **One small refactor in the ledger code** (`gl-posting.ts`): the journal an invoice posts is built in one place and used both to post and to check, with identical behaviour (every existing invoice, tax, ledger and period test passes unchanged).
 - Tests: 7 unit and 10 integration (readiness), 11 unit and 10 integration (statement), updated Problems tests; 20 deliberate breaks of the rules, all caught (one needed a stronger test first).
 
-## Not yet merged (branch problems-page, NO migration): the Problems page (plan docs/plans/problems-page.md)
+## Merged in #383 (branch problems-page, NO migration): the Problems page (plan docs/plans/problems-page.md)
 
 **What changed for you.** A new page, **Problems** (Payroll, Run payroll tab, and the Go to search), lists what is wrong in your setup and data that will stop or spoil a payroll or an invoice, with how many, and a link to where each is fixed. The Dashboard shows one sentence and a link when there is something to say, for example "3 problems block the next payroll." Anyone who may view payroll can open it.
 - **It adds no new checks.** Each line comes from a check that already exists, so the page cannot disagree with the payroll: the four rule books for the next payroll date, the People check for the earliest open period, the open findings on payrolls not yet approved, open reconciliation findings, open payroll input issues, and (for people who manage payments, in a company that has clients) locked payrolls with no invoices.
@@ -126,7 +126,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Read-only.** It writes nothing (a test counts runs, findings, people, input issues and audit rows before and after). It shows only your own company. The Dashboard sentence may be up to a minute old; the Problems page is always current.
 - **Not included.** A check that each company's accounting mapping is complete: a missing mapping falls back to a default, so it would raise false alarms. The invoicing line is one line (how many payrolls), not a list.
 
-## Not yet merged (branch named-approver-1, ONE migration: 20270222090000_minimum_wage_approver_grant; NOT applied to the dev database): naming who may approve switching the minimum wage requirement off, service only (slice 1 of option B)
+## Merged in #381 (branch named-approver-1, ONE migration: 20270222090000_minimum_wage_approver_grant; applied to the development database on 2026-12-18 after a verified backup): naming who may approve switching the minimum wage requirement off, service only (slice 1 of option B)
 
 - The owner of a company's register can now **name a user of that company as an approver** of "switch the minimum wage requirement off", although their role does not carry the right. The owner is the **bureau** (a manager of it) for a bureau client and the **platform administrator** for a stand-alone company, **never the company itself**. Until now only the Company Administrator could approve, so a company with one administrator could never switch it off.
 - The person must be an active, employee (not external) user of that company whose role can open the minimum wage page, not already holding the right by role. A reason of at least 20 characters and an end date (today to 365 days ahead) are required. Revoking needs a reason; the record is kept.
@@ -137,7 +137,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Migration:** one table with checks (reason length, end date within a year of the grant, a complete revoke); `down.sql` refuses to run while any record exists. Rehearsed on a scratch copy of the seeded test database.
 - Tests: 28 integration tests (`tests/integration/minimum-wage-approver.test.ts`, five of them for the page) and the action guard test updated: the decide action's permission is now payroll view, with a new check that the service refuses anyone without the role right or a counting grant. Explain-back: docs/plans/minimum-wage-named-approver-explain-back.md.
 
-## Not yet merged (branch nigeria-pack, ONE migration: 20270221090000_statutory_pack_draft; NOT applied to any database yet, waiting for your separate go): the Nigeria 2026 starter pack, as DRAFT and UNVERIFIED (plan docs/plans/nigeria-2026-draft-pack.md)
+## Merged in #378 (branch nigeria-pack, ONE migration: 20270221090000_statutory_pack_draft; applied to the development database on 2026-12-16): the Nigeria 2026 starter pack, as DRAFT and UNVERIFIED (plan docs/plans/nigeria-2026-draft-pack.md)
 
 **What changed for you.** Settings, Statutory rules now links to **Nigeria 2026 starter pack**. A person who can change settings presses **Load**, and the pack's figures appear as drafts, each with where it comes from (official, professional summary, secondary source, or a proposal your company confirms). Nothing in the pack is used for pay. To use a figure, someone checks it against the source and presses **Create the rule**, saying who checked it, on what day and against what; that is recorded.
 - **Never automatic.** It is not loaded when a company is created. Loading twice changes nothing.
@@ -151,7 +151,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Migration.** One new table, additive; no existing row or table is touched. Down refuses to run while any draft has been used to create a rule (it is the record of who verified a figure).
 - Unchanged: every calculation, the golden datasets, the existing rule forms, the PAYE setup wizard and the bureau's rule library.
 
-## Not yet merged (branch payroll-issue, ONE migration: 20270220090000_payroll_issue; NOT applied to any database yet, waiting for your separate go): Approve and Issue are now two steps (plan docs/plans/payroll-issue-step.md)
+## Merged in #379 (branch payroll-issue, ONE migration: 20270220090000_payroll_issue; applied to the development database on 2026-12-16): Approve and Issue are now two steps (plan docs/plans/payroll-issue-step.md)
 
 **What changed for you.** Finance approving a payroll no longer releases the payslips. A payroll officer presses **Issue payslips** on the payroll page, and only then do employees see their payslips, the client download the register and the payslips zip, and staff zip or email them. The page says "Approved, not yet issued" until then, and "Issued by X on D" afterwards. This is your decision of 2026-12-15: approval authorises payroll, Issue releases payslips, separate permissions, separate audit records.
 - **New permission `payroll.issue`**: the Payroll Administrator and the Company Administrator hold it. Finance (the approver), HR, Auditor, Operations, the platform administrator, employees and client users do not.
@@ -163,7 +163,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Migration.** One table (`PayrollRun`): three nullable columns and one CHECK (when and by whom are recorded together). The down script refuses to run if a person has issued any payslips since; back-filled marks alone do not block it.
 - Unchanged: every calculation, the golden datasets, bank files, statutory schedules, the single-payslip view for staff, and the data-access request export.
 
-## Not yet merged (branch problem-catalog, NO migration): the hand-written problem catalog (Phase B, part 3)
+## Merged in #380 (branch problem-catalog, NO migration): the hand-written problem catalog (Phase B, part 3)
 
 **What changed for you.** When something is refused, the notice can now carry a short reference you can quote (PAY-001, INV-004...), beside the title, the reason, the next step and the button to the screen that fixes it. Your 16 entries are written into the application (src/lib/problem-catalog.ts), together with the classifier you accepted instead of a build-failing test on every thrown code.
 - **Six of the 16 are connected to a real message today:** PAY-001, PAY-002 and PAY-003 (no payroll, PAYE or employer cost rule for the date), PAY-009 (an approved payroll is needed before locking), INV-001 (invoices need a locked payroll) and INV-004 (no ledger mapping for a payroll item). Their messages read exactly as before.
@@ -172,7 +172,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - Fixed wording only: no name, amount or employee number. A test checks every fix link opens a screen that exists.
 - Not built yet: the Problems page on Home that merges the validation tables.
 
-## Not yet merged (branch nav-six-groups, NO migration): the six-group menu (plan docs/plans/navigation-six-groups.md)
+## Merged in #377 (branch nav-six-groups, NO migration): the six-group menu (plan docs/plans/navigation-six-groups.md)
 
 **What changed for you.** The sidebar's fifteen entries now sit under six headings plus Settings: **Dashboard**; **People & Workforce** (Employees, HR, Operations); **Payroll & Compliance** (Payroll, Compliance); **Business & Contracts** (Clients & contracts, Sales, Bureau); **Finance & Accounting** (Finance, Accounting); **Reports & Analytics** (Reports, Analytics); and **Settings & Administration**. Client portal people still see "Your payroll", and My Workspace is unchanged.
 - **Only the listing changed.** No page, address, permission or module switch moved, so no redirects are needed and nothing a person could open before is lost. A heading is hidden when none of its entries is allowed for that person (their role, the company's modules, bureau or sales switches), and a heading with one allowed entry is a plain link.
@@ -181,7 +181,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not included:** the Core / Outsourcing / Full packages, breadcrumbs, Ctrl+K, "Recently used", and one merged person page. Not checked in a browser.
 - **Defaults I took, please correct:** Operations under People & Workforce; Sales and Bureau under Business & Contracts; Compliance under Payroll.
 
-## Not yet merged (branch people-check, NO migration): "People check" before you calculate a payroll (journey 2, Validate employees; plan docs/plans/payroll-precheck.md)
+## Merged in #376 (branch people-check, NO migration): "People check" before you calculate a payroll (journey 2, Validate employees; plan docs/plans/payroll-precheck.md)
 
 **What changed for you.** On Payroll periods and Payroll runs, a card now shows, for the earliest open period, how many people were checked and which records the payroll would flag: a missing or short bank account, a recently changed account, a shared bank account, nobody deployed and no personal pay rate, work recorded after an exit date, and approvals still waiting (overtime, arrears, deductions). Each line links to the page that fixes it. It is advice: it does not stop you calculating, and critical findings still block approval exactly as before.
 - **Same findings as the run.** The checks are now written once and used by both this card and the payroll's own validation, so the wording and severity cannot drift apart. A test calculates a payroll and proves every finding the card showed for a paid person appears in the run with the same code, severity and wording.
@@ -189,7 +189,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Limits.** It cannot see figure-dependent findings (no rate for the days worked, a negative net pay, large changes from last month); the card says so. It does not yet check probation end dates, pending pay-rate approvals or ended contracts.
 - **Payroll code touched.** The payroll's validation now calls the shared checks and the population query is shared; no calculation changed. 70 files of payroll tests and the golden datasets pass unchanged.
 
-## Not yet merged (branch error-log, ONE migration: 20270219090000_error_log; APPLIED to the development database only, after a verified backup): the error log (Phase B, part 2; plan docs/plans/error-log.md)
+## Merged in #375 (branch error-log, ONE migration: 20270219090000_error_log; APPLIED to the development database only, after a verified backup): the error log (Phase B, part 2; plan docs/plans/error-log.md)
 
 **What changed for you.** Settings, Audit & security, Error log (for people who can view the audit log). When an action fails for a signed-in person, one counted line is kept: what kind of problem, its code, where it came from, how many times, who, and which day. Read-only; last 7, 30 or 90 days.
 - **It never stores the message.** A message can contain a name, an employee number or an amount, so only the kind, the code, a title made from the code, the action file, the permission needed and a one-way fingerprint of the wording are kept. A test caught a first version that stored a title built from the message; titles now come from the code alone, and a code that is not a plain identifier is stored as "unclassified".
@@ -202,7 +202,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **Tests.** 15 unit, 17 integration (a failure leaves one counted row, same wording adds to it, another person or day is another row, no message text stored, successes record nothing, recording can never change the result, scoping and permission, window, constraints, writes nothing elsewhere). Fourteen of fifteen mutations caught (the fifteenth is an equivalent change); four survived at first and now have tests. Typecheck and lint clean; 236 unit, golden and related integration files passed, plus the two guard tests (data dictionary, settings navigation) updated for the new table and page. Not checked in a browser. The full local suite was not run.
 
-## Not yet merged (branch industry-templates, NO migration): starter lists of job categories for your line of work (Phase G, first slice; plan docs/plans/industry-templates.md)
+## Merged in #374 (branch industry-templates, NO migration): starter lists of job categories for your line of work (Phase G, first slice; plan docs/plans/industry-templates.md)
 
 **What changed for you.** On Employees, Employee categories there is a new section, "Start from a list for your line of work": Security services, Cleaning and facility services, Driver outsourcing, and Administrative and office staffing. Each shows its job names and how many it would add; one button adds them.
 - **Labels only.** A list is a code, a name and a one-line description. It has no pay, rate, percentage or term in it (a test fails if one ever does). Adding it can never change what anyone is paid.
@@ -215,7 +215,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **Tests.** 8 unit (lists well formed and labels-only; the plan skips by code or name, ignoring case; twice adds nothing), 9 integration (adds as ordinary categories with name and description, audited, idempotent, existing never changed, employees and rates untouched, permission, unknown list refused, company isolation, the page's preview writes nothing). Nine mutations caught (one slipped through at first and now has a test). Typecheck and lint clean; 270 unit, golden and related integration files passed. Not checked in a browser. The full local suite was not run.
 
-## Not yet merged (branch min-wage-1b-d2, NO migration; builds on #367): the minimum wage screens (bulk onboarding 3b, slice 1b-D2)
+## Merged in #372 (branch min-wage-1b-d2, NO migration; builds on #367): the minimum wage screens (bulk onboarding 3b, slice 1b-D2)
 
 - **Bureau:** a form on the rule library to enter a version of the statutory minimum wage (national amount, state amounts typed one per line, the components that count, categories, adviser confirmation, exemptions note). A form with an unreadable line is refused whole, naming the line. A release's page shows the full figures and **no sign button while the rule cannot be signed** (for example, components not confirmed yet).
 - **Company:** a new page, Pay setup, **Minimum wage**: whether the requirement applies, the rule in force with Verified or Not verified, who signed it and when, the figures, the next version if any, the history of changes, and the buttons of the second-person flow (ask to switch off, approve or decline by a different Company Administrator, switch back on). The page needs the payroll view right; the server re-checks every action.
@@ -224,7 +224,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - Tests: 39 new (19 view, 11 status including a cross-client isolation case, 9 action and page guards); the navigation guard lists the new page. Explain-back: docs/plans/minimum-wage-1b-d2-explain-back.md.
 
 
-## Not yet merged (branch navigation-redesign, NO migration): "What needs you" on the dashboard (Phase F, plan docs/plans/navigation-and-home.md)
+## Merged in #371 (branch navigation-redesign, NO migration): "What needs you" on the dashboard (Phase F, plan docs/plans/navigation-and-home.md)
 
 **What changed for you.** The top of the Dashboard now lists what is waiting on you, each as a sentence and a link: attendance days to approve, pay rate proposals to decide, bank, tax or pension change requests to decide, training requests waiting for HR, and open data access requests (with how many are overdue, shown first).
 - **Only what you can act on.** A queue appears only if your role can open its page and decide in it, and your company's modules include it. Nothing is shown when nothing is waiting.
@@ -235,7 +235,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **Tests.** 8 unit (who sees which queue, wording, ordering), 3 on the rendered panel, 12 integration (every separation rule, legacy attendance rows with no recorder id, company isolation, module gating, read-only). Thirteen mutations caught, including two that first slipped through and now have tests. Typecheck and lint clean; 225 unit, golden and related integration files passed. Not checked in a browser. The full local suite was not run.
 
-## Not yet merged (branch min-wage-1b-d1, ONE migration: 20270218090000_minimum_wage_setting_change; NOT applied to the dev database): the minimum wage setting and its second person, service only (bulk onboarding 3b, slice 1b-D1)
+## Merged in #367 (branch min-wage-1b-d1, ONE migration: 20270218090000_minimum_wage_setting_change; applied to the development database on 2026-12-15): the minimum wage setting and its second person, service only (bulk onboarding 3b, slice 1b-D1)
 
 - A company's "the statutory minimum wage applies" setting (default ON) can now be changed only through a record. **Switching it OFF** is asked for by someone with the settings right, with a reason of at least 20 characters, and applied only when a **different person who holds the new right `minimumwage.setting.approve`** approves; **switching it back ON** is direct, with a reason. Every attempt is kept, declined ones too; two people deciding at once cannot both win.
 - **Who holds what:** the settings right is held only by the Company Administrator and the platform administrator, so a second Company Administrator is needed to approve; a company with one administrator cannot switch the requirement off. The new approve right is the Company Administrator's by default and **never the platform administrator's**; it cannot be given to a named person today (an earlier version of this note wrongly said a custom role could; the system has no custom roles).
@@ -244,7 +244,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Migration:** one table and one enum, with checks (reason length, a decider on every decision, the asker cannot decide their own switch-off) and one waiting request per company. `down.sql` refuses to run while any record exists. Rehearsed on a scratch copy of the seeded test database.
 - Tests: 18 new integration tests (`tests/integration/minimum-wage-setting.test.ts`). Explain-back: docs/plans/minimum-wage-1b-d1-explain-back.md.
 
-## Not yet merged (branch structured-errors, NO migration): errors now say why and where to fix them (Phase B, plan docs/plans/structured-errors.md)
+## Merged in #370 (branch structured-errors, NO migration): errors now say why and where to fix them (Phase B, plan docs/plans/structured-errors.md)
 
 **What changed for you.** When something is refused, the message you already knew is still there, and underneath it, where the system knows more, you now get a short title, the likely reason, what to do next and a button to the screen that fixes it.
 - **Missing rules.** "No payroll rule is configured for this payroll date" (and the PAYE, pension and employer-cost versions) now link to Payroll rules, Statutory rules or Employer cost rules. "Payroll for X cannot start" links to the first rule book that is not in place.
@@ -258,7 +258,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 **Tests.** 46 unit (wording to problem, nothing over-claimed, explicit beats wording, long messages left alone, the notice as rendered), 16 integration (what an action returns for each kind of failure, the permission refusal still runs nothing, an unexpected fault leaks nothing, each fix link points at a real page). Nine mutations caught. Typecheck and lint clean; 271 unit, golden and integration files run, all passing. Not checked in a browser. The full local suite was not run.
 
 
-## Not yet merged (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
+## Merged in #368 (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
 
 **What changed for you.** A bureau with no PAYE rule now has a guided screen, Settings, Statutory rules, Set up PAYE (also linked from the Payroll setup card). Six steps: the source and legal basis, the effective date, the schedule (bands, reliefs, exemptions and filing dates, typed as lines), a check, a sample month, and save as a draft.
 - **No tax figure is built in.** Every number is typed from your adviser's source. The sample screens show invented placeholders only. A test fails if any file other than the seed-data file mentions the old seed bands.
@@ -272,7 +272,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **Tests.** 25 + 6 unit (validation, preview, line reading), 8 integration on the draft rules and 10 on the whole path (eligibility, check and preview write nothing, draft off, signatures required, publish switches on and copies to clients, overlap refusal, changed-after-signing refusal, permissions). Nine mutations caught (publish not switching on, new clients receiving drafts, overlap check removed, draft flag ignored, band-gap check removed, client not refused, permission removed, preview on a bad schedule, activation skipped). Typecheck and lint clean. The full local suite was not run; 279 test files (unit, golden, 63 payroll and library integration files) were run and the only three failures were fixed (two page-registration guards; one count test made self-contained).
 
-## Not yet merged (branch rule-coverage-fix, NO migration; builds on #365): rules that start too late or leave a gap can now be fixed from the screen (Phase A, part 2; plan docs/plans/rule-coverage-fix.md)
+## Merged in #366 (branch rule-coverage-fix, NO migration; builds on #365): rules that start too late or leave a gap can now be fixed from the screen (Phase A, part 2; plan docs/plans/rule-coverage-fix.md)
 
 **What changed for you.** The Payroll setup card and the "cannot start" message now give the exact dates no version covers (for example "01 Jul 2087 to 30 Nov 2087; the next one starts on 01 Dec 2087") and an Open link that opens the rule screen with those dates and the values of the nearest version filled in for you to check. No call to support.
 - **Add a version in the gap.** The PAYE, Pension, Payroll rules and Employer cost screens have a new "Effective to" box. Filled, the new version covers only those dates. It must fit entirely in dates no version covers (not one day of overlap), and it cannot reach a period whose payroll is already approved or locked: the message says the first date it may start. Blank = the ordinary new version, exactly as before.
@@ -281,7 +281,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **Tests.** 20 new (11 unit on the dates and the fit rules; 9 integration cases: the exact dates and link, a payroll rule starting after the period, all four rule books filled and bounded, overlap and reversed dates refused, locked period refused, a payroll officer refused, another company's rules neither block nor change, a blank end date is the old behaviour). Eight mutation checks (overlap check off, locked check off, creator skips the check, pension fill end-dates the open version, no company filter, floor ignored, PAYE fill not bounded, pension fill not bounded) each failed 1 to 4 tests. Typecheck and eslint clean; 52 existing payroll and rule test files pass (382 tests).
 
-## Not yet merged (branch payroll-setup-phase-a, NO migration): payroll setup readiness (Phase A of the platform redesign, docs/plans/payroll-setup-phase-a.md)
+## Merged in #365 (branch payroll-setup-phase-a, NO migration): payroll setup readiness (Phase A of the platform redesign, docs/plans/payroll-setup-phase-a.md)
 
 **What changed for you.** The error "No payroll rule is configured for this payroll date" no longer appears alone. Before a payroll is calculated, the system checks all four rule books (PAYE tax, pension, payroll, employer cost) for the last day of the period and refuses ONCE, naming every one that is missing, starts after the period, ended before it, or (PAYE only) is switched off, and which Settings screen to open. The Payroll periods and Payroll runs pages show a "Payroll setup" card with the same list and an Open link for each, but only while something is missing. Nothing is shown to a company that is ready.
 - **Payroll rules screen.** A company with no payroll rule now sees the "Create new version" form (before, it saw nothing). It opens with suggested values: calendar-day proration, 8 standard hours, overtime 1.5, deduction limit 33.33%, take-home floor 0, hourly settings and NHF as the form already has them. The policy figures (default operative share, back-office charge, maximum overtime hours) are left BLANK so they must be typed. The card's link adds the start of the first period still to be run as the effective-from date. NOTHING is saved until a person with the settings permission submits the form, and it saves through the same audited action as before.
