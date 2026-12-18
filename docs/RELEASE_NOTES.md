@@ -12,6 +12,16 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not changed:** hourly rates (they already refuse two same-level rates and stop with a message); the software price book and metric targets (the database already forbids two starting the same day); the database guard against overlapping versions (your answer 4: later, with its own plan and go).
 - **Database:** no migration, no new permission, no setting.
 
+## Branch onboarding-no-contract-rate (not yet merged, NO migration): a warning on the bulk onboarding workbook for a guard with no contract rate (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, second part)
+
+**What changed for you.** When a workbook is checked, a new guard who has no personal gross and whose client and grade have no contract rate in force gets a **warning** on their row, naming the client, the grade and the day judged (the later of the deployment date and today, the same day the minimum wage warning judges). It says the guard cannot be posted until a rate is added or the guard is given a personal gross. Nothing is posted by this change and no pay figure changes.
+- **Not raised** for a guard who has a personal gross, who is already in the company (the row only updates them), who has left, or whose client or grade is unknown (that error comes first).
+- **It runs whether or not the company has a minimum wage rule.** It reads only whether a rate exists, never an amount.
+- **A warning, not an error, by your decision of 2026-12-18.** I first recommended an error, then found it could never clear: posting needs a workbook with no errors, but contract rates are entered by hand after the clients are posted, so a resumed posting or a second upload of the same workbook would be blocked by the very gap it needed time to fix (two existing tests showed it). **Refusing a guard with no rate belongs to posting the guards (slice 3b-4), which is not built.**
+- Three existing tests that counted warnings now count their original warnings apart from the new one; their intent is unchanged.
+- **Not built yet from the 3b-3 list:** the "Rotating" shift mapping, the supplied staff-number format check and the exact duplicate check against the company's NIN and bank account hashes (they wait on posting or on D8).
+- **Database:** no migration, no permission, no setting.
+
 ## Branch ordering-fixes (not yet merged, NO migration): database row order no longer decides rates, bulk approval or capped reads (plan docs/plans/unordered-reads-fixes.md)
 
 **What changed for you.** Three places where the answer used to depend on the order the database happened to return rows in now give the same answer every time.

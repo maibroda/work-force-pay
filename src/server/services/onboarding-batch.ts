@@ -95,6 +95,13 @@ export async function loadReference(orgId: string, tx: Tx = db): Promise<Referen
       accounts,
       people,
     },
+    // which client and grade have a contract rate and from when (no amounts): for the "no contract rate" error
+    contractRates: (await tx.contractRate.findMany({ where: { organizationId: orgId }, select: { effectiveFrom: true, effectiveTo: true, category: { select: { name: true } }, contract: { select: { client: { select: { code: true } } } } } })).map((r) => ({
+      clientCode: r.contract.client.code,
+      gradeName: r.category.name,
+      effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10),
+      effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null,
+    })),
     // the company's minimum wage rule and contract rates, for the wage-floor warning (a warning only; docs/plans/minimum-wage-onboarding-warning.md)
     wageFloor: await loadWageFloorReference(orgId, tx),
   };
