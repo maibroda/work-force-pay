@@ -24,7 +24,8 @@ export async function approveWaitingAttendanceAction(f: { from: string; to: stri
     async (ctx) => {
       const r = await svc.approveWaiting(ctx, f);
       const left = [r.skippedOwn ? `${r.skippedOwn} you recorded yourself` : "", r.skippedLocked ? `${r.skippedLocked} in a month whose payroll is closed` : ""].filter(Boolean);
-      return { message: `${r.approved} ${plural(r.approved, "day", "days")} approved${left.length ? `; left waiting: ${left.join(" and ")}` : ""}.` };
+      const more = "notReached" in r && r.notReached ? ` It stopped at its safety limit: ${r.notReached} more ${plural(r.notReached, "day is", "days are")} still waiting and not yet looked at. Run it again to carry on.` : "";
+      return { message: `${r.approved} ${plural(r.approved, "day", "days")} approved${left.length ? `; left waiting: ${left.join(" and ")}` : ""}.${more}` };
     },
     ["/operations", "/payroll"],
   );

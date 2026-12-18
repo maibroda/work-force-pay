@@ -88,7 +88,7 @@ export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { paying
   const allTxns = await db.paymentTransaction.findMany({ where: { batch: { runId }, organizationId: ctx.orgId }, include: { employee: { select: { employeeNumber: true, firstName: true, middleName: true, lastName: true } } }, orderBy: { employee: { employeeNumber: "asc" } } });
   if (!allTxns.length) throw new BusinessError("Create the payment batches for this payroll first.");
   // one payroll may be paid from several banks: each payment says which (fixed when the batches were made); an older one with none follows the default bank
-  const payingNames = new Map((await db.payingBank.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, name: true, isDefault: true } })).map((b) => [b.id, b]));
+  const payingNames = new Map((await db.payingBank.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, name: true, isDefault: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] })).map((b) => [b.id, b]));
   const defaultId = [...payingNames.values()].find((b) => b.isDefault)?.id ?? null;
   const bankOf = (t: { payingBankId: string | null }) => t.payingBankId ?? defaultId;
   const groups = new Map<string | null, { count: number; amounts: number[] }>();

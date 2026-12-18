@@ -1,6 +1,6 @@
 # Plan: stop database row order from deciding anything that matters (follow-up to the duplicate-finding fix)
 
-**Status: plan only. Nothing is built, and no migration is needed.** Written 2026-12-18 against `main` at `76622dc`. The founder accepted all five recommended answers on 2026-12-18 (section 8). The build waits for a separate "go".
+**Status: BUILT on branch `unordered-reads-build` (2026-12-18), after the founder's go; no migration. See section 10 for what was built and what the checks found.** (Original status: plan only, nothing built.) Written 2026-12-18 against `main` at `76622dc`. The founder accepted all five recommended answers on 2026-12-18 (section 8). The build waits for a separate "go".
 
 Requirement IDs: CLAUDE.md rules 1 (read before write, no second implementation), 2 (money exact), 3 (statutory settings are data), 4 (tests first for pay, approval and audit code, never weaken a test), 5 (maker and checker stay separate), 9 (scope), 14 (documentation), 15 (honesty); `docs/plans/payroll-precheck-duplicate-order.md` (the fix this follows).
 
@@ -110,3 +110,19 @@ The build still waits for a separate "go".
 - The statutory and billing version tables use the same pattern as the rates; a later plan could give them the same tie-break and the same guard.
 - A database unique key on (contract, grade, start date) and (person, start date) was considered and not recommended (it would block same-day corrections and needs a data check and a migration).
 - Other unordered reads that were not individually read (about 580).
+
+## 10. Built (2026-12-18, branch `unordered-reads-build`)
+
+Built after the founder's "go" (answer "Yes, build all four parts", 2026-12-18). No migration, no permission, no setting.
+
+- **A. One tie rule.** `compareLatestStarting` and `latestStarting` in `src/lib/dates.ts` (later start, then entered last, then higher id). Used by `loadRateBook` (contract rate, personal pay rate; `rates.ts`), `overridesFor` (`payroll.ts`, now exported so it can be tested) and the onboarding wage-floor warning (`wage-floor.ts` sorts on the rate's id and entry time; `onboarding-wage-floor.ts` loads them).
+- **B. Bulk approval in batches.** `approveWaiting` (`attendance-approval.ts`) reads in a fixed order (date, then id), 5,000 at a time, each batch starting strictly after the last day of the one before, up to 40 batches. The batch size and the limit can be passed in so a test can use a handful of days. The answer has a `notReached` count only when the limit stopped it; the action's message says so.
+- **C. Order on the other reads.** 20 reads (not 19: the plan's bullets add up to 20, its heading said 19) now have `orderBy` (`createdAt` then `id`; `id` alone for the two models that have no `createdAt`: the reconciliation finding and the handover event). The two default-paying-bank reads take the oldest default.
+- **D. The guard.** `tests/unit/limited-reads-have-an-order.test.ts` reads `src` and fails on a `findMany` with its own top-level `take` and no `orderBy`. It first listed 25 reads; five were false alarms (a `take: 1` inside a nested `select`, meaning "is there any"), so it now looks only at the call's own top-level keys. The allow-list is empty.
+
+**Things the build found that the plan did not say.**
+1. Prisma's `cursor` cannot be used for the batches: an approved day no longer matches the "waiting" filter, so the cursor row is not found and the read skips ahead (seen in the first run: 6 of 8 days approved). The batches use a plain "after this (date, id)" condition instead.
+2. Ordering a capped read means the database sorts all matching rows before taking the first N, where before it could stop early. The caps are 500 to 20,000 rows, so this is small, but it is a cost; not measured.
+3. Two defaults for one company's paying bank were not reproduced in real data; the test inserts them directly.
+
+**Checks.** New tests: `latest-starting`, `rate-ties`, `override-ties`, `wage-floor-ties` (unit); `attendance-approval-batches`, `default-paying-bank-order`, `rate-tie-pay-figure` (integration, a pay figure end to end: 360,000.00, not 300,000.00); `limited-reads-have-an-order` (guard). Break-it runs, each caught by a named test and the file restored byte-identical: entry-time tie-break removed (8 failed), wage-floor sort (2), rate book (2, and the pay figure test: 60,000.00 out), overrides (1), batching removed (4), batches restarting from the top (1), one added `orderBy` removed (guard, 1), default bank order removed (1). The first version of the tie fixtures let an id fallback pass by chance; the ids were changed so the later-entered row has the lower id.

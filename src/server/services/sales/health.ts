@@ -119,7 +119,7 @@ export async function runHealthJob(now = new Date(), opts: { orgId?: string } = 
   const allowed = new Set(await entitledOrgs(on.map((o) => o.organizationId), "sales-health")); // a company whose module is enforced and was not bought is skipped
   const orgs = on.filter((o) => allowed.has(o.organizationId));
   for (const o of orgs) {
-    const accounts = await db.crmAccount.findMany({ where: { organizationId: o.organizationId, status: "ACTIVE", clientId: { not: null } }, select: { id: true }, take: 2000 });
+    const accounts = await db.crmAccount.findMany({ where: { organizationId: o.organizationId, status: "ACTIVE", clientId: { not: null } }, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 2000 });
     for (const a of accounts) {
       try {
         const r = await refreshAccountHealth(o.organizationId, a.id, now);

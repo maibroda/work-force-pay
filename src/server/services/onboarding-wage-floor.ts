@@ -23,6 +23,8 @@ export async function loadWageFloorReference(orgId: string, tx: Tx | typeof db =
     tx.contractRate.findMany({
       where: { organizationId: orgId },
       select: {
+        id: true,
+        createdAt: true,
         agreedRate: true,
         operativeSharePct: true,
         effectiveFrom: true,
@@ -45,6 +47,8 @@ export async function loadWageFloorReference(orgId: string, tx: Tx | typeof db =
     applies: true,
     rules,
     rates: rates.map((r) => ({
+      id: r.id,
+      enteredAt: r.createdAt.toISOString(),
       clientCode: r.contract.client.code,
       gradeName: r.category.name,
       agreedRate: toKobo(r.agreedRate.toFixed(2)),

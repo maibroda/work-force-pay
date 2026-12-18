@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
-import { daysInMonth, eachDay, iso, monthEnd, monthStart, periodName } from "@/lib/dates";
+import { compareLatestStarting, daysInMonth, eachDay, iso, monthEnd, monthStart, periodName } from "@/lib/dates";
 import { employeeProration, monthProration, type BasisRow } from "@/lib/paid-days";
 import { addMonths, workingDatesBetween } from "@/lib/leave";
 import { loadApprovedBases } from "./pay-basis";
@@ -339,10 +339,10 @@ function recurringDeductionsFor(
   }));
 }
 
-function overridesFor(a: Assembled, employeeId: string): ComponentOverride[] {
+export function overridesFor(a: Assembled, employeeId: string): ComponentOverride[] {
   return a.overrides
     .filter((o) => o.employeeId === employeeId)
-    .sort((x, y) => y.effectiveFrom.getTime() - x.effectiveFrom.getTime())
+    .sort(compareLatestStarting) // the latest start first, then the one entered last: never the database's row order
     .filter((o, i, arr) => arr.findIndex((z) => z.componentCode === o.componentCode) === i)
     .map((o) => ({
       componentCode: o.componentCode,

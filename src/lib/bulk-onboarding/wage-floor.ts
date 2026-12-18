@@ -23,6 +23,10 @@ export interface WageFloorRuleRow {
 }
 
 export interface WageFloorRateRow {
+  /** With enteredAt, how two rates that start on the same day are told apart: the one entered last applies, as in the pay run (docs/plans/unordered-reads-fixes.md). Optional for callers that have neither. */
+  id?: string;
+  /** When the rate was entered, an ISO timestamp. */
+  enteredAt?: string;
   clientCode: string;
   /** The job category's name, as the workbook's Grade column spells it. */
   gradeName: string;
@@ -96,7 +100,7 @@ export function wageFloorCheck(g: WageFloorGuard, data: WageFloorData): WageFloo
     const grade = g.grade.trim().toLowerCase();
     const rate = data.rates
       .filter((r) => r.clientCode.toUpperCase() === client && r.gradeName.trim().toLowerCase() === grade && r.effectiveFrom <= judged && (r.effectiveTo === null || r.effectiveTo >= judged))
-      .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom) || a.agreedRate - b.agreedRate)[0];
+      .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom) || (b.enteredAt ?? "").localeCompare(a.enteredAt ?? "") || (b.id ?? "").localeCompare(a.id ?? "") || a.agreedRate - b.agreedRate)[0];
     if (!rate) return { kind: "SKIPPED", reason: "NO_RATE" };
     pay = operativePayKobo(rate.agreedRate, rate.sharePct);
     how = `contract rate NGN ${naira(rate.agreedRate)} x ${pctText(rate.sharePct)}%`;

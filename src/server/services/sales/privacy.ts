@@ -265,16 +265,16 @@ async function eraseInTx(tx: Tx, ctx: Ctx, s: NonNullable<Awaited<ReturnType<typ
 
   // the review list is built before anything is blanked: records that may still mention the person in free text
   const accountIds = [...new Set(c.contacts.map((x) => x.accountId).filter((x): x is string => !!x))];
-  const dealRows = await tx.crmOpportunity.findMany({ where: { organizationId: org, OR: [{ primaryContactId: { in: c.contactIds } }, { accountId: { in: accountIds } }] }, select: { id: true }, take: CAP });
+  const dealRows = await tx.crmOpportunity.findMany({ where: { organizationId: org, OR: [{ primaryContactId: { in: c.contactIds } }, { accountId: { in: accountIds } }] }, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: CAP });
   const dealIds = dealRows.map((d) => d.id);
   const review: Record<string, string[]> = {
     deals: dealIds,
     // written by automation rules, which put the contact's first name in the text; not linked to the person, so the tool cannot be sure they are about them
     dealTasks: dealIds.length
-      ? (await tx.crmTask.findMany({ where: { organizationId: org, opportunityId: { in: dealIds }, OR: [{ contactId: null }, { contactId: { notIn: c.contactIds } }] }, select: { id: true }, take: CAP })).map((x) => x.id)
+      ? (await tx.crmTask.findMany({ where: { organizationId: org, opportunityId: { in: dealIds }, OR: [{ contactId: null }, { contactId: { notIn: c.contactIds } }] }, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: CAP })).map((x) => x.id)
       : [],
     dealNotifications: dealIds.length
-      ? (await tx.crmNotification.findMany({ where: { organizationId: org, href: { in: dealIds.map((id) => `/sales/opportunities/${id}`) } }, select: { id: true }, take: CAP })).map((x) => x.id)
+      ? (await tx.crmNotification.findMany({ where: { organizationId: org, href: { in: dealIds.map((id) => `/sales/opportunities/${id}`) } }, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: CAP })).map((x) => x.id)
       : [],
     accountAndDealActivities: (await tx.crmActivity.findMany({
       where: {
@@ -287,10 +287,10 @@ async function eraseInTx(tx: Tx, ctx: Ctx, s: NonNullable<Awaited<ReturnType<typ
         ],
       },
       select: { id: true },
-      take: CAP,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: CAP,
     })).map((x) => x.id),
-    cases: (await tx.crmCase.findMany({ where: { organizationId: org, accountId: { in: accountIds }, OR: [{ contactId: null }, { contactId: { notIn: c.contactIds } }] }, select: { id: true }, take: CAP })).map((x) => x.id),
-    handoverNotes: dealIds.length ? (await tx.crmHandoverEvent.findMany({ where: { organizationId: org, note: { not: null }, handover: { opportunityId: { in: dealIds } } }, select: { id: true }, take: CAP })).map((x) => x.id) : [],
+    cases: (await tx.crmCase.findMany({ where: { organizationId: org, accountId: { in: accountIds }, OR: [{ contactId: null }, { contactId: { notIn: c.contactIds } }] }, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: CAP })).map((x) => x.id),
+    handoverNotes: dealIds.length ? (await tx.crmHandoverEvent.findMany({ where: { organizationId: org, note: { not: null }, handover: { opportunityId: { in: dealIds } } }, select: { id: true }, orderBy: { id: "asc" }, take: CAP })).map((x) => x.id) : [],
   };
 
   const sites = await siteContacts(org, ids, tx);

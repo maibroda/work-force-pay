@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch unordered-reads-build (not yet merged, NO migration): database row order no longer decides rates, bulk approval or capped reads (plan docs/plans/unordered-reads-fixes.md)
+
+**What changed for you.** Nothing you enter or see changes in normal use, and no pay figure changes unless two real rates tie (none do in the development database). Where the answer used to depend on the order the database happened to return rows in, it now depends on a rule.
+- **Two rates that start on the same day: the one entered last applies** (then the higher id), for a contract rate, a person's own pay rate and a salary override. One shared rule is used by the pay run and by the bulk onboarding wage-floor warning, so the warning judges the rate payroll pays. Before, a tie was settled by the database's row order, and the wage-floor warning picked the lower of the two. A payroll run already locked is not touched.
+- **"Approve everything waiting" no longer stops silently at 5,000 days.** It carries on in batches of 5,000, earliest day first, until none are left, still skipping your own days and closed months. It has a safety limit of 40 batches (200,000 days); if it is reached, the message says how many waiting days were not looked at and to run it again.
+- **20 other reads that take "the first N rows" now take the same rows every time** (oldest first, then id): the People pages (3), and in the Sales module, which is off by default, the follow-up and automation jobs, the erasure review list and the reports. The two places that read "the default paying bank" take the oldest default if there are ever two.
+- **A new test fails if anyone writes a database read with a row limit and no order**, unless it is on a short reasoned allow-list (empty today).
+- **Not changed:** the Sales jobs' question of whether later rows are ever reached (it needs a design; on the findings list), and the statutory and billing "which version applies" reads (their own plan).
+- **Database:** no migration, no permission, no setting. Explain-back note: docs/plans/unordered-reads-explain-back.md.
+
 ## Branch onboarding-3b3-staff-checks (not yet merged, NO migration): two more checks on the bulk onboarding workbook's GUARDS sheet (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, first part)
 
 **What changed for you.** When a workbook is checked, two more things are caught before anything is posted. Nothing is posted by this change, and no pay figure changes.

@@ -38,6 +38,29 @@ export function isEffective(date: Date, from: Date, to?: Date | null): boolean {
   return from.getTime() <= date.getTime() && (!to || to.getTime() >= date.getTime());
 }
 
+/**
+ * THE rule for "which one applies" when effective-dated records can start on the same day (a contract rate, a person's own pay rate, a salary override): the later START wins; on the same start the one
+ * ENTERED LAST wins (createdAt); on the same moment the higher id wins. Never the order the database happened to return the rows in (docs/plans/unordered-reads-fixes.md). A row with no entry time counts
+ * as entered at the earliest possible moment. Newest first, so the first of a sorted list is the one that applies.
+ */
+export function compareLatestStarting(
+  a: { id: string; effectiveFrom: Date; createdAt?: Date | null },
+  b: { id: string; effectiveFrom: Date; createdAt?: Date | null },
+): number {
+  return (
+    b.effectiveFrom.getTime() - a.effectiveFrom.getTime() ||
+    (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0) ||
+    (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+  );
+}
+
+/** The record that applies among several that are all in force: see compareLatestStarting. Null for none. The list is not changed. */
+export function latestStarting<T extends { id: string; effectiveFrom: Date; createdAt?: Date | null }>(rows: readonly T[]): T | null {
+  let best: T | null = null;
+  for (const r of rows) if (best === null || compareLatestStarting(r, best) < 0) best = r;
+  return best;
+}
+
 export function fmtDate(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const x = typeof date === "string" ? new Date(date) : date;

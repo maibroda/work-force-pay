@@ -46,7 +46,7 @@ export async function createPaymentBatches(ctx: Ctx, runId: string) {
   await raiseHolds(ctx, runId, await payableLinesOf(db, ctx.orgId, runId));
   const records = await db.payrollRecord.findMany({ where: { runId, netPay: { gt: 0 } } });
   // who each person is paid from is fixed now: their own paying bank, or the organization's default (docs/plans/paying-bank-files.md)
-  const defaultBank = await db.payingBank.findFirst({ where: { organizationId: ctx.orgId, isDefault: true }, select: { id: true } });
+  const defaultBank = await db.payingBank.findFirst({ where: { organizationId: ctx.orgId, isDefault: true }, select: { id: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
   const own = new Map((await db.employee.findMany({ where: { id: { in: records.map((r) => r.employeeId) }, organizationId: ctx.orgId }, select: { id: true, payingBankId: true } })).map((e) => [e.id, e.payingBankId]));
   const byBank = new Map<string, typeof records>();
   for (const r of records)

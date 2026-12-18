@@ -224,26 +224,59 @@ export async function listAttendanceForApproval(
   return { rows, truncated };
 }
 
-/** Approves every waiting day in the range (and site, if given) except the days the approver recorded or last corrected and the days in a month whose payroll is closed, and says how many of each were left. */
-export async function approveWaiting(ctx: Ctx, f: { from: string; to: string; beatId?: string }) {
+/** How many waiting days "approve everything waiting" reads at a time, and how many such reads it makes at most (200,000 days): the founder's answer 3 of 2026-12-18. */
+export const APPROVE_WAITING_BATCH_SIZE = 5000;
+export const APPROVE_WAITING_MAX_BATCHES = 40;
+
+/**
+ * Approves every waiting day in the range (and site, if given) except the days the approver recorded or last corrected and the days in a month whose payroll is closed, and says how many of each were left.
+ * It reads the waiting days in a fixed order (date, then id) in batches and carries on from where the last batch ended until none are left, so a big company is not silently cut at 5,000 days. A day it
+ * skips stays waiting, so each batch starts AFTER the last day of the one before (never "again from the top"). At the safety limit it stops and says how many waiting days it did not reach (`notReached`,
+ * absent otherwise). The batch size and the limit can be passed in so a test can exercise the batching with a handful of days.
+ */
+export async function approveWaiting(
+  ctx: Ctx,
+  f: { from: string; to: string; beatId?: string },
+  limits: { batchSize?: number; maxBatches?: number } = {},
+) {
   assertCan(ctx, "attendance.approve");
+  const batchSize = limits.batchSize ?? APPROVE_WAITING_BATCH_SIZE;
+  const maxBatches = limits.maxBatches ?? APPROVE_WAITING_MAX_BATCHES;
   const from = d(f.from);
   const to = d(f.to);
-  const waiting = await db.workRegister.findMany({
-    where: { organizationId: ctx.orgId, approvalStatus: "WAITING", date: { gte: from, lte: to }, ...(f.beatId ? { beatId: f.beatId } : {}) },
-    select: { id: true, date: true, recordedBy: true, recordedByUserId: true },
-    take: 5000,
-  });
+  const where = { organizationId: ctx.orgId, approvalStatus: "WAITING" as const, date: { gte: from, lte: to }, ...(f.beatId ? { beatId: f.beatId } : {}) };
   const frozen = await frozenRanges(ctx.orgId, from, to);
   let skippedOwn = 0;
   let skippedLocked = 0;
-  const ids: string[] = [];
-  for (const r of waiting) {
-    if (frozen.some((p) => p.startDate <= r.date && p.endDate >= r.date)) skippedLocked++;
-    else if (sameRecorder(r, ctx)) skippedOwn++;
-    else ids.push(r.id);
+  let approved = 0;
+  // the last day looked at, as (date, id): the next batch is the waiting days strictly after it (a plain "after this one" test, which still works when that day has just been approved and no longer waits)
+  let last: { date: Date; id: string } | undefined;
+  let batches = 0;
+  let more = true;
+  while (more && batches < maxBatches) {
+    const waiting = await db.workRegister.findMany({
+      where: last ? { ...where, OR: [{ date: { gt: last.date } }, { date: last.date, id: { gt: last.id } }] } : where,
+      select: { id: true, date: true, recordedBy: true, recordedByUserId: true },
+      orderBy: [{ date: "asc" }, { id: "asc" }],
+      take: batchSize,
+    });
+    batches++;
+    more = waiting.length === batchSize;
+    if (waiting.length === 0) break;
+    last = { date: waiting[waiting.length - 1].date, id: waiting[waiting.length - 1].id };
+    const ids: string[] = [];
+    for (const r of waiting) {
+      if (frozen.some((p) => p.startDate <= r.date && p.endDate >= r.date)) skippedLocked++;
+      else if (sameRecorder(r, ctx)) skippedOwn++;
+      else ids.push(r.id);
+    }
+    if (ids.length) approved += await approveAttendance(ctx, ids);
   }
-  const approved = ids.length ? await approveAttendance(ctx, ids) : 0;
+  if (more && last) {
+    // the limit stopped it: count the waiting days after the last one it looked at (the days it skipped are not counted again)
+    const notReached = await db.workRegister.count({ where: { ...where, OR: [{ date: { gt: last.date } }, { date: last.date, id: { gt: last.id } }] } });
+    if (notReached > 0) return { approved, skippedOwn, skippedLocked, notReached };
+  }
   return { approved, skippedOwn, skippedLocked };
 }
 
