@@ -63,6 +63,14 @@ export function latestStarting<T extends StartRow>(rows: readonly T[]): T | null
   return [...rows].sort(compareNewestStart)[0] ?? null;
 }
 
+/**
+ * The order for a database read that picks "the version in force": the one that started latest, then the one entered last, then the higher id. The same rule as `compareNewestStart`, for Prisma
+ * (docs/plans/version-tables-ties.md, the founder's answer 1, 2026-12-18). Use it on every `findFirst` that chooses between versions of a rule or rate.
+ */
+export function newestStartFirst(): Array<{ effectiveFrom: "desc" } | { createdAt: "desc" } | { id: "desc" }> {
+  return [{ effectiveFrom: "desc" }, { createdAt: "desc" }, { id: "desc" }];
+}
+
 export function fmtDate(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const x = typeof date === "string" ? new Date(date) : date;

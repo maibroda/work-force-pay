@@ -9,7 +9,7 @@
  * "No rate" is an answer (null), never zero: whoever asks must refuse to pay hours that have no rate. The rates here are naira numbers (at most two decimals, checked where they are saved), as in the
  * rest of the payroll code; the exact kobo arithmetic is in hourly.ts.
  */
-import { isEffective } from "../dates";
+import { isEffective, latestStarting } from "../dates";
 import { MoneyError } from "../money-exact";
 import { normaliseState } from "../nigeria-states";
 import type { HourlyRates } from "./hourly";
@@ -65,15 +65,14 @@ export interface CompensationRow {
   type: CompensationKind;
   effectiveFrom: Date;
   status: string;
+  /** When the record was entered, and its id: they decide between two records that start the same day (the one entered last applies). Optional so older stand-in data still works. */
+  createdAt?: Date;
+  id?: string;
 }
 
-/** How a person is paid on a day: monthly unless an approved record starting on or before the day says hourly. The latest such record decides. */
+/** How a person is paid on a day: monthly unless an approved record starting on or before the day says hourly. The latest such record decides (on the same start date, the one entered last). */
 export function compensationTypeOn(rows: readonly CompensationRow[], date: Date): CompensationKind {
-  let latest: CompensationRow | null = null;
-  for (const r of rows) {
-    if (r.status !== "APPROVED" || r.effectiveFrom.getTime() > date.getTime()) continue;
-    if (!latest || r.effectiveFrom.getTime() > latest.effectiveFrom.getTime()) latest = r;
-  }
+  const latest = latestStarting(rows.filter((r) => r.status === "APPROVED" && r.effectiveFrom.getTime() <= date.getTime()));
   return latest ? latest.type : "MONTHLY";
 }
 

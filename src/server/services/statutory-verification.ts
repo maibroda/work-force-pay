@@ -12,7 +12,7 @@
  * told plainly on the payroll page which rules are not yet verified.
  */
 import type { Ctx } from "@/lib/auth/context";
-import { iso } from "@/lib/dates";
+import { iso, newestStartFirst } from "@/lib/dates";
 import { assessRules, MINIMUM_WAGE_SWITCH_OFF_HINT, releaseFactsOf, requiredKindsFor, type InForceRule, type RuleKind, type RuleVerdict } from "@/lib/rule-verification";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
@@ -41,12 +41,12 @@ export interface StatutoryVerification {
 }
 
 /** The rule in force on the date for each required kind, as the payroll itself selects it. */
-async function inForceRules(client: Tx | typeof db, orgId: string, date: Date, kinds: readonly RuleKind[]): Promise<Partial<Record<RuleKind, InForceRule>>> {
+export async function inForceRules(client: Tx | typeof db, orgId: string, date: Date, kinds: readonly RuleKind[]): Promise<Partial<Record<RuleKind, InForceRule>>> {
   const window = { effectiveFrom: { lte: date }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }] };
   const [tax, pension, employer, minimumWage] = await Promise.all([
-    client.taxRule.findFirst({ where: { organizationId: orgId, active: true, ...window }, include: { bands: true, reliefs: true, exemptions: true }, orderBy: { effectiveFrom: "desc" } }),
-    client.pensionRule.findFirst({ where: { organizationId: orgId, ...window }, orderBy: { effectiveFrom: "desc" } }),
-    client.employerCostRule.findFirst({ where: { organizationId: orgId, ...window }, orderBy: { effectiveFrom: "desc" } }),
+    client.taxRule.findFirst({ where: { organizationId: orgId, active: true, ...window }, include: { bands: true, reliefs: true, exemptions: true }, orderBy: newestStartFirst() }),
+    client.pensionRule.findFirst({ where: { organizationId: orgId, ...window }, orderBy: newestStartFirst() }),
+    client.employerCostRule.findFirst({ where: { organizationId: orgId, ...window }, orderBy: newestStartFirst() }),
     kinds.includes("MINIMUM_WAGE") ? minimumWageRuleInForce(client, orgId, date) : Promise.resolve(null),
   ]);
   const out: Partial<Record<RuleKind, InForceRule>> = {};

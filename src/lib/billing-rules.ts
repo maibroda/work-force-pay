@@ -6,6 +6,7 @@
  * dated, proposed by one person and approved by another, and never edited afterwards. A contract's own rule overrides its
  * service type's; a contract with neither is billed on the built-in default (the original treatment).
  */
+import { latestStarting } from "./dates";
 import { round2 } from "./money";
 
 export type BillingBase = "INDIRECT" | "DIRECT" | "FULL" | "NONE";
@@ -39,15 +40,15 @@ export interface RuleRow {
   effectiveFrom: Date;
   effectiveTo: Date | null;
   status: RuleStatus;
+  /** When the rule was entered, and its id: they decide between two rules that start the same day (the one entered last applies). Optional so older stand-in data still works. */
+  createdAt?: Date;
+  id?: string;
 }
 
 /** The approved rule in force on a date, or null. A proposal that hasn't been approved never applies. */
 export function ruleOn<T extends RuleRow>(rules: T[], date: Date): T | null {
-  return (
-    rules
-      .filter((r) => r.status === "APPROVED" && r.effectiveFrom <= date && (!r.effectiveTo || r.effectiveTo >= date))
-      .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())[0] ?? null
-  );
+  // the one that started latest; on the same start date the one entered last (src/lib/dates.ts, docs/plans/version-tables-ties.md)
+  return latestStarting(rules.filter((r) => r.status === "APPROVED" && r.effectiveFrom <= date && (!r.effectiveTo || r.effectiveTo >= date)));
 }
 
 /** Splits a charge-out amount; the two parts always add up to the amount. */

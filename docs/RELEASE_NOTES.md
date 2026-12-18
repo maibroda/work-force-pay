@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch version-tables-ties (not yet merged, NO migration): two versions that start the same day always give the same answer (plan docs/plans/version-tables-ties.md, part 1)
+
+**What changed for you.** Nothing you can see, unless two versions of a rule or rate were ever in force on the same day. The application already refuses to enter such a pair; this closes the gap for rows that arrive another way (a seed script, a migration, two people entering at the same moment).
+- **One rule, everywhere (your answer 1, 2026-12-18):** if two versions are in force on the same day, the one that started later applies; on the same start day, **the one entered last**; then the higher id. It now applies to PAYE, pension, employer-contribution and payroll rules, the minimum wage version, billing rules, VAT and withholding rates, the paid-days basis and how a person is paid.
+- **The pay run and the verification gate now pick the same version.** They each ran their own lookup; they now use the same ordering, so the gate cannot verify one version while the pay run uses another.
+- **The loan pay and the final settlement** (your answer 2) now read a person's personal pay rate the same way as the pay run (one shared read, `personalPayRateOn`). They had been missed by the ordering fixes (#405).
+- **Guard test** (your answer 3): fails if a read picks a version by its start date alone.
+- **Not changed:** hourly rates (they already refuse two same-level rates and stop with a message); the software price book and metric targets (the database already forbids two starting the same day); the database guard against overlapping versions (your answer 4: later, with its own plan and go).
+- **Database:** no migration, no new permission, no setting.
+
 ## Branch onboarding-no-contract-rate (not yet merged, NO migration): a warning on the bulk onboarding workbook for a guard with no contract rate (plan docs/plans/bulk-onboarding-3b-staff.md, slice 3b-3, second part)
 
 **What changed for you.** When a workbook is checked, a new guard who has no personal gross and whose client and grade have no contract rate in force gets a **warning** on their row, naming the client, the grade and the day judged (the later of the deployment date and today, the same day the minimum wage warning judges). It says the guard cannot be posted until a rate is added or the guard is given a personal gross. Nothing is posted by this change and no pay figure changes.

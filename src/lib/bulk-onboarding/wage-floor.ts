@@ -18,6 +18,9 @@ import { naira } from "../payroll/hourly-minimum";
 export interface WageFloorRuleRow {
   effectiveFrom: string;
   effectiveTo: string | null;
+  /** When the version was entered (an ISO timestamp) and its id: they decide between two versions that start the same day. Optional only for older stand-in data. */
+  enteredAt?: string;
+  id?: string;
   rule: MinimumWageRuleInput;
   /** Whether HR and Finance have signed exactly this rule. An unsigned rule still warns, and the sentence says so. */
   verified: boolean;
