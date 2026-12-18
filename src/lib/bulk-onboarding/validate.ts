@@ -13,6 +13,7 @@ import { parseDate } from "../employee-import";
 import type { ParsedRow, ParsedWorkbook } from "./reader";
 import { LISTS, SEED_COMPONENTS, sheetDefs, type FieldDef, type ListKey, type SheetDef, type SheetKey } from "./schema";
 import { grossFromAmounts, splitGross } from "./split";
+import { wageFloorCheck, type WageFloorData } from "./wage-floor";
 
 export type Severity = "ERROR" | "WARNING" | "INFO";
 
@@ -55,6 +56,31 @@ export interface ReferenceData {
     /** bank account number -> staff number that holds it */
     accounts: ReadonlyMap<string, string>;
   };
+  /**
+   * The company's minimum wage rule and contract rates, for the wage-floor warning (docs/plans/minimum-wage-onboarding-warning.md). Absent means the check is not run at all, so every caller
+   * that does not pass it is unchanged. `applies` is the company's own switch for the requirement.
+   */
+  wageFloor?: WageFloorData & { applies: boolean };
+}
+
+/** What the wage-floor check covered, kept with the upload so a guard it could not compare never looks like a pass. */
+export interface WageFloorSummary {
+  /** ON: checked. OFF: the company has switched the requirement off. NO_RULE: the company holds no minimum wage rule. */
+  state: "ON" | "OFF" | "NO_RULE";
+  /** Guards compared with the floor (below it or not). */
+  compared: number;
+  /** Guards warned. */
+  warned: number;
+  /** Guards with no personal gross whose client and grade have no contract rate held yet. */
+  noRate: number;
+  /** Guards not checked because the rule names the pay components that count. */
+  components: number;
+  /** Guards for whom no rule is in force on the day judged. */
+  noRule: number;
+  /** Guards already in the company (the row only updates them). */
+  existing: number;
+  /** Guards who have left. */
+  left: number;
 }
 
 export type Action = "CREATE" | "UPDATE";
@@ -75,6 +101,8 @@ export interface ValidationResult {
   sheets: Record<SheetKey, SheetCounts>;
   /** How many guards are over their site's quota, and by how many in all. */
   overQuota: { sites: number; guards: number };
+  /** The wage-floor check's coverage; null when the caller gave no minimum wage data. */
+  wageFloor: WageFloorSummary | null;
 }
 
 export const MAX_ISSUES = 10_000;
@@ -120,6 +148,10 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
   const sheets = Object.fromEntries([...defs.keys()].map((k) => [k, ZERO_COUNTS()])) as Record<SheetKey, SheetCounts>;
   let totalErrors = 0;
   let totalWarnings = 0;
+  const wf = ref.wageFloor;
+  const wageFloor: WageFloorSummary | null = wf
+    ? { state: !wf.applies ? "OFF" : wf.rules.length ? "ON" : "NO_RULE", compared: 0, warned: 0, noRate: 0, components: 0, noRule: 0, existing: 0, left: 0 }
+    : null;
 
   const add = (sheet: SheetKey | "FILE", row: number, severity: Severity, code: string, message: string, field?: FieldDef) => {
     if (severity === "ERROR") totalErrors++;
@@ -474,6 +506,34 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
       const inCompany = ref.existing.structures.has(`${client}|${grade.toLowerCase()}`);
       if (!inForce && !inCompany) add("GUARDS", r.row, "ERROR", "NO_STRUCTURE", "There is no salary structure for this client and grade in force on the deployment date (and no gross override). Add a row to SALARY_STRUCTURE.", field("GUARDS", "grade"));
     }
+    // the wage-floor warning: full-month pay against the minimum wage floor of the SITE's state (a warning only; docs/plans/minimum-wage-onboarding-warning.md)
+    if (wf && wageFloor?.state === "ON" && client && site && grade && deployed && !wrong.has("grade") && clientKnown(client) && siteKnown(site)) {
+      let override: Kobo | null = null;
+      if (val(r, "gross_override") && !wrong.has("gross_override")) {
+        try {
+          const k = toKobo(val(r, "gross_override"));
+          if (k > 0) override = k;
+        } catch {
+          override = null; // not a clean amount: the row check above reports it
+        }
+      }
+      const sheetSite = siteFirstRow.get(site.toUpperCase());
+      const siteState = sheetSite ? val(sheetSite, "state") || null : wf.siteStates?.get(site.toUpperCase()) ?? null;
+      const res = wageFloorCheck(
+        { clientCode: client, siteCode: site, siteState, grade, status, deploymentDate: deployed, exitDate: exited ?? "", today: ref.today, existingPerson: !!staff && ref.existing.employees.has(staff), grossOverride: override },
+        wf,
+      );
+      if (res.kind === "WARNING") {
+        wageFloor.compared++;
+        wageFloor.warned++;
+        add("GUARDS", r.row, "WARNING", "BELOW_MINIMUM_WAGE", res.message);
+      } else if (res.kind === "PASSED") wageFloor.compared++;
+      else if (res.reason === "NO_RATE") wageFloor.noRate++;
+      else if (res.reason === "COMPONENTS") wageFloor.components++;
+      else if (res.reason === "NO_RULE") wageFloor.noRule++;
+      else if (res.reason === "EXISTING_PERSON") wageFloor.existing++;
+      else if (res.reason === "LEFT") wageFloor.left++;
+    }
   }
 
   // quota balance: a warning on the quota row, never an error
@@ -507,6 +567,6 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
   return finish();
 
   function finish(): ValidationResult {
-    return { issues, totalErrors, totalWarnings, truncated: dropped > 0, sheets, overQuota: { sites: overSites, guards: overGuards } };
+    return { issues, totalErrors, totalWarnings, truncated: dropped > 0, sheets, overQuota: { sites: overSites, guards: overGuards }, wageFloor };
   }
 }
