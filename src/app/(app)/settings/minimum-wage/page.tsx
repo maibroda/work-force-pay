@@ -1,5 +1,6 @@
 import { requirePage } from "@/lib/auth/session";
 import { fmtDate } from "@/lib/dates";
+import { NO_BUREAU_APPROVER_HINT } from "@/lib/rule-verification";
 import { minimumWageStatus } from "@/server/services/minimum-wage-status";
 import { minimumWageSettingOverview } from "@/server/services/minimum-wage-setting";
 import { minimumWageApproverOverview } from "@/server/services/minimum-wage-approver";
@@ -45,6 +46,7 @@ export default async function MinimumWagePage() {
               : "The requirement has been switched off for this company through an approved request (see the history below)."}
           </span>
         </div>
+        {!s.bureauClient && <p className="mt-2 text-sm text-muted-foreground">{NO_BUREAU_APPROVER_HINT}</p>}
       </Section>
 
       <Section

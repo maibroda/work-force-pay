@@ -10,7 +10,8 @@ const ok = (kind: RuleVerdict["kind"], label: string): RuleVerdict => ({ kind, l
 const bad = (kind: RuleVerdict["kind"], label: string, reason: string): RuleVerdict => ({ kind, label, verified: false, reason, signedBy: [] });
 
 type Status = Parameters<typeof StatutoryNotice>[0]["status"];
-const status = (over: Partial<Status>): Status => ({ period: { id: "p", name: "November 2026", endDate: at }, bureauClient: true, gated: true, minimumWageApplies: true, verdicts: [], unverified: [], ...over });
+// CHANGED 2026-12-19 on purpose: the status gained the field noLibrary, so the default object carries it (false); no assertion above was touched
+const status = (over: Partial<Status>): Status => ({ period: { id: "p", name: "November 2026", endDate: at }, bureauClient: true, noLibrary: false, gated: true, minimumWageApplies: true, verdicts: [], unverified: [], ...over });
 const html = (s: Status) => renderToStaticMarkup(createElement(StatutoryNotice, { status: s }));
 
 describe("the statutory rules notice", () => {
@@ -74,5 +75,20 @@ describe("the statutory rules notice", () => {
 
   it("shows nothing for an organization that is not a bureau client", () => {
     expect(html(status({ bureauClient: false, gated: false }))).toBe("");
+  });
+});
+
+// Added 2026-12-19 (docs/plans/minimum-wage-standalone-gaps.md, gap 1): a production company with no bureau is stopped, and is told why.
+describe("the statutory rules notice for a production company with no bureau", () => {
+  it("says plainly that payroll is blocked because the company has no bureau and so no library to verify against", () => {
+    const out = html(status({ bureauClient: false, noLibrary: true, gated: true }));
+    expect(out).toContain("Payroll is blocked");
+    expect(out).toContain('role="alert"');
+    expect(out).toMatch(/has no bureau/);
+    expect(out).toContain("border-red-200");
+  });
+
+  it("still shows nothing for a company with no bureau that is not marked production", () => {
+    expect(html(status({ bureauClient: false, noLibrary: false, gated: false }))).toBe("");
   });
 });
