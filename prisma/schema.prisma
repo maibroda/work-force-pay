@@ -978,6 +978,8 @@ model Organization {
   attendanceLockEnabled      Boolean                   @default(false)
   /// The bulk onboarding workbook (clients, sites, salary structures and guards in one Excel file) can be uploaded and checked only while this is on. Off until an administrator switches it on.
   bulkOnboardingEnabled      Boolean                   @default(false)
+  /// Posting the guards from a checked workbook (the second step of bulk onboarding). OFF until an administrator turns it on.
+  onboardingStaffPostingEnabled Boolean                @default(false)
   /// The first day the requirement applies to: days before it are "not required". Set when the switch is turned on.
   attendanceApprovalFrom    DateTime?                  @db.Date
   attendanceRevisions       AttendanceRevision[]
@@ -6237,9 +6239,13 @@ model EmployeeChangeRequest {
   decisionNote      String?
   /// When an approved change was written to the employee record.
   appliedAt         DateTime?
+  /// The onboarding batch this request came from, when it came from one: neither the uploader nor the poster of that batch may decide it. Empty for every other request.
+  onboardingBatchId String?
+  onboardingBatch   OnboardingBatch? @relation(fields: [onboardingBatchId], references: [id])
 
   @@index([organizationId, status])
   @@index([organizationId, employeeId, kind])
+  @@index([onboardingBatchId])
 }
 
 // ─────────────────────────── COMPANY POLICIES & ACKNOWLEDGEMENTS ───────────────────────────
@@ -10780,6 +10786,12 @@ enum OnboardingBatchStatus {
   UNREADABLE
   /// Set aside by a person. The file is removed; the batch and its issues stay for the record.
   DISCARDED
+  /// The guards are being posted right now (employees as ONBOARDING, their deployments, bank requests and pay proposals). Posting the guards changes the company's records.
+  STAFF_POSTING
+  /// Posting the guards stopped part-way (the batch says where). The guards already posted stay; posting again skips them and goes on.
+  STAFF_POST_FAILED
+  /// The guards were posted by a second person and the reconciliation balanced. They are ONBOARDING until a named person activates them.
+  STAFF_POSTED
 }
 
 enum OnboardingIssueSeverity {
@@ -10833,10 +10845,22 @@ model OnboardingBatch {
   postSummary      Json?
   /// Why the last posting stopped (no personal data).
   postError        String?
+  /// "Rotating" sites mapped to a shift (site code to Day, Night or Full), saved before the guards are posted.
+  shiftMapping     Json?
+  /// Who posted the guards and when (a different person from the uploader). The setup step keeps its own columns above.
+  staffPostedBy       String?
+  staffPostedByUserId String?
+  staffPostedAt       DateTime?
+  staffPostStartedAt  DateTime?
+  staffPostAttempts   Int       @default(0)
+  /// The reconciliation after posting the guards: rows in the file, made, already there, refused. Counts only.
+  staffPostSummary    Json?
+  staffPostError      String?
 
   file        OnboardingBatchFile?
   issues      OnboardingIssue[]
   postedItems OnboardingPostedItem[]
+  changeRequests EmployeeChangeRequest[]
 
   @@index([organizationId, uploadedAt])
 }
@@ -10879,6 +10903,10 @@ enum OnboardingPostedKind {
   QUOTA
   STRUCTURE_PARENT
   STRUCTURE
+  /// An employee made by the guards step; entityId is the employee.
+  EMPLOYEE
+  /// A deployment made by the guards step; entityId is the deployment.
+  DEPLOYMENT
 }
 
 enum OnboardingPostOutcome {

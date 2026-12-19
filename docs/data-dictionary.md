@@ -331,6 +331,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | punchTimesEnabled | Boolean |  | Punch times (arrived / left, D4 slice 1) can be recorded only while this is on. Off until the founder switches it on. Display only: it never changes hours or pay. |
 | attendanceLockEnabled | Boolean |  | A client's attendance for a finished month can be locked (D7 slice 2) only while this is on. Off until an administrator switches it on. Locks already made stay in force when it is switched off. |
 | bulkOnboardingEnabled | Boolean |  | The bulk onboarding workbook (clients, sites, salary structures and guards in one Excel file) can be uploaded and checked only while this is on. Off until an administrator switches it on. |
+| onboardingStaffPostingEnabled | Boolean |  | Posting the guards from a checked workbook (the second step of bulk onboarding). OFF until an administrator turns it on. |
 | attendanceApprovalFrom | DateTime |  | The first day the requirement applies to: days before it are "not required". Set when the switch is turned on. |
 | attendanceRevisions | → AttendanceRevision[] |  |  |
 | closeChecklistRequired | Boolean |  | Whether every sign-off on a period's close checklist must be done before the period can be closed. |
@@ -4614,6 +4615,8 @@ A requested change to an employee's bank, tax or pension details. It takes effec
 | decidedAt | DateTime |  |  |
 | decisionNote | String |  |  |
 | appliedAt | DateTime |  | When an approved change was written to the employee record. |
+| onboardingBatchId | String |  | The onboarding batch this request came from, when it came from one: neither the uploader nor the poster of that batch may decide it. Empty for every other request. |
+| onboardingBatch | → OnboardingBatch |  |  |
 
 ### CompanyPolicy
 
@@ -8047,9 +8050,18 @@ One upload of the bulk onboarding workbook (phase 2: stored and checked; nothing
 | postAttempts | Int |  |  |
 | postSummary | Json |  | The reconciliation after posting: per kind of record, rows in the file, made, already there, not posted. Counts only. |
 | postError | String |  | Why the last posting stopped (no personal data). |
+| shiftMapping | Json |  | "Rotating" sites mapped to a shift (site code to Day, Night or Full), saved before the guards are posted. |
+| staffPostedBy | String |  | Who posted the guards and when (a different person from the uploader). The setup step keeps its own columns above. |
+| staffPostedByUserId | String |  |  |
+| staffPostedAt | DateTime |  |  |
+| staffPostStartedAt | DateTime |  |  |
+| staffPostAttempts | Int |  |  |
+| staffPostSummary | Json |  | The reconciliation after posting the guards: rows in the file, made, already there, refused. Counts only. |
+| staffPostError | String |  |  |
 | file | → OnboardingBatchFile |  |  |
 | issues | → OnboardingIssue[] |  |  |
 | postedItems | → OnboardingPostedItem[] |  |  |
+| changeRequests | → EmployeeChangeRequest[] |  |  |
 
 ### OnboardingBatchFile
 
@@ -9404,7 +9416,7 @@ REQUESTED waits for a second person; APPLIED = approved and switched on; DECLINE
 
 ### OnboardingBatchStatus
 
-`CHECKING`, `HAS_ERRORS`, `READY`, `POSTING`, `POST_FAILED`, `SETUP_POSTED`, `UNREADABLE`, `DISCARDED`
+`CHECKING`, `HAS_ERRORS`, `READY`, `POSTING`, `POST_FAILED`, `SETUP_POSTED`, `UNREADABLE`, `DISCARDED`, `STAFF_POSTING`, `STAFF_POST_FAILED`, `STAFF_POSTED`
 
 ### OnboardingIssueSeverity
 
@@ -9412,7 +9424,7 @@ REQUESTED waits for a second person; APPLIED = approved and switched on; DECLINE
 
 ### OnboardingPostedKind
 
-`UNIT`, `CLIENT`, `CONTRACT`, `SITE`, `QUOTA`, `STRUCTURE_PARENT`, `STRUCTURE`
+`UNIT`, `CLIENT`, `CONTRACT`, `SITE`, `QUOTA`, `STRUCTURE_PARENT`, `STRUCTURE`, `EMPLOYEE`, `DEPLOYMENT`
 
 ### OnboardingPostOutcome
 
