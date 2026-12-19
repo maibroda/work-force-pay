@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { db } from "@/lib/db";
 import { can, ForbiddenError } from "@/lib/auth/permissions";
 import { buildTemplate, buildWorkbook } from "@/lib/bulk-onboarding/template";
-import { sheetDefs } from "@/lib/bulk-onboarding/schema";
+import { sheetDefs, TEMPLATE_VERSION } from "@/lib/bulk-onboarding/schema";
 import {
   checkOnboardingBatch, discardOnboardingBatch, getOnboardingBatch, getOnboardingSetting, listOnboardingBatches, listOnboardingIssues, onboardingErrorReportCsv, onboardingRowsToFixXlsx,
   onboardingTemplateXlsx, setOnboardingEnabled, uploadOnboardingFile,
@@ -107,7 +107,7 @@ describe("bulk onboarding: store and check", () => {
       expect(b.overQuotaSites).toBe(1);
       expect(b.summary?.sheets?.GUARDS).toMatchObject({ rows: 14, create: 14, update: 0 });
       expect(b.summary?.sheets?.CLIENTS).toMatchObject({ rows: 2, create: 2 });
-      expect(b.templateVersion).toBe("1.0.0");
+      expect(b.templateVersion).toBe(TEMPLATE_VERSION);
       expect(await counts(t.org.id)).toEqual(before); // nothing posted: no client, site, structure, contract, employee or pay rate
     }, 120_000);
 

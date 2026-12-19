@@ -61,7 +61,7 @@ const guards: SampleRow[] = SPOTS.map(([client, siteCode, grade, shift, state], 
   employment_date: "2026-01-12", employment_type: "Permanent", status: "Active", client_code: client, site_code: siteCode, grade, shift, deployment_date: client === "HEL" ? "2026-03-02" : "2026-01-12", exit_date: "",
   bank_name: i % 2 ? "GTBank" : "Zenith Bank", account_no: `0100${n(i + 1, 6)}`, account_name: `${NAMES[i][0]} ${NAMES[i][1]}`.toUpperCase(), pfa: "Example Pension Managers", rsa_pin: `PEN0000000${n(i + 1, 5)}`, nhf_no: "", tin: "",
   nok_name: "Next Of Kin Example", nok_relationship: "Spouse", nok_phone: `0805000${n(i + 1, 4)}`, guarantor_name: "", guarantor_phone: "", uniform_size: ["M", "L", "XL", "S"][i % 4],
-  gross_override: i === 4 ? 230000 : "", override_reason: i === 4 ? "Agreed at hire, above the structure" : "", payroll_group: "", payment_batch: "",
+  gross_override: i === 4 ? 230000 : "", override_reason: i === 4 ? "Agreed at hire, above the structure" : "", override_valid_to: i === 4 ? "2027-12-31" : "", payroll_group: "", payment_batch: "",
 }));
 
 const opening: SampleRow[] = [{ staff_no: "EMP-0001", ytd_gross: 900000, ytd_paye: 0, ytd_pension: 72000, loan_balance: 0, advance_balance: 0, last_month: "2026-06" }];
