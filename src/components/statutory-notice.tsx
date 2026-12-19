@@ -1,5 +1,5 @@
 import { fmtDate } from "@/lib/dates";
-import { MINIMUM_WAGE_SWITCH_OFF_HINT } from "@/lib/rule-verification";
+import { MINIMUM_WAGE_SWITCH_OFF_HINT, NO_BUREAU_LIBRARY_MESSAGE } from "@/lib/rule-verification";
 import { cn } from "@/lib/utils";
 import type { statutoryStatus } from "@/server/services/statutory-verification";
 
@@ -10,6 +10,15 @@ type Status = Awaited<ReturnType<typeof statutoryStatus>>;
  * A production client with an unverified rule is BLOCKED; a client still being set up is told, but not stopped.
  */
 export function StatutoryNotice({ status }: { status: Status }) {
+  // closed door (plan docs/plans/minimum-wage-standalone-gaps.md, gap 1): a production company with no bureau has no library to verify against
+  if (status.noLibrary) {
+    return (
+      <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+        <p className="font-medium">Payroll is blocked: its statutory rules cannot be verified.</p>
+        <p className="mt-1">{NO_BUREAU_LIBRARY_MESSAGE}</p>
+      </div>
+    );
+  }
   if (!status.bureauClient) return null;
   // slice 1b-C: the statutory minimum wage is one of the required rules unless the company has switched the requirement off through the two-person flow
   const off = !status.minimumWageApplies ? (

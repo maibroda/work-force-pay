@@ -8,12 +8,13 @@
  * locked, so a rule changed after the calculation cannot slip through. Every block is written to the audit log. There is no override: to unblock a payroll,
  * verify the rule in the library.
  *
- * Clients still onboarding, the bureau's own organization, and organizations that are not bureau clients are not stopped. A client that is onboarding is
+ * A company with NO bureau that has been marked as a production company is stopped as well (closed door, plan gap 1): there is no library to verify against, and there is no override.
+ * Clients still onboarding, the bureau's own organization, and organizations that are not bureau clients and not marked production are not stopped. A client that is onboarding is
  * told plainly on the payroll page which rules are not yet verified.
  */
 import type { Ctx } from "@/lib/auth/context";
 import { iso, newestStartFirst } from "@/lib/dates";
-import { assessRules, MINIMUM_WAGE_SWITCH_OFF_HINT, releaseFactsOf, requiredKindsFor, type InForceRule, type RuleKind, type RuleVerdict } from "@/lib/rule-verification";
+import { assessRules, MINIMUM_WAGE_SWITCH_OFF_HINT, NO_BUREAU_LIBRARY_MESSAGE, releaseFactsOf, requiredKindsFor, type InForceRule, type RuleKind, type RuleVerdict } from "@/lib/rule-verification";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { minimumWageAsInForce, minimumWageRuleInForce } from "./minimum-wage-rules";
@@ -32,6 +33,8 @@ const STEP_TEXT: Record<VerificationStep, string> = {
 export interface StatutoryVerification {
   /** The organization is a client of a bureau (otherwise there is no library to check against). */
   bureauClient: boolean;
+  /** The organization has no bureau but has been marked as a production company: there is no library to verify its rules against, so payroll is stopped (plan docs/plans/minimum-wage-standalone-gaps.md, gap 1). */
+  noLibrary: boolean;
   /** The statutory minimum wage is among the required rules for this company (it is switched off only through the two-person flow). */
   minimumWageApplies: boolean;
   /** An unverified rule stops payroll for this organization. */
@@ -61,8 +64,12 @@ export async function inForceRules(client: Tx | typeof db, orgId: string, date: 
 
 /** Whether the organization is gated, and which of its required rules in force on the date are verified. */
 export async function statutoryVerification(client: Tx | typeof db, orgId: string, date: Date): Promise<StatutoryVerification> {
-  const org = await client.organization.findUnique({ where: { id: orgId }, select: { bureauOrganizationId: true, minimumWageApplies: true, engagement: { select: { status: true } } } });
-  if (!org?.bureauOrganizationId) return { bureauClient: false, minimumWageApplies: org?.minimumWageApplies ?? true, gated: false, verdicts: [], unverified: [] };
+  const org = await client.organization.findUnique({ where: { id: orgId }, select: { bureauOrganizationId: true, minimumWageApplies: true, isProduction: true, isBureau: true, engagement: { select: { status: true } } } });
+  if (!org?.bureauOrganizationId) {
+    // closed door: a company with no bureau that a platform administrator has marked as production has nothing to be verified against. The bureau's own company is a separate finding and is not asked here.
+    const noLibrary = Boolean(org?.isProduction) && !org?.isBureau;
+    return { bureauClient: false, noLibrary, minimumWageApplies: org?.minimumWageApplies ?? true, gated: noLibrary, verdicts: [], unverified: [] };
+  }
   // PAYE, pension and employer contributions always; the minimum wage while the requirement applies to this company
   const kinds = requiredKindsFor(org);
   const [rules, releases] = await Promise.all([
@@ -70,7 +77,7 @@ export async function statutoryVerification(client: Tx | typeof db, orgId: strin
     client.ruleRelease.findMany({ where: { bureauOrganizationId: org.bureauOrganizationId, kind: { in: [...kinds] } }, include: { verifications: true } }),
   ]);
   const verdicts = assessRules(rules, releaseFactsOf(releases), kinds);
-  return { bureauClient: true, minimumWageApplies: org.minimumWageApplies, gated: org.engagement?.status === "ACTIVE", verdicts, unverified: verdicts.filter((v) => !v.verified) };
+  return { bureauClient: true, noLibrary: false, minimumWageApplies: org.minimumWageApplies, gated: org.engagement?.status === "ACTIVE", verdicts, unverified: verdicts.filter((v) => !v.verified) };
 }
 
 /**
@@ -79,7 +86,12 @@ export async function statutoryVerification(client: Tx | typeof db, orgId: strin
  */
 export async function enforceVerifiedRules(ctx: Ctx, date: Date, step: VerificationStep): Promise<void> {
   const v = await statutoryVerification(db, ctx.orgId, date);
-  if (!v.gated || !v.unverified.length) return;
+  if (!v.gated) return;
+  if (v.noLibrary) {
+    await logAudit(ctx, { action: "PAYROLL_BLOCKED_UNVERIFIED_RULES", entity: "Organization", entityId: ctx.orgId, newValue: { step, onDate: iso(date), reason: "NO_BUREAU_LIBRARY", rules: [] } });
+    throw new BusinessError(`${STEP_TEXT[step]}. ${NO_BUREAU_LIBRARY_MESSAGE}`);
+  }
+  if (!v.unverified.length) return;
   await logAudit(ctx, {
     action: "PAYROLL_BLOCKED_UNVERIFIED_RULES",
     entity: "Organization",

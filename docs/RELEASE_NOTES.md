@@ -2,6 +2,18 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch min-wage-standalone-build (not yet merged, NO migration): payroll is stopped for a company with no bureau that is marked as a production company (plan docs/plans/minimum-wage-standalone-gaps.md, the founder's choice of 2026-12-19)
+
+**What changed for you.**
+- **A closed door for a production company that has no bureau.** The statutory rules are verified in a bureau's Statutory Rule Library, so a company with no bureau has nothing to be verified against. If a platform administrator has marked such a company as a production company, payroll is now **stopped** when it is calculated, when a supplementary payroll is created, and when a payroll is submitted, approved and locked. The message says: "This company has no bureau, so its statutory rules cannot be verified. Payroll for a production company needs a bureau's Statutory Rule Library." Every stop is written to the audit log (reason NO_BUREAU_LIBRARY, no rule list). **There is no override.** Taking the production mark off lifts the stop at the next step. The payroll page shows a red notice.
+- **Who is not affected:** a company with no bureau that is not marked production, a demo company that is not marked, every client of a bureau (judged by the bureau's library exactly as before), and the bureau's own company (a separate finding, plan question 2, not decided).
+- **Today this reaches no live company:** the application can create a company only through a bureau adding a client, so a company with no bureau exists only in demo data and tests. This is a safety net for the day one exists.
+- **A guard test** now fails if any application code other than the bureau's onboarding of a client creates a company, so that cannot change without a conscious decision.
+- **Wording on the Minimum wage page** for a company with no bureau: no approver can be named for it (only a bureau or, for no bureau, the platform administrator can name one, and the platform administrator cannot open the company), so it says to appoint a second Company Administrator, who approves by role. No screen was built; no logic changed.
+- **Not changed:** any amount, pay arithmetic, tax, pension, bank files, who is gated among bureau clients, the minimum wage setting and its two-person switch-off.
+
+**Tests.** New: `standalone-production-gate.test.ts` (9 cases, each in its own company), `organization-creation-guard.test.ts` (3), `minimum-wage-no-bureau-hint.test.ts` (3), and two cases in `statutory-notice.test.ts`. One helper line in `statutory-notice.test.ts` changed on purpose (the default status object carries the new field); no assertion was touched. Four safeguards were broken on purpose and each broke a test. Explain-back note: `docs/plans/minimum-wage-standalone-build-explain-back.md`.
+
 
 ## Branch onboarding-staff-posting-migration (not yet merged, ONE MIGRATION, NOT applied to the development database): the database shapes for posting the guards (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, section 4)
 
@@ -20,7 +32,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Database:** no migration, no new permission, no setting.
 - **Tests:** 14 new in `tests/unit/bulk-onboarding-override-expiry.test.ts` (8 failed before the code). Two existing assertions that hard-coded template version 1.0.0 now use the constant (`bulk-onboarding-validate.test.ts`, `onboarding-batch.test.ts`); their intent is unchanged. The sample workbook's one override row now carries a date.
 
-## Branch csv-expiry-build (not yet merged, NO migration): a personal gross from the employee CSV import now ends on a date, and a pay rate that is about to end is a warning (plan docs/plans/csv-import-pay-rate-expiry.md, the founder's answers of 2026-12-18)
+## Merged in #414 (branch csv-expiry-build, NO migration): a personal gross from the employee CSV import now ends on a date, and a pay rate that is about to end is a warning (plan docs/plans/csv-import-pay-rate-expiry.md, the founder's answers of 2026-12-18)
 
 **What changed for you.**
 - **A new "Pay Ends" column in the employee import.** A row with a **Monthly Gross** now needs a **Pay Ends** date: the last day the gross applies (DD/MM/YYYY or YYYY-MM-DD). It does not continue by itself after that day. The template and its help text show the column.
