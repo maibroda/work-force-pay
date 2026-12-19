@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch onboarding-override-expiry (not yet merged, NO migration): a gross override on the bulk onboarding workbook must end on a date (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, question 2, first build step of 3b-4)
+
+**What changed for you.** The GUARDS sheet has a new column, **Override valid to**, right after the override reason. A guard with a **gross override** and **no date** is now an **error** on that row, so the workbook cannot be posted until a date is given (your rule of 2026-12-13: a personal gross from the workbook always ends on a date and is never permanent). The template version is now 1.1.0, so **a workbook downloaded before this change is refused** with the existing "made from an older template" message; download the template again. Nothing is posted by this step and no pay figure changes.
+- **Three small checks go with it (my assumptions, please confirm or change):** a date **before the deployment date** is an error (the override would end before the guard is deployed; the deployment date itself is allowed), a date that has **already passed** is a warning (it would never apply), and a date with **no override** is a warning (it is ignored).
+- **Not built yet:** posting the guards itself (needs the migration and your separate go). The refusal of a guard with no contract rate and no personal gross belongs to that step.
+- **Database:** no migration, no new permission, no setting.
+- **Tests:** 14 new in `tests/unit/bulk-onboarding-override-expiry.test.ts` (8 failed before the code). Two existing assertions that hard-coded template version 1.0.0 now use the constant (`bulk-onboarding-validate.test.ts`, `onboarding-batch.test.ts`); their intent is unchanged. The sample workbook's one override row now carries a date.
+
 ## Branch csv-expiry-build (not yet merged, NO migration): a personal gross from the employee CSV import now ends on a date, and a pay rate that is about to end is a warning (plan docs/plans/csv-import-pay-rate-expiry.md, the founder's answers of 2026-12-18)
 
 **What changed for you.**

@@ -86,3 +86,9 @@ It writes no code and no migration, applies nothing to any database, and does no
 - The change-request approval rule stops only the requester from deciding; it does not know about a batch's uploader (see section 3).
 - `deployInTx` in `operations.ts` is not exported; the build exports it rather than copying it (rule 1).
 - Whether a payment file or pay run handles an employee with no bank details cleanly (a finding or a refusal) is to be read before the build, not assumed.
+
+## 10. Decided and built so far (2026-12-18)
+
+- **Founder's answers (2026-12-18, "accept all six recommendations"):** (1) post per client, resumable, with a ledger, finished only when the reconciliation balances; (2) an "Override valid to" column, an override without a date is an error; (3) refuse the whole guards step when a guard has no contract rate and no personal gross; (4) a nullable batch link on the bank change request so neither the uploader nor the poster can approve; (5) a second per-company switch, default OFF; (6) the same posting rule as the setup. The build "go" for the first step was given on 2026-12-18; the migration still needs its own "go".
+- **Built (first step, no migration), branch onboarding-override-expiry:** the "Override valid to" column and template version 1.1.0; the error for an override without a date; and three sanity checks that are my assumptions for the founder to confirm (a date before the deployment date is an error, a date already past is a warning, a date with no override is a warning).
+- **Not built:** everything that needs the migration (the new batch statuses, ledger kinds, shift mapping, the switch, the bank-request link) and the posting itself.
