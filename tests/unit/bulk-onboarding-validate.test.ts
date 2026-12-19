@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { BULK_MAX_BYTES, BULK_MAX_ROWS, readOnboardingWorkbook, type ParsedWorkbook } from "@/lib/bulk-onboarding/reader";
 import { SAMPLE } from "@/lib/bulk-onboarding/sample";
-import { schemaHash, sheetDefs, type SheetKey } from "@/lib/bulk-onboarding/schema";
+import { schemaHash, sheetDefs, TEMPLATE_VERSION, type SheetKey } from "@/lib/bulk-onboarding/schema";
 import { buildTemplate, buildWorkbook } from "@/lib/bulk-onboarding/template";
 import { ageOn, MAX_ISSUES, toIsoDate, validateOnboarding, type ReferenceData } from "@/lib/bulk-onboarding/validate";
 
@@ -286,7 +286,7 @@ describe("reading a real workbook", () => {
   it("reads the filled sample as the validator needs it: rows, text values, dates as YYYY-MM-DD", async () => {
     const parsed = await readOnboardingWorkbook(await buildTemplate({ sample: true }));
     expect(parsed.fatal).toEqual([]);
-    expect(parsed.meta).toMatchObject({ templateVersion: "1.0.0", schemaHash: schemaHash(), modules: [] });
+    expect(parsed.meta).toMatchObject({ templateVersion: TEMPLATE_VERSION, schemaHash: schemaHash(), modules: [] });
     expect(parsed.sheets.CLIENTS.rows).toHaveLength(2);
     expect(parsed.sheets.GUARDS.rows).toHaveLength(14);
     expect(parsed.sheets.GUARDS.rows[0].row).toBe(2);

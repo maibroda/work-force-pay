@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { DEFAULT_BANKS } from "../bank-codes";
 import { NIGERIA_STATES } from "../nigeria-states";
 
-export const TEMPLATE_VERSION = "1.0.0";
+export const TEMPLATE_VERSION = "1.1.0";
 
 export type ModuleKey = "hr" | "billing";
 /** required: always. conditional: required when the rule says so. optional: may be blank. */
@@ -231,6 +231,7 @@ const guardFields = (): FieldDef[] => [
   f("uniform_size", "Uniform size", "list", "optional", "", "Employee (uniform size)", "M", { list: "uniformSize", module: "hr" }),
   f("gross_override", "Gross override (NGN)", "money", "optional", "Blank uses the structure. When filled it becomes a pending pay proposal that someone else must approve.", "EmployeePayRate.monthlyGross", ""),
   f("override_reason", "Override reason", "text", "conditional", "Required when a gross override is filled.", "EmployeePayRate.reason", "", { maxLength: 200, width: 28 }),
+  f("override_valid_to", "Override valid to", "date", "conditional", "The last day the gross override applies. Required when a gross override is filled; after this day the system stops using it, and it never becomes permanent.", "EmployeePayRate.effectiveTo", "", { width: 16 }),
   f("payroll_group", "Payroll group (override)", "list", "optional", "Blank uses the client's group.", "PayrollGroup", "", { list: "payrollGroups" }),
   f("payment_batch", "Payment batch (override)", "list", "optional", "Blank uses the client's batch.", "PaymentBatch", "", { list: "paymentBatches" }),
 ];

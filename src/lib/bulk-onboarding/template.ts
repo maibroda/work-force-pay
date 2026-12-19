@@ -126,6 +126,7 @@ function extraChecks(L: Layout, row: number, layouts: Record<SheetKey, Layout>):
         { when: `AND(${c("account_no")}<>"",LEN(${c("account_no")})<>10)`, message: "Check: account number must be 10 digits" },
         { when: `AND(${c("rsa_pin")}<>"",${c("pfa")}="")`, message: "Missing: PFA name (an RSA PIN is filled)" },
         { when: `AND(${c("gross_override")}<>"",${c("override_reason")}="")`, message: "Missing: Override reason (a gross override is filled)" },
+        { when: `AND(${c("gross_override")}<>"",${c("override_valid_to")}="")`, message: "Missing: Override valid to (a gross override is filled)" },
         { when: `AND(${c("nin")}<>"",LEN(${c("nin")})<>11)`, message: "Check: NIN must be 11 digits" },
         { when: `AND(${c("phone")}<>"",LEN(${c("phone")})<>11,LEN(${c("phone")})<>14)`, message: "Check: phone must be 11 digits, or +234 and 10 digits" },
         { when: `AND(${c("deployment_date")}<>"",${c("employment_date")}<>"",${c("deployment_date")}<${c("employment_date")})`, message: "Check: deployment is before employment" },
