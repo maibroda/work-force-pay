@@ -24,6 +24,12 @@ async function person(orgId: string, role: Ctx["role"], label: string): Promise<
 }
 type Staff = { founder: Ctx; officer: Ctx; reviewer: Ctx; hr: Ctx };
 
+/** Put the bureau's own rules through its library (propose, HR sign, Finance sign, publish). Publishing needs at least one client to publish to, so a throwaway client is onboarded first (it plays no part in the checks on the bureau's own company). */
+async function signLibrary(staff: Staff, bureauId: string): Promise<void> {
+  await onboardClient(staff.founder, { name: `Own Gate Publish Target ${uid()}`, code: `PT${uid()}`, package: "PAYROLL_COMPLIANCE", startDate: "2026-10-01", termMonths: 12, perEmployeeRate: 2500, monthlyMinimum: 50000, onboardingFee: 0 } as never);
+  await verifyBureauRules(staff, bureauId, ON);
+}
+
 /** A bureau whose own statutory tables are the demo company's, and whose rules have NOT been put through the library. */
 async function newBureau(opts: { production: boolean }): Promise<{ bureauId: string; staff: Staff }> {
   const t = await isolatedOrg();
@@ -56,7 +62,7 @@ describe("a bureau's own company that is marked as a production company", () => 
 
   it("passes every step once all four rules are signed by HR and by Finance (neither the proposer) in its own library", async () => {
     const { bureauId, staff } = await newBureau({ production: true });
-    await verifyBureauRules(staff, bureauId, ON);
+    await signLibrary(staff, bureauId);
     const v = await statutoryVerification(db, bureauId, d(ON));
     expect(v.gated).toBe(true);
     expect(v.unverified).toEqual([]);
@@ -67,7 +73,7 @@ describe("a bureau's own company that is marked as a production company", () => 
 
   it("is stopped again when a rule is changed after it was signed (the same as a client)", async () => {
     const { bureauId, staff } = await newBureau({ production: true });
-    await verifyBureauRules(staff, bureauId, ON);
+    await signLibrary(staff, bureauId);
     const rule = await db.pensionRule.findFirstOrThrow({ where: { organizationId: bureauId }, orderBy: { effectiveFrom: "desc" } });
     await db.pensionRule.update({ where: { id: rule.id }, data: { employerRate: Number(rule.employerRate) + 1 } });
     const v = await statutoryVerification(db, bureauId, d(ON));
@@ -78,7 +84,7 @@ describe("a bureau's own company that is marked as a production company", () => 
 
   it("is not satisfied by another bureau's signatures, even for rules with identical content", async () => {
     const [a, b] = [await newBureau({ production: true }), await newBureau({ production: true })];
-    await verifyBureauRules(a.staff, a.bureauId, ON);
+    await signLibrary(a.staff, a.bureauId);
     await expect(enforceVerifiedRules(a.staff.officer, d(ON), "approve")).resolves.toBeUndefined();
     await expect(enforceVerifiedRules(b.staff.officer, d(ON), "approve")).rejects.toThrow(/statutory rule has not been verified/i);
     expect(await blocks(a.bureauId)).toHaveLength(0);
@@ -123,8 +129,11 @@ describe("the company's Minimum wage page and the gate agree for a bureau's own 
     const { bureauId, staff } = await newBureau({ production: true });
     const before = await minimumWageStatus(staff.founder, ON);
     expect(before.ownLibrary).toBe(true);
-    expect(before.verdict?.verified).toBe(false);
-    await verifyBureauRules(staff, bureauId, ON);
+    // this bureau has entered no minimum wage rule yet, so the page has no rule to show (the same as for a client); the gate meanwhile lists the missing rule as unverified
+    expect(before.current).toBeNull();
+    expect(before.verdict).toBeNull();
+    expect((await statutoryVerification(db, bureauId, d(ON))).unverified.map((v) => v.kind)).toContain("MINIMUM_WAGE");
+    await signLibrary(staff, bureauId);
     const page = await minimumWageStatus(staff.founder, ON);
     const gate = (await statutoryVerification(db, bureauId, d(ON))).verdicts.find((v) => v.kind === "MINIMUM_WAGE");
     expect(page.verdict).toMatchObject({ kind: "MINIMUM_WAGE", verified: true });
