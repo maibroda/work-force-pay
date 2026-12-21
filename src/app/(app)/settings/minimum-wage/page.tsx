@@ -57,7 +57,9 @@ export default async function MinimumWagePage() {
           <Empty>
             {s.bureauClient
               ? "No minimum wage rule has been published to this company yet. The bureau enters it, HR and Finance each sign it, and the bureau then publishes it."
-              : "This company is not a client of a bureau, so there is no bureau library rule to show."}
+              : s.ownLibrary
+                ? "This company is a bureau, so its own rule tables are the library. No minimum wage rule is in force on this date: enter it, have HR and Finance each sign it, and then publish it."
+                : "This company is not a client of a bureau, so there is no bureau library rule to show."}
           </Empty>
         ) : (
           <div className="space-y-4">

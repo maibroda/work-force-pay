@@ -90,9 +90,12 @@ describe("everything else is as it was", () => {
     expect(v.noLibrary).toBe(false);
   });
 
-  it("the bureau's own company, marked production, is not caught by this rule (a separate finding, plan question 2)", async () => {
+  // CHANGED 2026-12-19 on purpose, on the founder's decision (plan docs/plans/bureau-own-company-gate.md, #419: question 2 answered yes, then "go"): this test used to pin that the bureau's own
+  // company, marked production, was not caught at all (a separate finding). It is now judged against its OWN library, so it is gated, and it is never "no library". The new rule is tested in
+  // tests/integration/bureau-own-company-gate.test.ts.
+  it("the bureau's own company, marked production, is never the closed door: it is judged against its own library", async () => {
     const t = await isolatedOrg();
     await db.organization.update({ where: { id: t.org.id }, data: { isBureau: true, isProduction: true } });
-    expect(await statutoryVerification(db, t.org.id, d("2100-03-31"))).toMatchObject({ noLibrary: false, gated: false });
+    expect(await statutoryVerification(db, t.org.id, d("2100-03-31"))).toMatchObject({ noLibrary: false, ownLibrary: true, gated: true });
   });
 });
