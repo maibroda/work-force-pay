@@ -9,7 +9,8 @@
  * verify the rule in the library.
  *
  * A company with NO bureau that has been marked as a production company is stopped as well (closed door, plan gap 1): there is no library to verify against, and there is no override.
- * Clients still onboarding, the bureau's own organization, and organizations that are not bureau clients and not marked production are not stopped. A client that is onboarding is
+ * The bureau's own company is verified against its OWN library and is stopped while it is marked as a production company (docs/plans/bureau-own-company-gate.md).
+ * Clients still onboarding, a bureau's own company that is not marked production, and organizations that are not bureau clients and not marked production are not stopped. A client that is onboarding is
  * told plainly on the payroll page which rules are not yet verified.
  */
 import type { Ctx } from "@/lib/auth/context";
@@ -33,6 +34,8 @@ const STEP_TEXT: Record<VerificationStep, string> = {
 export interface StatutoryVerification {
   /** The organization is a client of a bureau (otherwise there is no library to check against). */
   bureauClient: boolean;
+  /** The organization IS a bureau, so its rules are verified in its own Statutory Rule Library (plan docs/plans/bureau-own-company-gate.md). It is stopped only while marked as a production company. */
+  ownLibrary: boolean;
   /** The organization has no bureau but has been marked as a production company: there is no library to verify its rules against, so payroll is stopped (plan docs/plans/minimum-wage-standalone-gaps.md, gap 1). */
   noLibrary: boolean;
   /** The statutory minimum wage is among the required rules for this company (it is switched off only through the two-person flow). */
@@ -65,19 +68,24 @@ export async function inForceRules(client: Tx | typeof db, orgId: string, date: 
 /** Whether the organization is gated, and which of its required rules in force on the date are verified. */
 export async function statutoryVerification(client: Tx | typeof db, orgId: string, date: Date): Promise<StatutoryVerification> {
   const org = await client.organization.findUnique({ where: { id: orgId }, select: { bureauOrganizationId: true, minimumWageApplies: true, isProduction: true, isBureau: true, engagement: { select: { status: true } } } });
-  if (!org?.bureauOrganizationId) {
-    // closed door: a company with no bureau that a platform administrator has marked as production has nothing to be verified against. The bureau's own company is a separate finding and is not asked here.
-    const noLibrary = Boolean(org?.isProduction) && !org?.isBureau;
-    return { bureauClient: false, noLibrary, minimumWageApplies: org?.minimumWageApplies ?? true, gated: noLibrary, verdicts: [], unverified: [] };
+  // the library that applies: the company's bureau, or its OWN when it is the bureau (its own rule tables are the master set that HR and Finance sign, and its own payroll reads those same rows)
+  const ownLibrary = !org?.bureauOrganizationId && Boolean(org?.isBureau);
+  const libraryOwnerId = org?.bureauOrganizationId ?? (ownLibrary ? orgId : null);
+  if (!org || !libraryOwnerId) {
+    // closed door: a company with no bureau that is not a bureau, marked as production by a platform administrator, has nothing to be verified against
+    const noLibrary = Boolean(org?.isProduction);
+    return { bureauClient: false, ownLibrary: false, noLibrary, minimumWageApplies: org?.minimumWageApplies ?? true, gated: noLibrary, verdicts: [], unverified: [] };
   }
   // PAYE, pension and employer contributions always; the minimum wage while the requirement applies to this company
   const kinds = requiredKindsFor(org);
   const [rules, releases] = await Promise.all([
     inForceRules(client, orgId, date, kinds),
-    client.ruleRelease.findMany({ where: { bureauOrganizationId: org.bureauOrganizationId, kind: { in: [...kinds] } }, include: { verifications: true } }),
+    client.ruleRelease.findMany({ where: { bureauOrganizationId: libraryOwnerId, kind: { in: [...kinds] } }, include: { verifications: true } }),
   ]);
   const verdicts = assessRules(rules, releaseFactsOf(releases), kinds);
-  return { bureauClient: true, noLibrary: false, minimumWageApplies: org.minimumWageApplies, gated: org.engagement?.status === "ACTIVE", verdicts, unverified: verdicts.filter((v) => !v.verified) };
+  // a client is stopped while its engagement is ACTIVE; the bureau's own company while it is marked as a production company
+  const gated = ownLibrary ? org.isProduction : org.engagement?.status === "ACTIVE";
+  return { bureauClient: !ownLibrary, ownLibrary, noLibrary: false, minimumWageApplies: org.minimumWageApplies, gated, verdicts, unverified: verdicts.filter((v) => !v.verified) };
 }
 
 /**
