@@ -5,7 +5,7 @@ import { loginAction, verifyTotpLoginAction, type LoginState } from "@/app/actio
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 
-export function LoginForm() {
+export function LoginForm({ defaultEmail }: { defaultEmail?: string }) {
   const [state, action, pending] = useActionState<LoginState | undefined, FormData>(loginAction, undefined);
   const [totpState, totpAction, totpPending] = useActionState<LoginState | undefined, FormData>(
     verifyTotpLoginAction,
@@ -47,7 +47,7 @@ export function LoginForm() {
           type="email"
           autoComplete="username"
           required
-          defaultValue="admin@demosecurity.test"
+          defaultValue={defaultEmail}
         />
       </div>
       <div className="space-y-1">
