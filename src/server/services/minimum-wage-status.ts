@@ -15,6 +15,8 @@ export interface MinimumWageStatus {
   applies: boolean;
   /** The company is a client of a bureau, so there is a library to verify against. */
   bureauClient: boolean;
+  /** The company IS a bureau, so the rule is verified against its OWN library (plan docs/plans/bureau-own-company-gate.md): the same library the gate reads. */
+  ownLibrary: boolean;
   onDate: string;
   current: { id: string; version: string; effectiveFrom: string; effectiveTo: string | null; description: ReturnType<typeof describeMinimumWageRule> } | null;
   next: { version: string; effectiveFrom: string } | null;
@@ -26,17 +28,21 @@ export async function minimumWageStatus(ctx: Ctx, onDate: string = iso(new Date(
   assertCan(ctx, "payroll.view");
   const date = new Date(`${onDate}T00:00:00Z`);
   const [org, current, next] = await Promise.all([
-    db.organization.findUniqueOrThrow({ where: { id: ctx.orgId }, select: { minimumWageApplies: true, bureauOrganizationId: true } }),
+    db.organization.findUniqueOrThrow({ where: { id: ctx.orgId }, select: { minimumWageApplies: true, bureauOrganizationId: true, isBureau: true } }),
     minimumWageRuleInForce(db, ctx.orgId, date),
     db.minimumWageRule.findFirst({ where: { organizationId: ctx.orgId, effectiveFrom: { gt: date } }, orderBy: [{ effectiveFrom: "asc" }, { createdAt: "desc" }, { id: "desc" }], select: { version: true, effectiveFrom: true } }),
   ]);
 
   let verdict: RuleVerdict | null = null;
-  if (current && org.bureauOrganizationId) verdict = await minimumWageVerdictFor(db, org.bureauOrganizationId, current);
+  // the library that applies is the same one the gate uses: the company's bureau, or its own when it is the bureau
+  const ownLibrary = !org.bureauOrganizationId && org.isBureau;
+  const libraryOwnerId = org.bureauOrganizationId ?? (ownLibrary ? ctx.orgId : null);
+  if (current && libraryOwnerId) verdict = await minimumWageVerdictFor(db, libraryOwnerId, current);
 
   return {
     applies: org.minimumWageApplies,
     bureauClient: Boolean(org.bureauOrganizationId),
+    ownLibrary,
     onDate,
     current: current ? { id: current.id, version: current.version, effectiveFrom: iso(current.effectiveFrom), effectiveTo: current.effectiveTo ? iso(current.effectiveTo) : null, description: describeMinimumWageRule(minimumWageRuleToInput(current)) } : null,
     next: next ? { version: next.version, effectiveFrom: iso(next.effectiveFrom) } : null,

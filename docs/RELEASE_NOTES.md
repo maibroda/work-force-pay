@@ -2,7 +2,6 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-
 ## Branch help-centre-m1 (not yet merged, NO migration): the Help Centre shell, step M1 of the user manual (plan docs/plans/user-manual.md)
 
 **What changed for you.** There is now a **Help Centre** at `/help`, with one chapter, **Getting started**. **It is OFF**: nothing appears until the person who looks after the server sets `HELP_CENTRE=on`. Then a **Help** link shows at the foot of the menu. Until then `/help` answers with a short "not switched on" notice and the menu has no Help link.
@@ -15,7 +14,40 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not built (later steps):** screenshots and their pipeline (M2), the PDF and Word files (M3), the roles-and-rights table generated from the code, and every chapter after the first.
 - **Tests (written first; all six files failed with the new code moved aside):** `help-switch`, `help-markdown`, `help-chapter`, `help-access`, `help-content-rules` and `help-manual-content` in `tests/unit` (58 tests). New pages are registered in the module list (`/help` and `/help/[slug]`, both the core) and in the smoke test (`/help/[slug]` uses the Getting started chapter).
 
-## Branch onboarding-staff-posting-migration (not yet merged, ONE MIGRATION, NOT applied to the development database): the database shapes for posting the guards (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, section 4)
+## Branch fix/down-sql-one-transaction (not yet merged, NO migration): a rollback script that refuses now changes nothing
+
+**What was wrong.** A rollback script (`down.sql`) with a safety stop, run with plain `psql -f`, printed its refusal and then carried on, dropping the columns and tables it had just refused to drop. Reproduced on a throwaway database with the guards-posting rollback.
+
+**What changed.** The 14 rollback scripts that have a safety stop now run as one transaction (`BEGIN` at the top, `COMMIT` at the end), so a refusal undoes the whole script however it is run. A test keeps it so for new scripts. Nothing else in them changed, and no database, setting or payroll figure was touched.
+
+**Still to know.** `psql` without `ON_ERROR_STOP=1` still reports success after a refusal: read the messages. Rollback scripts without a safety stop are unchanged.
+
+## Merged in #423 (branch bureau-own-gate-build, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
+
+**What changed for you.**
+- **The bureau's own company is now held to the same rule as its clients.** Its own rule tables are the master set that HR and Finance sign in its Statutory Rule Library, and its own payroll reads those same rows. So the gate now checks that PAYE, pension, employer contributions and (while required) the minimum wage in force on the period's end date are exactly what HR and Finance signed, in the bureau's own library.
+- **When it stops payroll.** Only when a platform administrator has **marked the bureau's own company as a production company** (the same mark and audit as any production company). Then calculate, supplementary, submit, approve and lock are refused with the rule named, every stop is audited, and there is no override. A bureau's own company that is **not** marked is told which rule is unverified, in an amber notice, and is not stopped. **Nothing changes for anyone until the mark is set**, so the demo and test bureaus are unaffected.
+- **A rule edited after it was signed** stops the bureau's own payroll in the same way it stops a client's. Another bureau's signatures never count.
+- **The company's Minimum wage page** now shows the verdict from the bureau's own library for a bureau (it said "no bureau library rule" before), by the same reading the gate uses, so the page and the gate cannot disagree.
+- **Not changed:** any amount, pay arithmetic, tax, pension, bank files, who is gated among bureau clients, the closed door for a company that is neither a bureau nor a client, the two-person switch-off of the minimum wage requirement. No migration, no permission.
+- **Before marking ThreeRoots' own company production:** its own PAYE, pension, employer-contribution and minimum wage rows must have a release signed by HR and Finance (the same release it publishes to clients). Otherwise its payroll is stopped, by design. Who can set the mark in practice is plan question 2 (the seed has no platform administrator inside ThreeRoots).
+
+**Tests.** New: `bureau-own-company-gate.test.ts` (10 cases, each in its own bureau), and three cases in `statutory-notice.test.ts`. Changed on purpose: one case in `standalone-production-gate.test.ts` pinned "the bureau's own company, marked production, is not caught" (the decision reversed it, now pinned as gated against its own library), and the default status object in `statutory-notice.test.ts` carries the new field. Explain-back note: `docs/plans/bureau-own-company-gate-explain-back.md`.
+
+## Merged in #422 (branch min-wage-standalone-build, NO migration): payroll is stopped for a company with no bureau that is marked as a production company (plan docs/plans/minimum-wage-standalone-gaps.md, the founder's choice of 2026-12-19)
+
+**What changed for you.**
+- **A closed door for a production company that has no bureau.** The statutory rules are verified in a bureau's Statutory Rule Library, so a company with no bureau has nothing to be verified against. If a platform administrator has marked such a company as a production company, payroll is now **stopped** when it is calculated, when a supplementary payroll is created, and when a payroll is submitted, approved and locked. The message says: "This company has no bureau, so its statutory rules cannot be verified. Payroll for a production company needs a bureau's Statutory Rule Library." Every stop is written to the audit log (reason NO_BUREAU_LIBRARY, no rule list). **There is no override.** Taking the production mark off lifts the stop at the next step. The payroll page shows a red notice.
+- **Who is not affected:** a company with no bureau that is not marked production, a demo company that is not marked, every client of a bureau (judged by the bureau's library exactly as before), and the bureau's own company (a separate finding, plan question 2, not decided).
+- **Today this reaches no live company:** the application can create a company only through a bureau adding a client, so a company with no bureau exists only in demo data and tests. This is a safety net for the day one exists.
+- **A guard test** now fails if any application code other than the bureau's onboarding of a client creates a company, so that cannot change without a conscious decision.
+- **Wording on the Minimum wage page** for a company with no bureau: no approver can be named for it (only a bureau or, for no bureau, the platform administrator can name one, and the platform administrator cannot open the company), so it says to appoint a second Company Administrator, who approves by role. No screen was built; no logic changed.
+- **Not changed:** any amount, pay arithmetic, tax, pension, bank files, who is gated among bureau clients, the minimum wage setting and its two-person switch-off.
+
+**Tests.** New: `standalone-production-gate.test.ts` (9 cases, each in its own company), `organization-creation-guard.test.ts` (3), `minimum-wage-no-bureau-hint.test.ts` (3), and two cases in `statutory-notice.test.ts`. One helper line in `statutory-notice.test.ts` changed on purpose (the default status object carries the new field); no assertion was touched. Four safeguards were broken on purpose and each broke a test. Explain-back note: `docs/plans/minimum-wage-standalone-build-explain-back.md`.
+
+
+## Merged in #420 (branch onboarding-staff-posting-migration, ONE MIGRATION, NOT applied to the development database): the database shapes for posting the guards (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, section 4)
 
 **What changed for you.** Nothing you can see. This adds only the empty database shapes that the step "post the guards" will use; **no code uses them yet and nothing posts anything**. It needs your word before it is applied to the development database, after a fresh verified backup.
 - **Migration `20270224090000_onboarding_staff_posting` (additive only; no existing row is changed or removed):** three batch statuses (`STAFF_POSTING`, `STAFF_POST_FAILED`, `STAFF_POSTED`); two ledger kinds (`EMPLOYEE`, `DEPLOYMENT`); on the batch, one column for the "Rotating" shift mapping and seven for who posted the guards, when, how many attempts, the reconciliation and the last error (the setup step keeps its own columns, so who posted the setup is never overwritten; these seven are one more column group than the plan listed); a per-company switch **for posting the guards, OFF for every company**; and a link from an employee change request to the onboarding batch it came from, **empty for every request that exists**, so the bank-approval rule can later bar the uploader and the poster of that batch.
@@ -32,7 +64,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Database:** no migration, no new permission, no setting.
 - **Tests:** 14 new in `tests/unit/bulk-onboarding-override-expiry.test.ts` (8 failed before the code). Two existing assertions that hard-coded template version 1.0.0 now use the constant (`bulk-onboarding-validate.test.ts`, `onboarding-batch.test.ts`); their intent is unchanged. The sample workbook's one override row now carries a date.
 
-## Branch csv-expiry-build (not yet merged, NO migration): a personal gross from the employee CSV import now ends on a date, and a pay rate that is about to end is a warning (plan docs/plans/csv-import-pay-rate-expiry.md, the founder's answers of 2026-12-18)
+## Merged in #414 (branch csv-expiry-build, NO migration): a personal gross from the employee CSV import now ends on a date, and a pay rate that is about to end is a warning (plan docs/plans/csv-import-pay-rate-expiry.md, the founder's answers of 2026-12-18)
 
 **What changed for you.**
 - **A new "Pay Ends" column in the employee import.** A row with a **Monthly Gross** now needs a **Pay Ends** date: the last day the gross applies (DD/MM/YYYY or YYYY-MM-DD). It does not continue by itself after that day. The template and its help text show the column.

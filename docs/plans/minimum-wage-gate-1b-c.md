@@ -19,7 +19,7 @@ Today the gate stops a production client's payroll (a client of a bureau whose e
    - `prisma/demo-client.ts` `verifyBureauRules()` puts PAYE, pension and employer-contribution rules through the library. It does **not** create or verify a minimum wage rule, so **the demo client (ACTIVE) would be blocked**.
    - The launch checklist (`src/server/services/launch-readiness.ts`, `ruleRows`, key `RULES`) checks the same three kinds, so it could say "ready" for a client the gate will block.
    - `StatutoryNotice` lists whatever verdicts it is given, so it will show the fourth line without a change; the wording for "switched off" and the fix instructions need a small addition.
-7. **Who is not gated (unchanged).** Clients still ONBOARDING (told plainly, not stopped), the bureau's own company, and companies that are not bureau clients (no library to verify against; still a finding for a separate plan).
+7. **Who is not gated (unchanged).** Clients still ONBOARDING (told plainly, not stopped), the bureau's own company, and companies that are not bureau clients (no library to verify against; **a company with no bureau that is marked production is now stopped, 2026-12-19, docs/plans/minimum-wage-standalone-gaps.md**; still a finding for a separate plan).
 
 ## 3. Design
 

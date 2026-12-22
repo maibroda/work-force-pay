@@ -13,6 +13,15 @@ export const REQUIRED_RULE_KINDS = ["TAX", "PENSION", "EMPLOYER_COST"] as const 
 /** Said whenever the statutory minimum wage is among the reasons a payroll is stopped: the only way the requirement goes away is the two-person switch-off (the founder's decision, 2026-12-16). It never makes an unverified rule verified. */
 export const MINIMUM_WAGE_SWITCH_OFF_HINT =
   "If the minimum wage requirement does not apply to this company, it can be switched off on the Minimum wage page; a second person has to approve that.";
+/**
+ * Said when payroll is stopped for a company that has NO bureau but has been marked as a production company (docs/plans/minimum-wage-standalone-gaps.md, gap 1, the founder's choice of 2026-12-19).
+ * The rules are verified in a bureau's Statutory Rule Library, so such a company has nothing to be verified against. There is no override.
+ */
+export const NO_BUREAU_LIBRARY_MESSAGE =
+  "This company has no bureau, so its statutory rules cannot be verified. Payroll for a production company needs a bureau's Statutory Rule Library.";
+/** Said on the Minimum wage page of a company with no bureau: nobody can name an approver for it, but a second Company Administrator already approves by role (plan gap 2). */
+export const NO_BUREAU_APPROVER_HINT =
+  "This company has no bureau, so no approver can be named for it. If the requirement has to be switched off, appoint a second Company Administrator, who can approve by role.";
 export const RULE_KIND_NAMES: Record<RuleKind, string> = { TAX: "PAYE", PENSION: "pension", EMPLOYER_COST: "employer contribution", MINIMUM_WAGE: "statutory minimum wage (pay floor)" };
 
 /** The kinds that must be verified for a company: the three that are always required, and the statutory minimum wage when it applies to the company (the founder's decision, 2026-12-13). */

@@ -3,6 +3,9 @@
 -- It refuses to run while any payroll that has been certified is still waiting to be released, because dropping the certificate would not change what was released but would leave
 -- that payroll without the proof the release gate asks for.
 
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "PayrollRun" r WHERE r."prePaymentReconciledAt" IS NOT NULL AND r."status"::text = 'LOCKED') THEN
@@ -12,3 +15,5 @@ END $$;
 
 ALTER TABLE "PayrollRun" DROP CONSTRAINT "PayrollRun_prepayment_reconciled_together_check";
 ALTER TABLE "PayrollRun" DROP COLUMN "prePaymentReconciledBy", DROP COLUMN "prePaymentReconciledByUserId", DROP COLUMN "prePaymentReconciledAt";
+
+COMMIT;

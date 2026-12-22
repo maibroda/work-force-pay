@@ -3,6 +3,9 @@
 -- own end dates, because those are a different column). Take a backup first if any proposal carries an end date. Refuses to run while any employee is still ONBOARDING, because putting
 -- them back to another status would silently change whether they are paid.
 
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "Employee" WHERE "status"::text = 'ONBOARDING') THEN
@@ -19,3 +22,5 @@ ALTER TABLE "Employee" ALTER COLUMN "status" DROP DEFAULT;
 ALTER TABLE "Employee" ALTER COLUMN "status" TYPE "EmployeeStatus" USING ("status"::text::"EmployeeStatus");
 ALTER TABLE "Employee" ALTER COLUMN "status" SET DEFAULT 'ACTIVE';
 DROP TYPE "EmployeeStatus_old";
+
+COMMIT;
