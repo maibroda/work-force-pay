@@ -62,7 +62,8 @@ describe("what the bell shows", () => {
   });
   it("starts with no number and says so to a screen reader", () => {
     const html = renderToStaticMarkup(createElement(NotificationBell));
-    expect(html).toContain('aria-label="Waiting for you: nothing"');
+    // before the first answer it makes no claim either way
+    expect(html).toContain('aria-label="Waiting for you"');
     expect(html).not.toContain("bell-count");
   });
 });

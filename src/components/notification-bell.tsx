@@ -14,7 +14,8 @@ const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "
 /** The list inside the bell. Plain text and links, so it reads well with a screen reader and on a slow connection. */
 export function BellPanel({ total, entries, failed, onFollow }: { total: number; entries: InboxEntry[] | null; failed: boolean; onFollow?: () => void }) {
   return (
-    <div role="dialog" aria-label="Waiting for you" className="absolute right-0 top-full z-50 mt-1 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-auto rounded-md border bg-card text-left shadow-lg">
+    // below a wide screen the header wraps and the bell can sit anywhere across it, so the list spans the screen just under the bell; on a wide screen it hangs from the bell
+    <div role="dialog" aria-label="Waiting for you" className="fixed inset-x-2 z-50 mt-1 max-h-[60vh] overflow-auto rounded-md border bg-card text-left shadow-lg lg:absolute lg:inset-x-auto lg:right-0 lg:top-full lg:max-h-[70vh] lg:w-96">
       <h2 className="border-b px-3 py-2 font-semibold">Waiting for you</h2>
       {failed && <p role="alert" className="px-3 py-2 text-red-800">The list could not be loaded. Check your connection and open it again.</p>}
       {!failed && entries === null && <p className="px-3 py-2 text-muted-foreground">Loading…</p>}
@@ -49,7 +50,8 @@ export function BellPanel({ total, entries, failed, onFollow }: { total: number;
 
 /** The bell at the top of every page: how many things wait for this person, checked every 30 seconds while the page is in view. */
 export function NotificationBell() {
-  const [total, setTotal] = useState(0);
+  // null until the first answer: the bell does not say "nothing" before it knows
+  const [total, setTotal] = useState<number | null>(null);
   const [entries, setEntries] = useState<InboxEntry[] | null>(null);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -111,14 +113,14 @@ export function NotificationBell() {
     };
   }, [open]);
 
-  const badge = badgeText(total);
+  const badge = badgeText(total ?? 0);
   return (
     <div ref={box} className="relative">
       <button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={total ? `Waiting for you: ${total}` : "Waiting for you: nothing"}
+        aria-label={total === null ? "Waiting for you" : `Waiting for you: ${total || "nothing"}`}
         className="relative flex h-9 w-9 items-center justify-center rounded hover:bg-accent"
         onClick={() => setOpen((v) => !v)}
       >
@@ -129,7 +131,7 @@ export function NotificationBell() {
           </span>
         )}
       </button>
-      {open && <BellPanel total={total} entries={entries} failed={failed} onFollow={() => setOpen(false)} />}
+      {open && <BellPanel total={total ?? 0} entries={entries} failed={failed} onFollow={() => setOpen(false)} />}
     </div>
   );
 }
