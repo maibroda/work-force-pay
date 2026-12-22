@@ -12,6 +12,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **What has not changed.** Nothing in the app, except that the words of the draft band now live in one file shared with the Word writer. The Help Centre does not offer the files for download yet. There is still one chapter, so the booklets are identical apart from their titles.
 
+## Branch approval-inbox (not yet merged, NO migration): a bell for approvals waiting for you (plan docs/plans/approval-inbox.md)
+
+**What changed for you.** A bell at the top of every page shows how many things are waiting for your decision, and lists them with a Review link. The number is checked every 30 seconds. The dashboard card "What needs you" now covers the same queues (payroll, finance, HR, operations, bureau and settings), not five.
+
+- **Who sees what is unchanged.** No permission was added or removed. You are not offered an item the decision would refuse you, such as your own request. The list carries no employee names or amounts.
+- **Not yet:** read and unread, history, an administrator dashboard of everyone's pending approvals, and administrator override.
+- **Database:** no migration. **Dependencies:** none new.
+
 ## Branch audit-no-user-email-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
 
 **What changed for you.** Nothing in the product yet. The plan records a finding from the platform-administrator work: four older places (add a user, invite a client user, remove someone's two-factor, the launch checklist test email) write an email address into the append-only audit log, against your rule that the log holds only field names. It proposes writing role and field names instead, a test so it cannot return, and a separate later clean-up of old rows through the existing redaction function, only if a real database holds such rows. Five questions wait for your answers and a go. No code, migration or database was touched.

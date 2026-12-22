@@ -14,6 +14,8 @@ import { db } from "@/lib/db";
 import { Sidebar } from "@/components/sidebar";
 import { AreaTabs } from "@/components/area-tabs";
 import { GoTo } from "@/components/go-to";
+import { NotificationBell } from "@/components/notification-bell";
+import { queuesFor } from "@/lib/waiting";
 import { NavTracker } from "@/components/nav-tracker";
 import { GlobalBackButton } from "@/components/global-back-button";
 import { homeFor } from "@/lib/global-back";
@@ -91,6 +93,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </Suspense>
           <div className="ml-auto flex items-center gap-3">
           <GoTo pages={jump} />
+          {/* not in a support session: it is read only, decides nothing, and may not call the feed */}
+          {!ctx.supportGrant && queuesFor(vis).length > 0 && <NotificationBell />}
           <span className="hidden text-muted-foreground sm:inline">{org?.name}</span>
           <span className="font-medium">{ctx.name}</span>
           <span className="rounded bg-secondary px-2 py-0.5 text-[11px] font-medium">
