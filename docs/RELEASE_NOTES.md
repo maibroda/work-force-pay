@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch audit-no-user-email-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
+## Branch audit-no-user-email-build (not yet merged, NO migration, no data touched): four actions no longer write an email address into the audit log (plan #435; the founder's "Yes, build it" of 2026-12-22)
+
+**What changed for you.** Adding a user, inviting a client's user, removing someone's two-factor and the launch checklist's test email used to write the person's email address into the audit log, which cannot be edited and so could never be cleared when a person is erased. They now record the role and the names of the fields instead (for the test email, only whether email is live); the person is still identified by their user id, and the sender of the test email is still told where it went. A guard test reads every audit call in the code and fails if one carries an address again. Lines already written are untouched. One entry still stores addresses and waits for your decision: the audit-alert settings keep the outside recipients' addresses, because that line is the setting's before and after. No screen, permission or migration changed. Explain-back note: docs/plans/audit-no-user-email-explain-back.md.
+
+## Merged in #435 (branch audit-no-user-email-plan, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
 
 **What changed for you.** Nothing in the product yet. The plan records a finding from the platform-administrator work: four older places (add a user, invite a client user, remove someone's two-factor, the launch checklist test email) write an email address into the append-only audit log, against your rule that the log holds only field names. It proposes writing role and field names instead, a test so it cannot return, and a separate later clean-up of old rows through the existing redaction function, only if a real database holds such rows. Five questions wait for your answers and a go. No code, migration or database was touched.
 

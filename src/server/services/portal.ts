@@ -44,7 +44,7 @@ export async function inviteClientUser(ctx: Ctx, raw: z.input<typeof inviteSchem
   const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
   const user = await trackingEligibility(ctx, "client user invited", () => db.user.create({ data: { organizationId: ctx.orgId, name: v.name, email: v.email, role: v.role, passwordHash } }));
   await sendInvitation(user, org.name, ctx.name);
-  await logAudit(ctx, { action: "CLIENT_USER_INVITE", entity: "User", entityId: user.id, newValue: { email: user.email, role: user.role } });
+  await logAudit(ctx, { action: "CLIENT_USER_INVITE", entity: "User", entityId: user.id, newValue: { role: user.role, fields: ["name", "email", "role"] } }); // field names, never the address (docs/plans/audit-no-user-email.md)
   return user;
 }
 
