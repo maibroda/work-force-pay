@@ -2,7 +2,7 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch bureau-own-gate-build (not yet merged, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
+## Merged in #423 (branch bureau-own-gate-build, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
 
 **What changed for you.**
 - **The bureau's own company is now held to the same rule as its clients.** Its own rule tables are the master set that HR and Finance sign in its Statutory Rule Library, and its own payroll reads those same rows. So the gate now checks that PAYE, pension, employer contributions and (while required) the minimum wage in force on the period's end date are exactly what HR and Finance signed, in the bureau's own library.
