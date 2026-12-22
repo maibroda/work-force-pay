@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch threeroots-production-mark-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how ThreeRoots' own company gets marked as a production company
+
+**What changed for you.** Only a plan, `docs/plans/threeroots-production-mark.md`. It answers plan #419 question 2: the production mark can be set only by a SUPER_ADMIN, and no SUPER_ADMIN can exist inside ThreeRoots, so the gate on the bureau's own payroll (#423) applies to nobody yet. The plan recommends one audited command-line tool that creates a single SUPER_ADMIN inside the bureau, held by the founder and switched off between uses, and lists six questions for the founder. No code, no identity, no migration and no mark was created or changed.
+
 ## Branch own-library-warnings-build (not yet merged, NO migration): the two minimum wage warnings now read a bureau's own library too (follow-up to #423; the founder's "Build it" of 2026-12-22)
 
 **What changed for you.**
