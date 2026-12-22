@@ -10,6 +10,18 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **Not covered.** An account that is only in a bank change still awaiting approval is not compared. Explain-back: `docs/plans/bulk-onboarding-3b4a-explain-back.md`.
 
+## Branch survey-rewrite-at-close (not yet merged, ONE MIGRATION, NOT applied to dev): surveys say confidential, and a closed survey's records are rewritten so answers can no longer be paired with people
+
+**What was wrong.** An answer and the access code it used were saved in one step, so someone with direct access to the database could match them. Through the application nobody could, and still cannot.
+
+**Wording.** Six places said answers were anonymous or that nobody could tell whose they were. They now say **confidential**: stored without your name, results shown only from five answers, comments shown as typed.
+
+**The rewrite.** When a survey closes, its codes and answers are rewritten together. It happens on the Close button; for a survey that closes by its date, from the daily retention job and when results are first opened. Results, counts and hidden comments stay the same. It waits while survey answers are under a legal hold.
+
+**Migration `20270225090000_survey_rewrite_at_close`:** one new, empty column on `Survey`. Additive, with a `down.sql`.
+
+**Limit.** While a survey is open the match is still possible, and backups and database logs made before the rewrite keep it.
+
 ## Branch own-library-warnings-build (not yet merged, NO migration): the two minimum wage warnings now read a bureau's own library too (follow-up to #423; the founder's "Build it" of 2026-12-22)
 
 **What changed for you.**

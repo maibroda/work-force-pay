@@ -9,8 +9,8 @@
  * hidden a second is hidden too (so it cannot be found by subtraction). Results wait for the close. Comments are unnamed, unlabelled and sorted. After the retention period
  * the raw answers and the codes are deleted and the anonymised result is kept.
  *
- * Limit, stated plainly: this stops anyone using the application from tying an answer to a person. It cannot stop someone with direct access to the database and its
- * transaction metadata from reasoning about when rows were written; keep database access tightly controlled.
+ * Limit, stated plainly: this stops anyone using the application from tying an answer to a person. Someone with direct access to the database could pair them from its transaction numbers while the
+ * survey is open. After it closes, survey-rewrite.ts rewrites the rows together so that they no longer can; backups and database logs made before then keep the trace. Keep database access tight.
  */
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -49,6 +49,7 @@ export async function enpsForMonth(ctx: Ctx, from: string, to: string): Promise<
 import { logAudit } from "./audit";
 import { getHrPolicy, todayUtc } from "./hr-policy";
 import { categoryHeld } from "./retention-holds";
+import { rewriteClosedSurvey } from "./survey-rewrite";
 
 const todayIso = () => iso(todayUtc());
 const NOT_FOUND = "Survey not found.";
@@ -165,7 +166,17 @@ export async function closeSurvey(ctx: Ctx, id: string) {
   if (s.status === "CLOSED") throw new BusinessError("This survey is already closed.");
   const u = await db.survey.update({ where: { id }, data: { status: "CLOSED", closedAt: new Date() } });
   await logAudit(ctx, { action: "SURVEY_CLOSE", entity: "Survey", entityId: id, newValue: { invited: s.invitedCount } });
+  await rewriteQuietly(id);
   return u;
+}
+
+/** The close (or the view) stands even if the rewrite cannot run now: the daily job tries again. Only the survey's id is logged. */
+async function rewriteQuietly(surveyId: string) {
+  try {
+    await rewriteClosedSurvey(surveyId);
+  } catch (e) {
+    console.error(`Survey rewrite failed for survey ${surveyId}: ${e instanceof Error ? e.name : "unknown error"}`);
+  }
 }
 
 /** What the company is doing about the results, once the survey has closed: every invited employee reads it. */
@@ -283,6 +294,7 @@ export async function results(ctx: Ctx, id: string) {
     })) as R["questions"],
   });
   if (s.aggregate) return { ...reader(one(s.aggregate.summary as unknown as Built)), purged: true as const };
+  if (!s.answersRewrittenAt) await rewriteQuietly(s.id); // a survey that closed by its date
   const r = await buildResults(s.id, s.organizationId, s.invitedCount, s.breakdownBy);
   return { ...reader(one(r)), purged: false as const };
 }
@@ -409,6 +421,9 @@ function cleanAnswers(questions: Array<{ id: string; kind: string }>, raw: Answe
 /** The only place an answer is written: the code is marked used and the answer is stored WITHOUT it, in one step. A second use of the same code finds it used. */
 async function record(surveyId: string, code: { id: string; categoryId: string | null; departmentId: string | null; stateCode: string | null; siteId: string | null }, answers: Array<{ questionId: string; value: number | null; comment: string | null }>) {
   await db.$transaction(async (tx) => {
+    // share lock: the rewrite at close holds this row exclusively, so no answer can land behind it and stay paired with its code
+    const [now] = await tx.$queryRaw<Array<{ closed: boolean }>>`SELECT ("status" = 'CLOSED' OR "answersRewrittenAt" IS NOT NULL) AS "closed" FROM "Survey" WHERE "id" = ${surveyId} FOR SHARE`;
+    if (!now || now.closed) throw new BusinessError("SURVEY_CLOSED");
     const claimed = await tx.surveyAccessCode.updateMany({ where: { id: code.id, status: "ACTIVE" }, data: { status: "USED", usedOn: d(todayIso()) } });
     if (claimed.count !== 1) throw new BusinessError("INVALID_CODE");
     // Only the ONE group the survey is broken down by (its role, department, state or deployed site) goes on the response, and only when ten or more people were invited in that group, so a person in a small
@@ -479,6 +494,7 @@ export async function submitAsEmployee(ctx: Ctx, surveyId: string, raw: Answer[]
     await record(surveyId, active, answers);
   } catch (e) {
     if (e instanceof BusinessError && e.message === "INVALID_CODE") throw new BusinessError("You have already answered this survey.");
+    if (e instanceof BusinessError && e.message === "SURVEY_CLOSED") throw new BusinessError("This survey is not open.");
     throw e;
   }
   return { ok: true };
@@ -509,7 +525,7 @@ export async function submitWithCode(surveyId: string, rawCode: string, raw: Ans
   try {
     await record(surveyId, code, answers);
   } catch (e) {
-    if (e instanceof BusinessError && e.message === "INVALID_CODE") return { status: "invalid" };
+    if (e instanceof BusinessError && (e.message === "INVALID_CODE" || e.message === "SURVEY_CLOSED")) return { status: "invalid" };
     throw e;
   }
   return { status: "ok" };

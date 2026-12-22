@@ -2,6 +2,7 @@
 import { actFor } from "./_run";
 import * as sv from "@/server/services/survey";
 import { BusinessError, db } from "@/server/services/_base";
+import { SURVEY_PRIVACY } from "@/lib/survey-scale";
 const act = actFor("survey.ts");
 
 type V = Record<string, unknown>;
@@ -111,6 +112,6 @@ export async function runSurveyRetentionAction() {
 export async function submitMySurveyAction(surveyId: string, v: V) {
   return act(undefined, async (ctx) => {
     await sv.submitAsEmployee(ctx, surveyId, answersFrom(v));
-    return { message: "Thank you. Your answers are anonymous: nobody can tell which answers are yours." };
+    return { message: `Thank you. ${SURVEY_PRIVACY}` };
   }, PAGES);
 }

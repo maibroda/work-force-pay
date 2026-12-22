@@ -4,6 +4,7 @@ import { fmtDate } from "@/lib/dates";
 import { Empty, PageHeader, Section } from "@/components/page";
 import { SurveyForm } from "@/components/survey-form";
 import { submitMySurveyAction } from "@/app/actions/survey";
+import { SURVEY_PRIVACY } from "@/lib/survey-scale";
 
 export default async function MySurveysPage() {
   const ctx = await requirePage();
@@ -13,7 +14,7 @@ export default async function MySurveysPage() {
     <>
       <PageHeader
         title="My surveys"
-        description="Surveys you are invited to answer. Your answers are anonymous: they carry no name and no time, the company cannot see who took part, and nothing is shown unless at least five people answered. Answering is your choice and changes nothing about you."
+        description={`Surveys you are invited to answer. ${SURVEY_PRIVACY} Answering is your choice and changes nothing about you.`}
       />
       {!ctx.employeeId ? (
         <Section title="Not available">
