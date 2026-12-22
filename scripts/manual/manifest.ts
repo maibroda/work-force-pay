@@ -42,8 +42,8 @@ export const SHOTS: ShotEntry[] = [
     role: null,
     caption: "The sign-in page: your email and your password. Forgotten it? Use Forgot password?",
     waitText: "Sign in",
-    // just the form: the demo-accounts box below it is left out of the manual
-    crop: { x: 420, y: 110, width: 440, height: 370 },
+    // just the form, which sits in the middle of the page (the demo accounts are shown only when DEMO_SIGN_IN is on)
+    crop: { x: 420, y: 215, width: 440, height: 370 },
   },
   {
     id: "dashboard",

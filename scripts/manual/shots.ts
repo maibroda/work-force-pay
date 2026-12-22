@@ -180,6 +180,7 @@ async function main() {
     AUTH_SECRET: authSecret,
     ...TEST_FIELD_KEYS,
     HELP_CENTRE: "on",
+    DEMO_SIGN_IN: "", // never photograph the demo accounts, even if the developer's .env shows them
     PORT: String(PORT),
     NEXT_TELEMETRY_DISABLED: "1",
   };

@@ -54,7 +54,7 @@
     "role": "PAYROLL_ADMIN"
   },
   "sign-in": {
-    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "commit": "c6366838368609150360a586ee9ab776908e47aa",
     "date": "2026-12-22",
     "route": "/login",
     "role": null
