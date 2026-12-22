@@ -59,6 +59,9 @@
 /src/middleware.ts                         @maibroda @developeraideehem
 /src/server/services/security.ts           @maibroda @developeraideehem
 /src/server/services/users.ts              @maibroda @developeraideehem
+/src/server/services/platform-admin.ts     @maibroda @developeraideehem
+/scripts/platform-admin.ts                 @maibroda @developeraideehem
+/docs/ops/platform-administrator.md        @maibroda @developeraideehem
 /src/app/actions/auth.ts                   @maibroda @developeraideehem
 
 # ── Bank files ──

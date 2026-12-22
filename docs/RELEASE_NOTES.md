@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch platform-admin-tool-build (not yet merged, NO migration, nothing created or marked): a tool to create the platform administrator inside a bureau (plan #429; the founder's "Option A, switched off between uses" and "Yes, go" of 2026-12-22)
+
+**What changed for you.**
+- **A command-line tool**, `scripts/platform-admin.ts`, creates ONE platform administrator (SUPER_ADMIN) inside a payroll bureau and switches it on and off. Only that role can mark a company as a production company, and the app offered no way to create one inside ThreeRoots, so the payroll gate on the bureau's own company (#423) applied to nobody. Nothing has been created or marked yet.
+- **Safeguards:** only inside a bureau, one per bureau, created **switched OFF** with a random password nobody sees (you set your own through "forgot password" once it is switched on), refused until the bureau's staff two-factor day is in force, every create, switch-on and switch-off is audited with the operator and a reason (names of fields only, never the email or name), switching off ends every session and voids an unused reset link. It holds no payroll right.
+- **Not reachable from the web app** (a unit test keeps it so), and the add-a-user screen still cannot create a SUPER_ADMIN.
+- **Procedure:** `docs/ops/platform-administrator.md`. Explain-back note: `docs/plans/platform-admin-tool-explain-back.md`.
+
 ## Branch threeroots-production-mark-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how ThreeRoots' own company gets marked as a production company
 
 **What changed for you.** Only a plan, `docs/plans/threeroots-production-mark.md`. It answers plan #419 question 2: the production mark can be set only by a SUPER_ADMIN, and no SUPER_ADMIN can exist inside ThreeRoots, so the gate on the bureau's own payroll (#423) applies to nobody yet. The plan recommends one audited command-line tool that creates a single SUPER_ADMIN inside the bureau, held by the founder and switched off between uses, and lists six questions for the founder. No code, no identity, no migration and no mark was created or changed.
