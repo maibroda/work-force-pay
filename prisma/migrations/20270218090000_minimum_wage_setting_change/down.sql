@@ -2,6 +2,9 @@
 -- DESTRUCTIVE ONCE USED, so it REFUSES to run while any record exists (who asked, who approved, and why are the evidence of a change to a statutory requirement). Back them up and decide what to do with them first;
 -- this script never deletes them.
 
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "MinimumWageSettingChange") THEN
@@ -11,3 +14,5 @@ END $$;
 
 DROP TABLE "MinimumWageSettingChange";
 DROP TYPE "MinimumWageChangeStatus";
+
+COMMIT;
