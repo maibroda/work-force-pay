@@ -51,6 +51,9 @@
 /src/server/services/audit-seal.ts         @maibroda @developeraideehem
 /tests/unit/audit-mask.test.ts             @maibroda @developeraideehem
 /tests/integration/master-data-audit.test.ts @maibroda @developeraideehem
+/tests/integration/audit-no-user-email.test.ts @maibroda @developeraideehem
+/tests/unit/audit-no-personal-email.test.ts @maibroda @developeraideehem
+/tests/audit-email-scan.ts              @maibroda @developeraideehem
 /prisma/migrations/20261030100000_audit_log_append_only/ @maibroda @developeraideehem
 
 # ── Authentication and access control ──

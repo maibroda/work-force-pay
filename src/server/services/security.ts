@@ -312,5 +312,5 @@ export async function resetUserTwoFactor(ctx: Ctx, userId: string, reason: strin
     where: { id: userId },
     data: { totpEnabled: false, totpSecret: null, totpVerifiedAt: null, backupCodes: [], sessionVersion: { increment: 1 } },
   });
-  await logAudit(ctx, { action: "TWO_FACTOR_RESET", entity: "User", entityId: userId, reason, newValue: { email: u.email } });
+  await logAudit(ctx, { action: "TWO_FACTOR_RESET", entity: "User", entityId: userId, reason, newValue: { fields: ["totpEnabled", "totpSecret", "backupCodes"] } }); // what was cleared, never the address (docs/plans/audit-no-user-email.md)
 }

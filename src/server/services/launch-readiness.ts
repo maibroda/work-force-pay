@@ -171,6 +171,6 @@ export async function sendTestEmail(ctx: Ctx) {
     html: "<p>This is a test from the launch checklist.</p><p>A small PDF is attached: if you can open it, payslip emails will arrive with their PDFs.</p>",
     attachments: [{ filename: "test-attachment.pdf", content: Buffer.from(bytes) }],
   });
-  await logAudit({ ...ctx, orgId: bureau.id }, { action: "LAUNCH_TEST_EMAIL", entity: "LaunchCheck", entityId: "PAYSLIP_EMAIL", newValue: { to: ctx.email, live } });
+  await logAudit({ ...ctx, orgId: bureau.id }, { action: "LAUNCH_TEST_EMAIL", entity: "LaunchCheck", entityId: "PAYSLIP_EMAIL", newValue: { live } }); // whether email is live, never where the test went (docs/plans/audit-no-user-email.md)
   return { to: ctx.email, live };
 }

@@ -93,7 +93,8 @@ export async function createUser(ctx: Ctx, raw: z.input<typeof userSchema>) {
     action: "USER_CREATE",
     entity: "User",
     entityId: u.id,
-    newValue: { email: u.email, role: u.role },
+    // Field names, never the address: the audit log is append-only and cannot be reached when a person is erased (docs/plans/audit-no-user-email.md).
+    newValue: { role: u.role, fields: ["name", "email", "role"] },
   });
   return u;
 }
