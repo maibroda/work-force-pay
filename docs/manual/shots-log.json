@@ -1,0 +1,62 @@
+{
+  "clients": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/clients",
+    "role": "COMPANY_ADMIN"
+  },
+  "dashboard": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/",
+    "role": "PAYROLL_ADMIN"
+  },
+  "employees": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/employees",
+    "role": "HR_ADMIN"
+  },
+  "help-centre": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/help",
+    "role": "PAYROLL_ADMIN"
+  },
+  "payroll-control": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/payroll/control",
+    "role": "PAYROLL_ADMIN"
+  },
+  "payroll-periods": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/payroll/periods",
+    "role": "PAYROLL_ADMIN"
+  },
+  "payroll-rules": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/settings/payroll-rules",
+    "role": "PAYROLL_ADMIN"
+  },
+  "payroll-runs": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/payroll/runs",
+    "role": "PAYROLL_ADMIN"
+  },
+  "problems": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/problems",
+    "role": "PAYROLL_ADMIN"
+  },
+  "sign-in": {
+    "commit": "ebc628fea7f041e1d460e04bf3fa5acc153ad91a",
+    "date": "2026-12-22",
+    "route": "/login",
+    "role": null
+  }
+}
