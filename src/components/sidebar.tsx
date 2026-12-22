@@ -20,7 +20,7 @@ function groupFor(groups: Group[], path: string): string | null {
   return null;
 }
 
-function NavList({ groups, onNavigate }: { groups: Group[]; onNavigate?: () => void }) {
+function NavList({ groups, onNavigate, help }: { groups: Group[]; onNavigate?: () => void; help?: boolean }) {
   const path = usePathname();
   const sp = useSearchParams();
   const full = path + (sp.toString() ? `?${sp.toString()}` : "");
@@ -117,6 +117,12 @@ function NavList({ groups, onNavigate }: { groups: Group[]; onNavigate?: () => v
           </div>
         );
       })}
+      {/* the Help Centre (docs/plans/user-manual.md): at the foot of the menu, and there only while the server setting HELP_CENTRE is on */}
+      {help && (
+        <Link href="/help" onClick={onNavigate} className={cn(itemClass("/help"), "mt-3 border-t border-white/10 pt-2 font-semibold")}>
+          Help
+        </Link>
+      )}
     </nav>
   );
 }
@@ -130,14 +136,14 @@ function Brand() {
   );
 }
 
-export function Sidebar({ groups, org }: { groups: Group[]; org: string }) {
+export function Sidebar({ groups, org, help }: { groups: Group[]; org: string; help?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 overflow-y-auto bg-slate-900 px-2 lg:block">
         <Brand />
         <p className="mb-3 truncate px-3 text-[11px] text-slate-400">{org}</p>
-        <NavList groups={groups} />
+        <NavList groups={groups} help={help} />
       </aside>
       <div className="no-print sticky top-0 z-30 flex items-center justify-between bg-slate-900 px-3 py-2 lg:hidden">
         <Brand />
@@ -155,7 +161,7 @@ export function Sidebar({ groups, org }: { groups: Group[]; org: string }) {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <NavList groups={groups} onNavigate={() => setOpen(false)} />
+            <NavList groups={groups} onNavigate={() => setOpen(false)} help={help} />
           </aside>
         </div>
       )}

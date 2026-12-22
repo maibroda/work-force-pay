@@ -3,6 +3,9 @@
 -- It REFUSES TO RUN while any batch is in a guards-posting status, while any ledger row records an employee or a deployment made by a batch, or while any change request is linked to a batch:
 -- putting those back to another state would silently change what the company's records say about who was posted and who may approve their bank details.
 
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "OnboardingBatch" WHERE "status"::text IN ('STAFF_POSTING', 'STAFF_POST_FAILED', 'STAFF_POSTED')) THEN
@@ -44,3 +47,5 @@ ALTER TABLE "OnboardingBatch" ALTER COLUMN "status" DROP DEFAULT;
 ALTER TABLE "OnboardingBatch" ALTER COLUMN "status" TYPE "OnboardingBatchStatus" USING ("status"::text::"OnboardingBatchStatus");
 ALTER TABLE "OnboardingBatch" ALTER COLUMN "status" SET DEFAULT 'CHECKING';
 DROP TYPE "OnboardingBatchStatus_old";
+
+COMMIT;

@@ -10,6 +10,33 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **Not covered.** An account that is only in a bank change still awaiting approval is not compared. Explain-back: `docs/plans/bulk-onboarding-3b4a-explain-back.md`.
 
+## Branch own-library-warnings-build (not yet merged, NO migration): the two minimum wage warnings now read a bureau's own library too (follow-up to #423; the founder's "Build it" of 2026-12-22)
+
+**What changed for you.**
+- **The pay-run minimum wage warning and the onboarding wage-floor check** say "This figure has not been verified." when the rule in force is not exactly what HR and Finance signed. For a **bureau's own company** they used to look only for its bureau, so they said "not verified" even after HR and Finance had signed the rule in its own library, while the gate and the Minimum wage page said verified. They now look in the same library the gate uses: the company's bureau, or its own when it is the bureau.
+- **Not changed:** these are warnings only. They stop nothing, change no pay and write nothing. A client of a bureau is judged by its bureau as before; a company with no bureau that is not a bureau still always reads as "not verified"; a rule changed after it was signed, or signed by another bureau, still reads as "not verified". No migration, no permission.
+
+**Tests.** New: `own-library-minimum-wage-warnings.test.ts` (6 cases, each in its own companies). One case failed before the change (a signed bureau still read as unverified); the other five pin that nothing else moved. No existing test was changed. Explain-back note: `docs/plans/own-library-minimum-wage-warnings-explain-back.md`.
+## Branch help-centre-m1 (not yet merged, NO migration): the Help Centre shell, step M1 of the user manual (plan docs/plans/user-manual.md)
+
+**What changed for you.** There is now a **Help Centre** at `/help`, with one chapter, **Getting started**. **It is OFF**: nothing appears until the person who looks after the server sets `HELP_CENTRE=on`. Then a **Help** link shows at the foot of the menu. Until then `/help` answers with a short "not switched on" notice and the menu has no Help link.
+- **Draft band.** Every chapter shows "Draft, not yet reviewed" until its header names who reviewed it and when. The Getting started chapter is a draft: **it needs your review**, and nothing in it has been checked by you.
+- **For your role.** The Help Centre opens on the chapters for the role you hold, with a link to the whole manual and a plain search. The eight audiences are those of the plan; which role is which audience is a table in `src/lib/help/audiences.ts`, and a test keeps it in step with the rights in the code (whoever may calculate is a payroll officer, whoever may review a checker, whoever may approve an approver).
+- **A client's own people** (Client Approver, Client HR) can open only the general chapters and the client chapters. A staff chapter is refused to them on the server, even if they type its address. (My reading of your answer: the plan said clients see "only the portal chapter"; I also let them open Getting started, which applies to them. **Confirmed by you on 2026-12-22: "Yes, allow it".** It is recorded in section 10 of `docs/plans/user-manual.md`.)
+- **No statutory rate is printed in any chapter.** A test fails the build if a chapter has a percentage or naira amount in a sentence about PAYE, pension, NHF, NSITF, ITF or tax, an email that does not end in `.test`, a run of 10 or 11 digits, or raw HTML.
+- **New dependency:** `marked` 18.4.2 (MIT, no dependencies of its own), which only reads the Markdown into a tree; the pages draw that tree themselves and no HTML from a chapter is ever inserted. `docx` is NOT added (step M3).
+- **Database:** no migration, no new table, no new permission, no new setting in the database (the switch is a server setting). The data dictionary is unchanged.
+- **Not built (later steps):** screenshots and their pipeline (M2), the PDF and Word files (M3), the roles-and-rights table generated from the code, and every chapter after the first.
+- **Tests (written first; all six files failed with the new code moved aside):** `help-switch`, `help-markdown`, `help-chapter`, `help-access`, `help-content-rules` and `help-manual-content` in `tests/unit` (58 tests). New pages are registered in the module list (`/help` and `/help/[slug]`, both the core) and in the smoke test (`/help/[slug]` uses the Getting started chapter).
+
+## Branch fix/down-sql-one-transaction (not yet merged, NO migration): a rollback script that refuses now changes nothing
+
+**What was wrong.** A rollback script (`down.sql`) with a safety stop, run with plain `psql -f`, printed its refusal and then carried on, dropping the columns and tables it had just refused to drop. Reproduced on a throwaway database with the guards-posting rollback.
+
+**What changed.** The 14 rollback scripts that have a safety stop now run as one transaction (`BEGIN` at the top, `COMMIT` at the end), so a refusal undoes the whole script however it is run. A test keeps it so for new scripts. Nothing else in them changed, and no database, setting or payroll figure was touched.
+
+**Still to know.** `psql` without `ON_ERROR_STOP=1` still reports success after a refusal: read the messages. Rollback scripts without a safety stop are unchanged.
+
 ## Merged in #423 (branch bureau-own-gate-build, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
 
 **What changed for you.**
@@ -33,7 +60,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not changed:** any amount, pay arithmetic, tax, pension, bank files, who is gated among bureau clients, the minimum wage setting and its two-person switch-off.
 
 **Tests.** New: `standalone-production-gate.test.ts` (9 cases, each in its own company), `organization-creation-guard.test.ts` (3), `minimum-wage-no-bureau-hint.test.ts` (3), and two cases in `statutory-notice.test.ts`. One helper line in `statutory-notice.test.ts` changed on purpose (the default status object carries the new field); no assertion was touched. Four safeguards were broken on purpose and each broke a test. Explain-back note: `docs/plans/minimum-wage-standalone-build-explain-back.md`.
-
 
 ## Merged in #420 (branch onboarding-staff-posting-migration, ONE MIGRATION, NOT applied to the development database): the database shapes for posting the guards (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, section 4)
 
@@ -333,7 +359,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Correction:** the 1b-D1 entry said a custom role can give the approve right to a named person. There are no custom roles: only the Company Administrator holds it, so a company needs two Company Administrators. Whether to build a named grant is open.
 - Tests: 39 new (19 view, 11 status including a cross-client isolation case, 9 action and page guards); the navigation guard lists the new page. Explain-back: docs/plans/minimum-wage-1b-d2-explain-back.md.
 
-
 ## Merged in #371 (branch navigation-redesign, NO migration): "What needs you" on the dashboard (Phase F, plan docs/plans/navigation-and-home.md)
 
 **What changed for you.** The top of the Dashboard now lists what is waiting on you, each as a sentence and a link: attendance days to approve, pay rate proposals to decide, bank, tax or pension change requests to decide, training requests waiting for HR, and open data access requests (with how many are overdue, shown first).
@@ -366,7 +391,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 **Not done (needs your go):** the error log for administrators (a new table, so a migration), and passing the new detail through about 25 other screens.
 
 **Tests.** 46 unit (wording to problem, nothing over-claimed, explicit beats wording, long messages left alone, the notice as rendered), 16 integration (what an action returns for each kind of failure, the permission refusal still runs nothing, an unexpected fault leaks nothing, each fix link points at a real page). Nine mutations caught. Typecheck and lint clean; 271 unit, golden and integration files run, all passing. Not checked in a browser. The full local suite was not run.
-
 
 ## Merged in #368 (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
 
