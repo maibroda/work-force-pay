@@ -3,6 +3,9 @@
 -- those invoices cannot be given a run they never had and deleting them would lose financial records. Roll back only before the feature is used, or
 -- after those invoices have been dealt with on the founder's instruction and a verified backup.
 
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "ClientInvoice" WHERE "runId" IS NULL OR "periodId" IS NULL OR "source" <> 'PAYROLL_RUN') THEN
@@ -54,3 +57,5 @@ BEGIN
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+
+COMMIT;

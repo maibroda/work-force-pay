@@ -3,6 +3,9 @@
 -- fingerprint is LOST. Take a backup first if any of them exist. It refuses to run while any payment is REJECTED, because there is no other status to put it back to
 -- without silently changing what happened to that payment.
 
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "PaymentTransaction" WHERE "status"::text = 'REJECTED') THEN
@@ -37,3 +40,5 @@ ALTER TABLE "StatutoryRemittance" ALTER COLUMN "status" DROP DEFAULT;
 ALTER TABLE "StatutoryRemittance" ALTER COLUMN "status" TYPE "PaymentStatus" USING ("status"::text::"PaymentStatus");
 ALTER TABLE "StatutoryRemittance" ALTER COLUMN "status" SET DEFAULT 'PENDING';
 DROP TYPE "PaymentStatus_old";
+
+COMMIT;

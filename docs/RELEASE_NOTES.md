@@ -9,6 +9,13 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not changed:** these are warnings only. They stop nothing, change no pay and write nothing. A client of a bureau is judged by its bureau as before; a company with no bureau that is not a bureau still always reads as "not verified"; a rule changed after it was signed, or signed by another bureau, still reads as "not verified". No migration, no permission.
 
 **Tests.** New: `own-library-minimum-wage-warnings.test.ts` (6 cases, each in its own companies). One case failed before the change (a signed bureau still read as unverified); the other five pin that nothing else moved. No existing test was changed. Explain-back note: `docs/plans/own-library-minimum-wage-warnings-explain-back.md`.
+## Branch fix/down-sql-one-transaction (not yet merged, NO migration): a rollback script that refuses now changes nothing
+
+**What was wrong.** A rollback script (`down.sql`) with a safety stop, run with plain `psql -f`, printed its refusal and then carried on, dropping the columns and tables it had just refused to drop. Reproduced on a throwaway database with the guards-posting rollback.
+
+**What changed.** The 14 rollback scripts that have a safety stop now run as one transaction (`BEGIN` at the top, `COMMIT` at the end), so a refusal undoes the whole script however it is run. A test keeps it so for new scripts. Nothing else in them changed, and no database, setting or payroll figure was touched.
+
+**Still to know.** `psql` without `ON_ERROR_STOP=1` still reports success after a refusal: read the messages. Rollback scripts without a safety stop are unchanged.
 
 ## Merged in #423 (branch bureau-own-gate-build, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
 

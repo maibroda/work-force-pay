@@ -2,6 +2,9 @@
 -- DESTRUCTIVE ONCE USED: the ledger (the list of what each posting made, which a roll-back would need) and every site quota row are LOST. The clients, contracts, sites and salary structures that a posting made are NOT removed
 -- (they are ordinary records now); only the memory of which batch made them goes. Run it only on a database that is being rolled back as a whole, and after a backup if anything has been posted.
 
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "OnboardingBatch" WHERE "status" IN ('POSTING', 'POST_FAILED', 'SETUP_POSTED')) THEN
@@ -24,3 +27,5 @@ ALTER TABLE "OnboardingBatch" ALTER COLUMN "status" DROP DEFAULT;
 ALTER TABLE "OnboardingBatch" ALTER COLUMN "status" TYPE "OnboardingBatchStatus" USING ("status"::text::"OnboardingBatchStatus");
 ALTER TABLE "OnboardingBatch" ALTER COLUMN "status" SET DEFAULT 'CHECKING';
 DROP TYPE "OnboardingBatchStatus_old";
+
+COMMIT;
