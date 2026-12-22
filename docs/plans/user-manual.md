@@ -68,7 +68,7 @@ Each journey chapter is one end-to-end story in plain words for a payroll and fi
 |---|---|---|
 | M0 | This plan (docs only) | your answers |
 | M1 | Help Centre shell: loader, renderer, `/help`, sidebar link, role filter, switch (default OFF), one real chapter (Getting started), content tests | go on the two dependencies |
-| M2 | Screenshot pipeline: scratch database, manifest, capture script, first ten pictures. **First proves Playwright and the browser run here** | go; Chrome path or browser download |
+| M2 | Screenshot pipeline: scratch database, manifest, capture script, first ten pictures. **First proves Playwright and the browser run here** | go; Chrome path or browser download. **Built 2026-12-22** (proved: the installed Chrome runs here; see the release notes) |
 | M3 | `manual:build`: PDF and DOCX from the chapters; I open the results and check them (not just that files exist) | go |
 | M4 onward | Chapters, in the order of section 3, each ending in your review | your review of each |
 | Later | Bulk onboarding chapter (waits until posting is built and merged); CRM and HR deep modules; contextual links | separate decision |

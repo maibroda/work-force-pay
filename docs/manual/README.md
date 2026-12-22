@@ -7,7 +7,7 @@ The plan is `docs/plans/user-manual.md`. This folder is the ONE source of the ma
 | What | Where |
 |---|---|
 | Chapters (Markdown) | `docs/manual/chapters/NN-name.md` (the slug is the name without its number: `10-getting-started.md` is `/help/getting-started`) |
-| Pictures (from step M2) | `public/manual/img/` (only pictures from this folder can be shown) |
+| Pictures (step M2) | `public/manual/img/` (only pictures from this folder can be shown); the list of them is `scripts/manual/manifest.ts`; when each was taken is `docs/manual/shots-log.json` |
 | The reader, rules and access code | `src/lib/help/` |
 | The pages | `src/app/(app)/help/` |
 
@@ -35,9 +35,29 @@ reviewedOn: 2026-12-20  (required when reviewed)
 - Synthetic data only: no email that does not end in `.test`, no run of 10 or 11 digits, no real name, salary or account.
 - No statutory rate or amount typed into the text (a percentage or naira amount in a sentence about PAYE, pension, NHF, NSITF, ITF or tax). Say where the setting lives instead.
 - No raw HTML. Links go to a page of the app, a section of the same chapter, or an `https` address. A link to a page must name a page that exists; a link to `/help/name` must name a chapter that exists.
-- Pictures: only `![words](/manual/img/file.png)`, and every picture in the folder must be used.
+- Pictures: only `![words](/manual/img/file.png)`, and the picture must exist. Every file in the folder must have an entry in the picture manifest (so nothing stray is left in it).
 - Company policies are described as the company's own policies, never as law.
 
 ## Switching the Help Centre on
 
 It is OFF unless the server setting `HELP_CENTRE` is exactly `on`. No database change is involved.
+
+## The pictures (step M2)
+
+Every picture is taken by a script, never by hand, of the **synthetic demo company** in a **scratch database of its own**, with the "Demo company" banner left in.
+
+```
+npm run build                                       # once: the pictures are taken from the built app
+set MANUAL_DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/workforcepay_manual
+npm run manual:shots                                # all pictures (about a minute, plus the reseed)
+npm run manual:shots -- --only dashboard,problems   # some of them
+npm run manual:shots -- --skip-seed                 # reuse the scratch database as it is
+npm run manual:shots -- --stale                     # which pictures are out of date (no browser, no database)
+```
+
+- **The safety rule.** The demo seed empties every table first. So the script refuses to run unless `MANUAL_DATABASE_URL` is a database on **this machine** whose name **ends in `_manual`**. It never reads `DATABASE_URL` or `TEST_DATABASE_URL`, so the development database, the test databases and the hosted database cannot be reached. There is no override. The rule and its tests are `scripts/manual/scratch-db.ts` and `tests/unit/manual-scratch-db.test.ts`.
+- **Browser.** The Chrome already installed (`CHROMIUM_PATH` if it is somewhere unusual). Nothing is downloaded.
+- **One window size** for every picture (`VIEWPORT` in the manifest).
+- **Adding a picture.** Add an entry to `scripts/manual/manifest.ts` (route, the role that signs in, a caption), run `npm run manual:shots -- --only <id>`, and commit the PNG and `shots-log.json`. A test fails if the page does not exist, if the role may not open it, if a caption states a statutory figure, or if a file and the manifest disagree. Pictures of one record (a single payslip, a single run) need a named setup step; the first ten need none.
+- **Pictures go out of date.** No test can tell that a page still looks like its picture. `--stale` lists every picture whose page file changed since it was taken, and re-taking them is a step of the release checklist. Pages that show "today" show the day the picture was taken.
+- **Who may see the files.** The folder is served by the app, and the sign-in gate only checks that a session cookie is present, so treat the pictures as public: they hold the invented demo company and nothing else.

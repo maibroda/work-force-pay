@@ -1,3 +1,4 @@
+import { SHOTS } from "../../scripts/manual/manifest";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -62,13 +63,16 @@ describe("the chapters on disk", () => {
     }
     expect(bad).toEqual([]);
   });
-  it("cite only pictures that exist, and every picture in the folder is cited", () => {
+  it("cite only pictures that exist, and no picture in the folder is left over (cited by a chapter, or listed in the picture manifest)", () => {
     const cited = new Set<string>();
     for (const c of chapters) walkBlocks(parseMarkdown(c.body), (i) => { if (i.t === "image") cited.add(i.src); });
     for (const src of cited) expect(fs.existsSync(path.join(ROOT, "public", src)), src).toBe(true);
     const dir = path.join(ROOT, "public", "manual", "img");
     const present = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !f.startsWith(".")).map((f) => `/manual/img/${f}`) : [];
-    expect(present.filter((p) => !cited.has(p))).toEqual([]);
+    // Step M2 takes the pictures before step M4 writes the chapters that use them, so a picture is also accepted when the manifest lists it
+    // (scripts/manual/manifest.ts, checked in manual-shots-manifest.test.ts). What is still refused: a stray file that nothing lists or cites.
+    const listed = new Set(SHOTS.map((x) => `/manual/img/${x.id}.png`));
+    expect(present.filter((p) => !cited.has(p) && !listed.has(p))).toEqual([]);
   });
 });
 
