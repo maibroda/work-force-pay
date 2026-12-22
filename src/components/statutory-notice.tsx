@@ -19,7 +19,7 @@ export function StatutoryNotice({ status }: { status: Status }) {
       </div>
     );
   }
-  if (!status.bureauClient) return null;
+  if (!status.bureauClient && !status.ownLibrary) return null;
   // slice 1b-C: the statutory minimum wage is one of the required rules unless the company has switched the requirement off through the two-person flow
   const off = !status.minimumWageApplies ? (
     <p className="mb-4 text-xs text-slate-500">
@@ -53,7 +53,9 @@ export function StatutoryNotice({ status }: { status: Status }) {
           <p className="mt-1">
             {blocked
               ? "This payroll can't be calculated, submitted, approved or locked until HR and Finance have verified it in the bureau's Statutory Rule Library."
-              : "This client is still being set up, so payroll is not stopped. It will be once the client goes live."}
+              : status.ownLibrary
+                ? "This company is not marked as a production company, so payroll is not stopped. It will be once it is."
+                : "This client is still being set up, so payroll is not stopped. It will be once the client goes live."}
           </p>
           {status.unverified.some((v) => v.kind === "MINIMUM_WAGE") && (
             <p className="mt-1">{MINIMUM_WAGE_SWITCH_OFF_HINT}</p>
