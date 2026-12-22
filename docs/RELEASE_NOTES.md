@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch platform-admin-tool-build (not yet merged, NO migration, nothing created or marked): a tool to create the platform administrator inside a bureau (plan #429; the founder's "Option A, switched off between uses" and "Yes, go" of 2026-12-22)
+## Branch audit-no-user-email-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
+
+**What changed for you.** Nothing in the product yet. The plan records a finding from the platform-administrator work: four older places (add a user, invite a client user, remove someone's two-factor, the launch checklist test email) write an email address into the append-only audit log, against your rule that the log holds only field names. It proposes writing role and field names instead, a test so it cannot return, and a separate later clean-up of old rows through the existing redaction function, only if a real database holds such rows. Five questions wait for your answers and a go. No code, migration or database was touched.
+
+## Merged in #433 (branch platform-admin-tool-build, NO migration, nothing created or marked): a tool to create the platform administrator inside a bureau (plan #429; the founder's "Option A, switched off between uses" and "Yes, go" of 2026-12-22)
 
 **What changed for you.**
 - **A command-line tool**, `scripts/platform-admin.ts`, creates ONE platform administrator (SUPER_ADMIN) inside a payroll bureau and switches it on and off. Only that role can mark a company as a production company, and the app offered no way to create one inside ThreeRoots, so the payroll gate on the bureau's own company (#423) applied to nobody. Nothing has been created or marked yet.
