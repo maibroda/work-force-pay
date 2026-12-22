@@ -10162,6 +10162,8 @@ model Survey {
   followUp       String?
   /// When the raw answers were deleted (the anonymised results are kept in SurveyAggregate).
   rawDeletedAt   DateTime?
+  /// When the closed survey's access-code rows and answers were rewritten together, so that the database's transaction numbers no longer pair a person with their answers. Empty until then.
+  answersRewrittenAt DateTime?
   createdBy      String
   createdAt      DateTime     @default(now())
 

@@ -2,6 +2,18 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch survey-rewrite-at-close (not yet merged, ONE MIGRATION, NOT applied to dev): surveys say confidential, and a closed survey's records are rewritten so answers can no longer be paired with people
+
+**What was wrong.** An answer and the access code it used were saved in one step, so someone with direct access to the database could match them. Through the application nobody could, and still cannot.
+
+**Wording.** Six places said answers were anonymous or that nobody could tell whose they were. They now say **confidential**: stored without your name, results shown only from five answers, comments shown as typed.
+
+**The rewrite.** When a survey closes, its codes and answers are rewritten together. It happens on the Close button; for a survey that closes by its date, from the daily retention job and when results are first opened. Results, counts and hidden comments stay the same. It waits while survey answers are under a legal hold.
+
+**Migration `20270225090000_survey_rewrite_at_close`:** one new, empty column on `Survey`. Additive, with a `down.sql`.
+
+**Limit.** While a survey is open the match is still possible, and backups and database logs made before the rewrite keep it.
+
 ## Branch own-library-warnings-build (not yet merged, NO migration): the two minimum wage warnings now read a bureau's own library too (follow-up to #423; the founder's "Build it" of 2026-12-22)
 
 **What changed for you.**
@@ -52,7 +64,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not changed:** any amount, pay arithmetic, tax, pension, bank files, who is gated among bureau clients, the minimum wage setting and its two-person switch-off.
 
 **Tests.** New: `standalone-production-gate.test.ts` (9 cases, each in its own company), `organization-creation-guard.test.ts` (3), `minimum-wage-no-bureau-hint.test.ts` (3), and two cases in `statutory-notice.test.ts`. One helper line in `statutory-notice.test.ts` changed on purpose (the default status object carries the new field); no assertion was touched. Four safeguards were broken on purpose and each broke a test. Explain-back note: `docs/plans/minimum-wage-standalone-build-explain-back.md`.
-
 
 ## Merged in #420 (branch onboarding-staff-posting-migration, ONE MIGRATION, NOT applied to the development database): the database shapes for posting the guards (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, section 4)
 
@@ -352,7 +363,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Correction:** the 1b-D1 entry said a custom role can give the approve right to a named person. There are no custom roles: only the Company Administrator holds it, so a company needs two Company Administrators. Whether to build a named grant is open.
 - Tests: 39 new (19 view, 11 status including a cross-client isolation case, 9 action and page guards); the navigation guard lists the new page. Explain-back: docs/plans/minimum-wage-1b-d2-explain-back.md.
 
-
 ## Merged in #371 (branch navigation-redesign, NO migration): "What needs you" on the dashboard (Phase F, plan docs/plans/navigation-and-home.md)
 
 **What changed for you.** The top of the Dashboard now lists what is waiting on you, each as a sentence and a link: attendance days to approve, pay rate proposals to decide, bank, tax or pension change requests to decide, training requests waiting for HR, and open data access requests (with how many are overdue, shown first).
@@ -385,7 +395,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 **Not done (needs your go):** the error log for administrators (a new table, so a migration), and passing the new detail through about 25 other screens.
 
 **Tests.** 46 unit (wording to problem, nothing over-claimed, explicit beats wording, long messages left alone, the notice as rendered), 16 integration (what an action returns for each kind of failure, the permission refusal still runs nothing, an unexpected fault leaks nothing, each fix link points at a real page). Nine mutations caught. Typecheck and lint clean; 271 unit, golden and integration files run, all passing. Not checked in a browser. The full local suite was not run.
-
 
 ## Merged in #368 (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
 
