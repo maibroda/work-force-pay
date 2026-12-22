@@ -2,9 +2,18 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch onboarding-staff-preflight (not yet merged, NO migration, posts nothing): the check that runs before the guards are posted
+
+**What it is.** Bulk onboarding 3b-4a. A second person can check whether every guard in a posted workbook could be made. It writes nothing, makes nobody and pays nobody. **There is no screen or button for it yet**: the posting step will call it.
+
+**It refuses the whole step, listing rows,** for: no contract rate and no personal gross; a Rotating shift with no Day, Night or Full answer; a staff number that is wrong, repeated or taken; and a national ID number or bank account already held by another person in the company, or a bank account on two rows of the file. At upload these two account cases stay warnings.
+
+**Not covered.** An account that is only in a bank change still awaiting approval is not compared. Explain-back: `docs/plans/bulk-onboarding-3b4a-explain-back.md`.
+
 ## Branch threeroots-production-mark-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how ThreeRoots' own company gets marked as a production company
 
 **What changed for you.** Only a plan, `docs/plans/threeroots-production-mark.md`. It answers plan #419 question 2: the production mark can be set only by a SUPER_ADMIN, and no SUPER_ADMIN can exist inside ThreeRoots, so the gate on the bureau's own payroll (#423) applies to nobody yet. The plan recommends one audited command-line tool that creates a single SUPER_ADMIN inside the bureau, held by the founder and switched off between uses, and lists six questions for the founder. No code, no identity, no migration and no mark was created or changed.
+
 ## Branch survey-rewrite-at-close (not yet merged, ONE MIGRATION, NOT applied to dev): surveys say confidential, and a closed survey's records are rewritten so answers can no longer be paired with people
 
 **What was wrong.** An answer and the access code it used were saved in one step, so someone with direct access to the database could match them. Through the application nobody could, and still cannot.

@@ -70,6 +70,14 @@ export async function nextNumber(tx: Tx, orgId: string, entity: string): Promise
   return formatNumber(rule, rule.nextNumber - 1);
 }
 
+/** The rule an entity is numbered by: the company's own, or the default that would be created the first time a number is made. Reads only; makes nothing. */
+export async function numberingRuleFor(orgId: string, entity: string, tx: Tx = db): Promise<{ prefix: string; separator: string; digits: number }> {
+  const rule = await tx.numberingRule.findUnique({ where: { organizationId_entity: { organizationId: orgId, entity } } });
+  if (rule) return { prefix: rule.prefix, separator: rule.separator, digits: rule.digits };
+  const def = DEFAULTS[entity] ?? { prefix: entity.slice(0, 3), digits: 6 };
+  return { prefix: def.prefix, separator: "-", digits: def.digits };
+}
+
 export async function previewNextNumber(ctx: Ctx, entity: string) {
   const rule = await db.numberingRule.findUnique({
     where: { organizationId_entity: { organizationId: ctx.orgId, entity } },
