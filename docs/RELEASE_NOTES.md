@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch onboarding-staff-preflight (not yet merged, NO migration, posts nothing): the check that runs before the guards are posted
+
+**What it is.** Bulk onboarding 3b-4a. A second person can check whether every guard in a posted workbook could be made. It writes nothing, makes nobody and pays nobody. **There is no screen or button for it yet**: the posting step will call it.
+
+**It refuses the whole step, listing rows,** for: no contract rate and no personal gross; a Rotating shift with no Day, Night or Full answer; a staff number that is wrong, repeated or taken; and a national ID number or bank account already held by another person in the company, or a bank account on two rows of the file. At upload these two account cases stay warnings.
+
+**Not covered.** An account that is only in a bank change still awaiting approval is not compared. Explain-back: `docs/plans/bulk-onboarding-3b4a-explain-back.md`.
+
 ## Merged in #423 (branch bureau-own-gate-build, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
 
 **What changed for you.**
