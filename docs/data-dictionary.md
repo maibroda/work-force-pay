@@ -7542,6 +7542,7 @@ One assessment of one person's level of one skill. Append-only: the current leve
 | closedAt | DateTime |  |  |
 | followUp | String |  | What the company is doing about the results; every invited employee can read it. |
 | rawDeletedAt | DateTime |  | When the raw answers were deleted (the anonymised results are kept in SurveyAggregate). |
+| answersRewrittenAt | DateTime |  | When the closed survey's access-code rows and answers were rewritten together, so that the database's transaction numbers no longer pair a person with their answers. Empty until then. |
 | createdBy | String | yes |  |
 | createdAt | DateTime |  |  |
 | questions | → SurveyQuestion[] |  |  |

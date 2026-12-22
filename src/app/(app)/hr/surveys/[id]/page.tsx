@@ -36,7 +36,7 @@ export default async function SurveyPage({ params }: { params: Promise<{ id: str
   return (
     <>
       <PageHeader title={s.title} description={`${s.intro ? s.intro + " " : ""}Opens ${fmtDate(s.opensOn)}, closes ${fmtDate(s.closesOn)}.`} />
-      <Section title="Status" description="HR sees counts only: nobody can list who took part.">
+      <Section title="Status" description="HR sees counts only: no screen or export lists who took part.">
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <Badge tone={s.state === "OPEN" ? "green" : s.state === "CLOSED" ? "amber" : "gray"}>{s.state === "DRAFT" ? "Draft" : s.state === "SCHEDULED" ? "Opens later" : s.state === "OPEN" ? "Open" : "Closed"}</Badge>
           {s.state !== "DRAFT" && (

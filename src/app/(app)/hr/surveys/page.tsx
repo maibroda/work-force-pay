@@ -25,7 +25,7 @@ export default async function SurveysPage() {
     <>
       <PageHeader
         title="Surveys"
-        description="Ask the workforce, or one role or department, how they feel. Answers are anonymous by design: an answer carries no person and no time, nobody can list who took part (HR sees counts only), and nothing is shown below five answers. A group is shown on its own only with at least ten invited and five answers. Employees with a login answer in My surveys; others answer with a personal access code on their own phone, a shared device or an assisted session. A survey changes nothing about any person."
+        description="Ask the workforce, or one role or department, how they feel. Answers are confidential, not anonymous: an answer is stored without a person or a time, no screen or export lists who took part (HR sees counts only), and nothing is shown below five answers. A group is shown on its own only with at least ten invited and five answers. Employees with a login answer in My surveys; others answer with a personal access code on their own phone, a shared device or an assisted session. A survey changes nothing about any person."
       />
       {canManage && (
         <FormPanel title="Create a survey">

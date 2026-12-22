@@ -14,6 +14,37 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Tests (written first; both files failed with the code absent):** `manual-scratch-db` (11, including two that run the real script and watch it refuse) and `manual-shots-manifest` (10).
 - **Not built (later steps):** the PDF and Word files (M3), pictures of one record (a single payslip, a single run), which need a named setup step, and every chapter after the first.
 
+## Branch onboarding-staff-preflight (not yet merged, NO migration, posts nothing): the check that runs before the guards are posted
+
+**What it is.** Bulk onboarding 3b-4a. A second person can check whether every guard in a posted workbook could be made. It writes nothing, makes nobody and pays nobody. **There is no screen or button for it yet**: the posting step will call it.
+
+**It refuses the whole step, listing rows,** for: no contract rate and no personal gross; a Rotating shift with no Day, Night or Full answer; a staff number that is wrong, repeated or taken; and a national ID number or bank account already held by another person in the company, or a bank account on two rows of the file. At upload these two account cases stay warnings.
+
+**Not covered.** An account that is only in a bank change still awaiting approval is not compared. Explain-back: `docs/plans/bulk-onboarding-3b4a-explain-back.md`.
+
+## Branch threeroots-production-mark-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how ThreeRoots' own company gets marked as a production company
+
+**What changed for you.** Only a plan, `docs/plans/threeroots-production-mark.md`. It answers plan #419 question 2: the production mark can be set only by a SUPER_ADMIN, and no SUPER_ADMIN can exist inside ThreeRoots, so the gate on the bureau's own payroll (#423) applies to nobody yet. The plan recommends one audited command-line tool that creates a single SUPER_ADMIN inside the bureau, held by the founder and switched off between uses, and lists six questions for the founder. No code, no identity, no migration and no mark was created or changed.
+
+## Branch survey-rewrite-at-close (not yet merged, ONE MIGRATION, NOT applied to dev): surveys say confidential, and a closed survey's records are rewritten so answers can no longer be paired with people
+
+**What was wrong.** An answer and the access code it used were saved in one step, so someone with direct access to the database could match them. Through the application nobody could, and still cannot.
+
+**Wording.** Six places said answers were anonymous or that nobody could tell whose they were. They now say **confidential**: stored without your name, results shown only from five answers, comments shown as typed.
+
+**The rewrite.** When a survey closes, its codes and answers are rewritten together. It happens on the Close button; for a survey that closes by its date, from the daily retention job and when results are first opened. Results, counts and hidden comments stay the same. It waits while survey answers are under a legal hold.
+
+**Migration `20270225090000_survey_rewrite_at_close`:** one new, empty column on `Survey`. Additive, with a `down.sql`.
+
+**Limit.** While a survey is open the match is still possible, and backups and database logs made before the rewrite keep it.
+
+## Branch own-library-warnings-build (not yet merged, NO migration): the two minimum wage warnings now read a bureau's own library too (follow-up to #423; the founder's "Build it" of 2026-12-22)
+
+**What changed for you.**
+- **The pay-run minimum wage warning and the onboarding wage-floor check** say "This figure has not been verified." when the rule in force is not exactly what HR and Finance signed. For a **bureau's own company** they used to look only for its bureau, so they said "not verified" even after HR and Finance had signed the rule in its own library, while the gate and the Minimum wage page said verified. They now look in the same library the gate uses: the company's bureau, or its own when it is the bureau.
+- **Not changed:** these are warnings only. They stop nothing, change no pay and write nothing. A client of a bureau is judged by its bureau as before; a company with no bureau that is not a bureau still always reads as "not verified"; a rule changed after it was signed, or signed by another bureau, still reads as "not verified". No migration, no permission.
+
+**Tests.** New: `own-library-minimum-wage-warnings.test.ts` (6 cases, each in its own companies). One case failed before the change (a signed bureau still read as unverified); the other five pin that nothing else moved. No existing test was changed. Explain-back note: `docs/plans/own-library-minimum-wage-warnings-explain-back.md`.
 ## Merged in #427 (branch help-centre-m1, NO migration): the Help Centre shell, step M1 of the user manual (plan docs/plans/user-manual.md)
 
 **What changed for you.** There is now a **Help Centre** at `/help`, with one chapter, **Getting started**. **It is OFF**: nothing appears until the person who looks after the server sets `HELP_CENTRE=on`. Then a **Help** link shows at the foot of the menu. Until then `/help` answers with a short "not switched on" notice and the menu has no Help link.
@@ -57,7 +88,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not changed:** any amount, pay arithmetic, tax, pension, bank files, who is gated among bureau clients, the minimum wage setting and its two-person switch-off.
 
 **Tests.** New: `standalone-production-gate.test.ts` (9 cases, each in its own company), `organization-creation-guard.test.ts` (3), `minimum-wage-no-bureau-hint.test.ts` (3), and two cases in `statutory-notice.test.ts`. One helper line in `statutory-notice.test.ts` changed on purpose (the default status object carries the new field); no assertion was touched. Four safeguards were broken on purpose and each broke a test. Explain-back note: `docs/plans/minimum-wage-standalone-build-explain-back.md`.
-
 
 ## Merged in #420 (branch onboarding-staff-posting-migration, ONE MIGRATION, NOT applied to the development database): the database shapes for posting the guards (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, section 4)
 
@@ -357,7 +387,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Correction:** the 1b-D1 entry said a custom role can give the approve right to a named person. There are no custom roles: only the Company Administrator holds it, so a company needs two Company Administrators. Whether to build a named grant is open.
 - Tests: 39 new (19 view, 11 status including a cross-client isolation case, 9 action and page guards); the navigation guard lists the new page. Explain-back: docs/plans/minimum-wage-1b-d2-explain-back.md.
 
-
 ## Merged in #371 (branch navigation-redesign, NO migration): "What needs you" on the dashboard (Phase F, plan docs/plans/navigation-and-home.md)
 
 **What changed for you.** The top of the Dashboard now lists what is waiting on you, each as a sentence and a link: attendance days to approve, pay rate proposals to decide, bank, tax or pension change requests to decide, training requests waiting for HR, and open data access requests (with how many are overdue, shown first).
@@ -390,7 +419,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 **Not done (needs your go):** the error log for administrators (a new table, so a migration), and passing the new detail through about 25 other screens.
 
 **Tests.** 46 unit (wording to problem, nothing over-claimed, explicit beats wording, long messages left alone, the notice as rendered), 16 integration (what an action returns for each kind of failure, the permission refusal still runs nothing, an unexpected fault leaks nothing, each fix link points at a real page). Nine mutations caught. Typecheck and lint clean; 271 unit, golden and integration files run, all passing. Not checked in a browser. The full local suite was not run.
-
 
 ## Merged in #368 (branch first-paye-setup, NO migration; builds on #365 and #366): guided first PAYE setup (Phase A, part 3; plan docs/plans/first-paye-setup.md)
 

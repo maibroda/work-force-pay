@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { COMMENT_GUIDANCE, NPS_OPTIONS, SCALE_LABELS, npsOptionLabel } from "@/lib/survey-scale";
+import { SURVEY_PRIVACY, COMMENT_GUIDANCE, NPS_OPTIONS, SCALE_LABELS, npsOptionLabel } from "@/lib/survey-scale";
 import { submitPublicSurveyAction } from "./submit";
 
 interface Q {
@@ -31,7 +31,7 @@ export function PublicSurveyForm({ surveyId, title, intro, questions }: { survey
     return (
       <div>
         <h1 className="text-xl font-semibold">Thank you</h1>
-        <p className="mt-2 text-sm text-slate-600">Your answers were sent. They are anonymous: nobody can tell which answers are yours, and your code cannot be used again.</p>
+        <p className="mt-2 text-sm text-slate-600">Your answers were sent. {SURVEY_PRIVACY} Your code cannot be used again.</p>
         <button type="button" onClick={reset} className="mt-4 rounded bg-slate-900 px-4 py-2 text-sm text-white">
           Next person
         </button>
@@ -56,7 +56,7 @@ export function PublicSurveyForm({ surveyId, title, intro, questions }: { survey
     >
       <h1 className="text-xl font-semibold">{title}</h1>
       {intro && <p className="text-sm text-slate-600">{intro}</p>}
-      <p className="rounded bg-slate-100 p-3 text-xs text-slate-600">Your answers are anonymous. The code only proves you were invited and lets you answer once; it is separated from your answers the moment you send them.</p>
+      <p className="rounded bg-slate-100 p-3 text-xs text-slate-600">{SURVEY_PRIVACY} The code only proves you were invited and lets you answer once; it is not stored with your answers.</p>
       <label className="block text-sm font-medium">
         Your access code
         <input value={code} onChange={(e) => setCode(e.target.value)} className="mt-1 w-full rounded border p-2 font-mono text-base uppercase" placeholder="e.g. 7K2M-9QDX-4HVB" autoComplete="off" autoCapitalize="characters" required />

@@ -14,8 +14,9 @@ import { minimumWageRuleToInput, minimumWageVerdictFor } from "./minimum-wage-ru
  */
 export async function loadWageFloorReference(orgId: string, tx: Tx | typeof db = db): Promise<NonNullable<ReferenceData["wageFloor"]>> {
   const empty = { rules: [], rates: [], categoryCodes: new Map<string, string>() };
-  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { minimumWageApplies: true, bureauOrganizationId: true } });
+  const org = await tx.organization.findUnique({ where: { id: orgId }, select: { minimumWageApplies: true, bureauOrganizationId: true, isBureau: true } });
   if (!org?.minimumWageApplies) return { applies: false, ...empty };
+  const libraryOwnerId = org.bureauOrganizationId ?? (org.isBureau ? orgId : null);
   const ruleRows = await tx.minimumWageRule.findMany({ where: { organizationId: orgId }, include: { stateAmounts: true }, orderBy: { effectiveFrom: "asc" } });
   if (ruleRows.length === 0) return { applies: true, ...empty };
 
@@ -39,8 +40,8 @@ export async function loadWageFloorReference(orgId: string, tx: Tx | typeof db =
 
   const rules = [];
   for (const row of ruleRows) {
-    // a company with no bureau has no library to verify against, so its figure is unverified; the sentence says so
-    const verified = org.bureauOrganizationId ? (await minimumWageVerdictFor(tx, org.bureauOrganizationId, row)).verified : false;
+    // the library is the company's bureau, or its OWN when it is the bureau (the same one the gate and the Minimum wage page read, #423); a company with neither has no library to verify against, so its figure is unverified; the sentence says so
+    const verified = libraryOwnerId ? (await minimumWageVerdictFor(tx, libraryOwnerId, row)).verified : false;
     rules.push({ effectiveFrom: iso(row.effectiveFrom), effectiveTo: row.effectiveTo ? iso(row.effectiveTo) : null, enteredAt: row.createdAt.toISOString(), id: row.id, rule: minimumWageRuleToInput(row), verified });
   }
   return {
