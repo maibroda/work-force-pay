@@ -2,6 +2,9 @@
 -- DESTRUCTIVE ONCE USED, so it REFUSES to run while anything would be lost: any minimum wage rule, any release of that kind, or any company that switched the setting OFF.
 -- Take a backup and decide what to do with those first; this script never deletes them.
 
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "MinimumWageRule") THEN
@@ -24,3 +27,5 @@ ALTER TYPE "RuleKind" RENAME TO "RuleKind_old";
 CREATE TYPE "RuleKind" AS ENUM ('TAX', 'PENSION', 'EMPLOYER_COST');
 ALTER TABLE "RuleRelease" ALTER COLUMN "kind" TYPE "RuleKind" USING ("kind"::text::"RuleKind");
 DROP TYPE "RuleKind_old";
+
+COMMIT;

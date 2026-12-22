@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch fix/down-sql-one-transaction (not yet merged, NO migration): a rollback script that refuses now changes nothing
+
+**What was wrong.** A rollback script (`down.sql`) with a safety stop, run with plain `psql -f`, printed its refusal and then carried on, dropping the columns and tables it had just refused to drop. Reproduced on a throwaway database with the guards-posting rollback.
+
+**What changed.** The 14 rollback scripts that have a safety stop now run as one transaction (`BEGIN` at the top, `COMMIT` at the end), so a refusal undoes the whole script however it is run. A test keeps it so for new scripts. Nothing else in them changed, and no database, setting or payroll figure was touched.
+
+**Still to know.** `psql` without `ON_ERROR_STOP=1` still reports success after a refusal: read the messages. Rollback scripts without a safety stop are unchanged.
+
 ## Merged in #423 (branch bureau-own-gate-build, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
 
 **What changed for you.**

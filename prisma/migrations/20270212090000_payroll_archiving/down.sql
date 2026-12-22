@@ -3,6 +3,9 @@
 -- periods first (each reopening puts its payrolls back to the status they had), then run this. The replacement links are dropped (no code sets one today); pre-check:
 --   SELECT count(*) FROM "PayrollRun" WHERE "status" = 'ARCHIVED';   SELECT count(*) FROM "PayrollRun" WHERE "supersededByRunId" IS NOT NULL;
 -- The value ARCHIVED of the status enum stays (an enum value cannot be removed); nothing uses it.
+-- One transaction, so that a refusal below undoes the whole script however it is run: plain `psql -f` carries on after an error.
+BEGIN;
+
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "PayrollRun" WHERE "status" = 'ARCHIVED') THEN
@@ -22,3 +25,5 @@ ALTER TABLE "PayrollRun" DROP COLUMN IF EXISTS "archivedBy";
 ALTER TABLE "PayrollRun" DROP COLUMN IF EXISTS "archivedByUserId";
 ALTER TABLE "PayrollRun" DROP COLUMN IF EXISTS "archivedPeriodId";
 ALTER TABLE "PayrollRun" DROP COLUMN IF EXISTS "supersededByRunId";
+
+COMMIT;
