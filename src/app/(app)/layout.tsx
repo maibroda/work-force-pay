@@ -21,6 +21,7 @@ import { logoutAction } from "@/app/actions/auth";
 import { returnToBureauAction } from "@/app/actions/bureau";
 import { endSupportAccessAction } from "@/app/actions/support-access";
 import { ActionButton } from "@/components/action-button";
+import { helpCentreEnabled } from "@/lib/help/switch";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Every page inside this layout runs its own requirePage (which enforces the two-factor requirement); the
@@ -71,7 +72,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen">
       <Suspense>
-        <Sidebar groups={groups} org={org?.name ?? ""} />
+        <Sidebar groups={groups} org={org?.name ?? ""} help={helpCentreEnabled()} />
       </Suspense>
       <Suspense>
         <NavTracker who={ctx.userId} />
