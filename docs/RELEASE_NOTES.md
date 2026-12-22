@@ -2,6 +2,13 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch own-library-warnings-build (not yet merged, NO migration): the two minimum wage warnings now read a bureau's own library too (follow-up to #423; the founder's "Build it" of 2026-12-22)
+
+**What changed for you.**
+- **The pay-run minimum wage warning and the onboarding wage-floor check** say "This figure has not been verified." when the rule in force is not exactly what HR and Finance signed. For a **bureau's own company** they used to look only for its bureau, so they said "not verified" even after HR and Finance had signed the rule in its own library, while the gate and the Minimum wage page said verified. They now look in the same library the gate uses: the company's bureau, or its own when it is the bureau.
+- **Not changed:** these are warnings only. They stop nothing, change no pay and write nothing. A client of a bureau is judged by its bureau as before; a company with no bureau that is not a bureau still always reads as "not verified"; a rule changed after it was signed, or signed by another bureau, still reads as "not verified". No migration, no permission.
+
+**Tests.** New: `own-library-minimum-wage-warnings.test.ts` (6 cases, each in its own companies). One case failed before the change (a signed bureau still read as unverified); the other five pin that nothing else moved. No existing test was changed. Explain-back note: `docs/plans/own-library-minimum-wage-warnings-explain-back.md`.
 ## Branch help-centre-m1 (not yet merged, NO migration): the Help Centre shell, step M1 of the user manual (plan docs/plans/user-manual.md)
 
 **What changed for you.** There is now a **Help Centre** at `/help`, with one chapter, **Getting started**. **It is OFF**: nothing appears until the person who looks after the server sets `HELP_CENTRE=on`. Then a **Help** link shows at the foot of the menu. Until then `/help` answers with a short "not switched on" notice and the menu has no Help link.
