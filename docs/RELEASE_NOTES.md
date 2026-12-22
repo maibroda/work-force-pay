@@ -10,8 +10,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not yet:** read and unread, history, an administrator dashboard of everyone's pending approvals, and administrator override.
 - **Database:** no migration. **Dependencies:** none new.
 
-## Branch platform-admin-tool-build (not yet merged, NO migration, nothing created or marked): a tool to create the platform administrator inside a bureau (plan #429; the founder's "Option A, switched off between uses" and "Yes, go" of 2026-12-22)
-
 ## Branch audit-no-user-email-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
 
 **What changed for you.** Nothing in the product yet. The plan records a finding from the platform-administrator work: four older places (add a user, invite a client user, remove someone's two-factor, the launch checklist test email) write an email address into the append-only audit log, against your rule that the log holds only field names. It proposes writing role and field names instead, a test so it cannot return, and a separate later clean-up of old rows through the existing redaction function, only if a real database holds such rows. Five questions wait for your answers and a go. No code, migration or database was touched.
@@ -23,7 +21,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Safeguards:** only inside a bureau, one per bureau, created **switched OFF** with a random password nobody sees (you set your own through "forgot password" once it is switched on), refused until the bureau's staff two-factor day is in force, every create, switch-on and switch-off is audited with the operator and a reason (names of fields only, never the email or name), switching off ends every session and voids an unused reset link. It holds no payroll right.
 - **Not reachable from the web app** (a unit test keeps it so), and the add-a-user screen still cannot create a SUPER_ADMIN.
 - **Procedure:** `docs/ops/platform-administrator.md`. Explain-back note: `docs/plans/platform-admin-tool-explain-back.md`.
-
 ## Branch manual-m2 (not yet merged, NO migration): the screenshot pipeline for the user manual, step M2 (plan docs/plans/user-manual.md, section 6)
 
 **What changed for you.** Nothing you can see in the app. There is now a command, `npm run manual:shots`, that takes the manual's pictures by itself, and the first ten pictures are in `public/manual/img`. No chapter uses them yet (chapters come in step M4). The Help Centre is still OFF unless `HELP_CENTRE=on`.
