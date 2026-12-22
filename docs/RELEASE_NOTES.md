@@ -2,7 +2,7 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch bureau-own-gate-build (not yet merged, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
+## Merged in #423 (branch bureau-own-gate-build, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
 
 **What changed for you.**
 - **The bureau's own company is now held to the same rule as its clients.** Its own rule tables are the master set that HR and Finance sign in its Statutory Rule Library, and its own payroll reads those same rows. So the gate now checks that PAYE, pension, employer contributions and (while required) the minimum wage in force on the period's end date are exactly what HR and Finance signed, in the bureau's own library.
@@ -27,7 +27,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 **Tests.** New: `standalone-production-gate.test.ts` (9 cases, each in its own company), `organization-creation-guard.test.ts` (3), `minimum-wage-no-bureau-hint.test.ts` (3), and two cases in `statutory-notice.test.ts`. One helper line in `statutory-notice.test.ts` changed on purpose (the default status object carries the new field); no assertion was touched. Four safeguards were broken on purpose and each broke a test. Explain-back note: `docs/plans/minimum-wage-standalone-build-explain-back.md`.
 
 
-## Branch onboarding-staff-posting-migration (not yet merged, ONE MIGRATION, NOT applied to the development database): the database shapes for posting the guards (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, section 4)
+## Merged in #420 (branch onboarding-staff-posting-migration, ONE MIGRATION, NOT applied to the development database): the database shapes for posting the guards (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, section 4)
 
 **What changed for you.** Nothing you can see. This adds only the empty database shapes that the step "post the guards" will use; **no code uses them yet and nothing posts anything**. It needs your word before it is applied to the development database, after a fresh verified backup.
 - **Migration `20270224090000_onboarding_staff_posting` (additive only; no existing row is changed or removed):** three batch statuses (`STAFF_POSTING`, `STAFF_POST_FAILED`, `STAFF_POSTED`); two ledger kinds (`EMPLOYEE`, `DEPLOYMENT`); on the batch, one column for the "Rotating" shift mapping and seven for who posted the guards, when, how many attempts, the reconciliation and the last error (the setup step keeps its own columns, so who posted the setup is never overwritten; these seven are one more column group than the plan listed); a per-company switch **for posting the guards, OFF for every company**; and a link from an employee change request to the onboarding batch it came from, **empty for every request that exists**, so the bank-approval rule can later bar the uploader and the poster of that batch.
