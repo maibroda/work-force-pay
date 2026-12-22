@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch approval-inbox (not yet merged, NO migration): a bell for approvals waiting for you (plan docs/plans/approval-inbox.md)
+
+**What changed for you.** A bell at the top of every page shows how many things are waiting for your decision, and lists them with a Review link. The number is checked every 30 seconds. The dashboard card "What needs you" now covers the same queues (payroll, finance, HR, operations, bureau and settings), not five.
+
+- **Who sees what is unchanged.** No permission was added or removed. You are not offered an item the decision would refuse you, such as your own request. The list carries no employee names or amounts.
+- **Not yet:** read and unread, history, an administrator dashboard of everyone's pending approvals, and administrator override.
+- **Database:** no migration. **Dependencies:** none new.
+
 ## Branch manual-m2 (not yet merged, NO migration): the screenshot pipeline for the user manual, step M2 (plan docs/plans/user-manual.md, section 6)
 
 **What changed for you.** Nothing you can see in the app. There is now a command, `npm run manual:shots`, that takes the manual's pictures by itself, and the first ten pictures are in `public/manual/img`. No chapter uses them yet (chapters come in step M4). The Help Centre is still OFF unless `HELP_CENTRE=on`.
