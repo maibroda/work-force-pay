@@ -10,7 +10,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Not reachable from the web app** (a unit test keeps it so), and the add-a-user screen still cannot create a SUPER_ADMIN.
 - **Procedure:** `docs/ops/platform-administrator.md`. Explain-back note: `docs/plans/platform-admin-tool-explain-back.md`.
 
-## Branch threeroots-production-mark-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how ThreeRoots' own company gets marked as a production company
 ## Merged in #430 (branch onboarding-staff-preflight, NO migration, posts nothing): the check that runs before the guards are posted
 
 **What it is.** Bulk onboarding 3b-4a. A second person can check whether every guard in a posted workbook could be made. It writes nothing, makes nobody and pays nobody. **There is no screen or button for it yet**: the posting step will call it.
