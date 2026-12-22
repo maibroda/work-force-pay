@@ -12,6 +12,7 @@ import { DEFAULT_BANKS, resolveBank } from "../bank-codes";
 import { parseDate } from "../employee-import";
 import type { ParsedRow, ParsedWorkbook } from "./reader";
 import { LISTS, SEED_COMPONENTS, sheetDefs, type FieldDef, type ListKey, type SheetDef, type SheetKey } from "./schema";
+import { judgedDayWithNoContractRate } from "./contract-rate-check";
 import { grossFromAmounts, splitGross } from "./split";
 import { wageFloorCheck, type WageFloorData } from "./wage-floor";
 
@@ -545,12 +546,8 @@ export function validateOnboarding(parsed: ParsedWorkbook, ref: ReferenceData): 
     // a new guard with no personal gross is paid from the contract rate for the client and grade (rates.ts resolve): with none in force on the day judged, the pay run could not pay them. A WARNING here, not an
     // error: contract rates are entered by hand after the clients are posted, and posting needs a batch without errors, so an error could never clear. Posting the guards (3b-4) must refuse such a guard.
     if (ref.contractRates && client && grade && deployed && !wrong.has("grade") && !val(r, "gross_override") && clientKnown(client) && !(staff && ref.existing.employees.has(staff))) {
-      const judged = deployed > ref.today ? deployed : ref.today;
-      const left = sameText(status, "Exited") || (exited !== null && exited !== "" && exited < judged);
-      const c = client.toUpperCase();
-      const g = grade.trim().toLowerCase();
-      const hasRate = ref.contractRates.some((x) => x.clientCode.toUpperCase() === c && x.gradeName.trim().toLowerCase() === g && x.effectiveFrom <= judged && (x.effectiveTo === null || x.effectiveTo >= judged));
-      if (!left && !hasRate)
+      const judged = judgedDayWithNoContractRate({ client, grade, deployed, exited, status, today: ref.today, rates: ref.contractRates });
+      if (judged !== null)
         add("GUARDS", r.row, "WARNING", "NO_CONTRACT_RATE", `There is no contract rate for client ${client} and grade ${grade} in force on ${judged}, and this row has no personal gross, so the pay run could not pay this guard. Guards cannot be posted without one: ask someone who can enter contract rates to add it (for a client that is new on this workbook, once the clients are posted), or give the guard a personal gross.`, field("GUARDS", "grade"));
     }
     // the wage-floor warning: full-month pay against the minimum wage floor of the SITE's state (a warning only; docs/plans/minimum-wage-onboarding-warning.md)
