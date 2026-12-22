@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch manual-m3 (not yet merged, NO migration): the user manual as PDF and Word files, step M3 (plan docs/plans/user-manual.md)
+
+**What changed for you.**
+- `npm run manual:build` writes the manual into `dist/manual`: the whole manual and one booklet per audience, each as a PDF and a Word file. They are made from the same chapters as the Help Centre, carry the same "Draft, not yet reviewed" band, and say the date and commit they were built from.
+- The client booklet holds only what a client's own people may open in the Help Centre.
+- The build refuses to run if a chapter breaks a content rule or cites a picture that is missing.
+- One new development dependency, `docx`, which writes the Word files. The app never loads it.
+
+**What has not changed.** Nothing in the app, except that the words of the draft band now live in one file shared with the Word writer. The Help Centre does not offer the files for download yet. There is still one chapter, so the booklets are identical apart from their titles.
+
 ## Branch audit-no-user-email-plan (not yet merged, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
 
 **What changed for you.** Nothing in the product yet. The plan records a finding from the platform-administrator work: four older places (add a user, invite a client user, remove someone's two-factor, the launch checklist test email) write an email address into the append-only audit log, against your rule that the log holds only field names. It proposes writing role and field names instead, a test so it cannot return, and a separate later clean-up of old rows through the existing redaction function, only if a real database holds such rows. Five questions wait for your answers and a go. No code, migration or database was touched.
