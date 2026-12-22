@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch manual-m3 (not yet merged, NO migration): the user manual as PDF and Word files, step M3 (plan docs/plans/user-manual.md)
+
+**What changed for you.**
+- `npm run manual:build` writes the manual into `dist/manual`: the whole manual and one booklet per audience, each as a PDF and a Word file. They are made from the same chapters as the Help Centre, carry the same "Draft, not yet reviewed" band, and say the date and commit they were built from.
+- The client booklet holds only what a client's own people may open in the Help Centre.
+- The build refuses to run if a chapter breaks a content rule or cites a picture that is missing.
+- One new development dependency, `docx`, which writes the Word files. The app never loads it.
+
+**What has not changed.** Nothing in the app, except that the words of the draft band now live in one file shared with the Word writer. The Help Centre does not offer the files for download yet. There is still one chapter, so the booklets are identical apart from their titles.
+
 ## Branch approval-inbox (not yet merged, NO migration): a bell for approvals waiting for you (plan docs/plans/approval-inbox.md)
 
 **What changed for you.** A bell at the top of every page shows how many things are waiting for your decision, and lists them with a Review link. The number is checked every 30 seconds. The dashboard card "What needs you" now covers the same queues (payroll, finance, HR, operations, bureau and settings), not five.
