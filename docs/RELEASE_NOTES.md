@@ -2,7 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch bureau-own-gate-build (not yet merged, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
+## Branch own-library-warnings-build (not yet merged, NO migration): the two minimum wage warnings now read a bureau's own library too (follow-up to #423; the founder's "Build it" of 2026-12-22)
+
+**What changed for you.**
+- **The pay-run minimum wage warning and the onboarding wage-floor check** say "This figure has not been verified." when the rule in force is not exactly what HR and Finance signed. For a **bureau's own company** they used to look only for its bureau, so they said "not verified" even after HR and Finance had signed the rule in its own library, while the gate and the Minimum wage page said verified. They now look in the same library the gate uses: the company's bureau, or its own when it is the bureau.
+- **Not changed:** these are warnings only. They stop nothing, change no pay and write nothing. A client of a bureau is judged by its bureau as before; a company with no bureau that is not a bureau still always reads as "not verified"; a rule changed after it was signed, or signed by another bureau, still reads as "not verified". No migration, no permission.
+
+**Tests.** New: `own-library-minimum-wage-warnings.test.ts` (6 cases, each in its own companies). One case failed before the change (a signed bureau still read as unverified); the other five pin that nothing else moved. No existing test was changed. Explain-back note: `docs/plans/own-library-minimum-wage-warnings-explain-back.md`.
+
+## Merged in #423 (branch bureau-own-gate-build, NO migration): the bureau's own company is verified against its own library, and stopped while marked as a production company (plan docs/plans/bureau-own-company-gate.md, #419; the founder's "go" of 2026-12-19)
 
 **What changed for you.**
 - **The bureau's own company is now held to the same rule as its clients.** Its own rule tables are the master set that HR and Finance sign in its Statutory Rule Library, and its own payroll reads those same rows. So the gate now checks that PAYE, pension, employer contributions and (while required) the minimum wage in force on the period's end date are exactly what HR and Finance signed, in the bureau's own library.

@@ -25,13 +25,14 @@ export interface MinimumWagePerson {
 export type MinimumWagePayCheck = (person: MinimumWagePerson, result: EngineResult) => MinimumWageFinding | null;
 
 export async function minimumWagePayCheckFor(orgId: string, periodEnd: Date): Promise<MinimumWagePayCheck | null> {
-  const org = await db.organization.findUnique({ where: { id: orgId }, select: { minimumWageApplies: true, bureauOrganizationId: true } });
+  const org = await db.organization.findUnique({ where: { id: orgId }, select: { minimumWageApplies: true, bureauOrganizationId: true, isBureau: true } });
   if (!org?.minimumWageApplies) return null;
   const row = await minimumWageRuleInForce(db, orgId, periodEnd);
   if (!row) return null;
   const rule = minimumWageRuleToInput(row);
-  // a company with no bureau has no library to verify against, so its figure is unverified; the warning says so (answer 4)
-  const verified = org.bureauOrganizationId ? (await minimumWageVerdictFor(db, org.bureauOrganizationId, row)).verified : false;
+  // the library is the company's bureau, or its OWN when it is the bureau (the same one the gate and the Minimum wage page read, #423); a company with neither has no library to verify against, so its figure is unverified and the warning says so (answer 4)
+  const libraryOwnerId = org.bureauOrganizationId ?? (org.isBureau ? orgId : null);
+  const verified = libraryOwnerId ? (await minimumWageVerdictFor(db, libraryOwnerId, row)).verified : false;
   const stateOf = new Map((await db.beat.findMany({ where: { organizationId: orgId }, select: { id: true, state: true } })).map((b) => [b.id, b.state]));
 
   return (person, result) => {
