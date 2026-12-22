@@ -152,6 +152,18 @@ export async function cancelSickSpell(ctx: Ctx, id: string, reason?: string) {
 
 // ───────────────────────────── Read ─────────────────────────────
 
+/**
+ * For the approval inbox: the spells waiting for a decision this person may make (decideSickSpell's rules: not one they recorded, never their own). It gives no employee, no dates and nothing
+ * about the sickness, only that a spell is waiting, who recorded it and when, so it is not a read of anyone's sickness and is not written to the record of access.
+ */
+export async function pendingSickDecisions(ctx: Ctx, take: number) {
+  if (!can(ctx.role, "leave.manage")) return { count: 0, rows: [] };
+  const where = { organizationId: ctx.orgId, status: "PENDING" as const, recordedByUserId: { not: ctx.userId }, ...(ctx.employeeId ? { employeeId: { not: ctx.employeeId } } : {}) };
+  const count = await db.sickSpell.count({ where });
+  const rows = take && count ? await db.sickSpell.findMany({ where, select: { id: true, createdAt: true, recordedBy: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], take }) : [];
+  return { count, rows };
+}
+
 /** HR sees every spell of the company; a person sees their own; nobody else sees any. */
 export async function listSickSpells(ctx: Ctx, filter: { employeeId?: string; status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" } = {}) {
   const base: Prisma.SickSpellWhereInput = { organizationId: ctx.orgId, ...(filter.status ? { status: filter.status } : {}) };

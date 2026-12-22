@@ -7,8 +7,13 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 **What changed for you.** Adding a user, inviting a client's user, removing someone's two-factor and the launch checklist's test email used to write the person's email address into the audit log, which cannot be edited and so could never be cleared when a person is erased. They now record the role and the names of the fields instead (for the test email, only whether email is live); the person is still identified by their user id, and the sender of the test email is still told where it went. A guard test reads every audit call in the code and fails if one carries an address again. Lines already written are untouched. One entry still stores addresses and waits for your decision: the audit-alert settings keep the outside recipients' addresses, because that line is the setting's before and after. No screen, permission or migration changed. Explain-back note: docs/plans/audit-no-user-email-explain-back.md.
 
 ## Merged in #435 (branch audit-no-user-email-plan, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
+## Branch approval-inbox (not yet merged, NO migration): a bell for approvals waiting for you (plan docs/plans/approval-inbox.md)
 
-**What changed for you.** Nothing in the product yet. The plan records a finding from the platform-administrator work: four older places (add a user, invite a client user, remove someone's two-factor, the launch checklist test email) write an email address into the append-only audit log, against your rule that the log holds only field names. It proposes writing role and field names instead, a test so it cannot return, and a separate later clean-up of old rows through the existing redaction function, only if a real database holds such rows. Five questions wait for your answers and a go. No code, migration or database was touched.
+**What changed for you.** A bell at the top of every page shows how many things are waiting for your decision, and lists them with a Review link. The number is checked every 30 seconds. The dashboard card "What needs you" now covers the same queues (payroll, finance, HR, operations, bureau and settings), not five.
+
+- **Who sees what is unchanged.** No permission was added or removed. You are not offered an item the decision would refuse you, such as your own request. The list carries no employee names or amounts.
+- **Not yet:** read and unread, history, an administrator dashboard of everyone's pending approvals, and administrator override.
+- **Database:** no migration. **Dependencies:** none new.
 
 ## Merged in #433 (branch platform-admin-tool-build, NO migration, nothing created or marked): a tool to create the platform administrator inside a bureau (plan #429; the founder's "Option A, switched off between uses" and "Yes, go" of 2026-12-22)
 
