@@ -112,4 +112,8 @@ The founder answered "Accept all ten": every recommendation in section 9 stands,
 9. The demo banner stays in the pictures.
 10. Pace: stop after each step.
 
+### Added 2026-12-22: clients and the "Getting started" chapter
+
+During M1 one point came up that the plan had not settled: section 2 says a client's own people see "only the portal chapter", but the first chapter, "Getting started", applies to them too (signing in, two-factor, why two people are needed, what a refusal means). The founder answered **"Yes, allow it"** on 2026-12-22. So a client's own people (Client Approver, Client HR) can open the chapters marked for everyone and the chapters marked for clients, which today means "Getting started" and, once written, the portal chapter. Any chapter marked for staff only stays refused to them on the server. The code already works this way; nothing was changed because of this answer.
+
 In short: payroll journey first; eight audiences, a full manual plus one booklet per audience; chapters carry a Draft band until the founder marks them reviewed; a `HELP_CENTRE=on` setting, default OFF, no migration; PDF and DOCX built at each release, not committed per pull request; `marked` and `docx` approved as the two new dependencies (installing them still waits for "go M1"); the installed Chrome via `CHROMIUM_PATH`; scratch database `workforcepay_manual` (never the dev database); demo banner kept; stop after each step. **Not yet given: "go M1".**

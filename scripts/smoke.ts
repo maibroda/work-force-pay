@@ -77,6 +77,8 @@ function resolvers(orgId: string): Record<string, () => Promise<string | undefin
     // a client of the organization being smoked (the demo company is not a bureau, so this page is skipped)
     // the seven policies P1 to P7 have fixed references, so a sample is simply the first
     "/compliance/policies/[ref]": async () => "P1",
+    // a Help Centre chapter: the first chapter is general, so every role may open it (with the switch OFF the page answers 200 with its "not switched on" notice for any name)
+    "/help/[slug]": async () => "getting-started",
     "/bureau/clients/[id]": () => first(db.organization.findFirst({ where: { bureauOrganizationId: orgId }, select: { id: true } })),
     // a rule release of the organization being smoked (the demo company is not a bureau, so this page is skipped)
     "/bureau/rules/[id]": () => first(db.ruleRelease.findFirst({ where: { bureauOrganizationId: orgId }, select: { id: true } })),

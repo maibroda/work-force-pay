@@ -127,6 +127,9 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/finance/vendors": "payables_procurement",
   "/health-checks": "bureau",
   "/health-checks/[id]": "bureau",
+  // the Help Centre (docs/plans/user-manual.md): read-only text for everyone who is signed in, so it belongs to the core
+  "/help": "core",
+  "/help/[slug]": "core",
   "/hr": "hr",
   "/hr/appraisals": "hr",
   "/hr/appraisals/[id]": "hr",
