@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { createMovement, deployEmployee, deploymentOn, listDeployments, recordAttendance, resolveMismatch, supervisorToday } from "@/server/services/operations";
+import { approveMovement, createMovement, deployEmployee, deploymentOn, listDeployments, recordAttendance, resolveMismatch, supervisorToday } from "@/server/services/operations";
 import { attendanceActor, attendanceWorld, type AttendanceWorld } from "../attendance-fixture";
-import { isolatedOrg } from "../helpers";
+import { another, isolatedOrg } from "../helpers";
 
 /**
  * Audit gap G9: when someone is redeployed with the same start date as an existing deployment, the earlier
@@ -101,8 +101,9 @@ describe("the location flag follows the posting that replaced the old one", () =
     return db.workRegister.findFirstOrThrow({ where: { organizationId: world.t.org.id, employeeId, date: d(day) } });
   };
   const flagOf = async (id: string) => (await db.workRegister.findUniqueOrThrow({ where: { id } })).locationMismatch;
-  const relief = (employeeId: string) =>
-    createMovement(w.ops, { employeeId, toBeatId: w.other.id, movementType: "RELIEF", movementDate: day, effectiveDate: day, endDate: day, reason: "Cover for one day", approve: true });
+  // raised by one person, approved by another
+  const relief = async (employeeId: string) =>
+    approveMovement(another(w.ops), (await createMovement(w.ops, { employeeId, toBeatId: w.other.id, movementType: "RELIEF", movementDate: day, effectiveDate: day, endDate: day, reason: "Cover for one day" })).id);
 
   it("clears the flag when a one-day relief is approved for the guard's first posting day", async () => {
     const row = await record(w, w.emp.id, w.other.id);
@@ -122,6 +123,9 @@ describe("the location flag follows the posting that replaced the old one", () =
     const fresh = await attendanceWorld(Y);
     const row = await record(fresh, fresh.emp.id, fresh.other.id);
     const after = await resolveMismatch(fresh.ops, { workRegisterId: row.id, action: "ACCEPT_AS_RELIEF", note: "Covered the other site" });
-    expect(after?.locationMismatch).toBe(false);
+    expect(after?.locationMismatch).toBe(true); // only raised: the exception stays open until a different person approves
+    const raised = await db.staffMovement.findFirstOrThrow({ where: { organizationId: fresh.t.org.id, employeeId: fresh.emp.id, status: "PENDING" } });
+    await approveMovement(another(fresh.ops), raised.id);
+    expect((await db.workRegister.findUniqueOrThrow({ where: { id: row.id } })).locationMismatch).toBe(false);
   });
 });
