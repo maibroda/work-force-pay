@@ -6,6 +6,16 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **What changed for you.** Nothing in the product yet. The last audit entry that still stores email addresses is the one written when you change who is told about audit-log failures. Because that list is a security control, the plan keeps the entry clear that the list changed and in which direction (how many addresses before and after, how many added and removed, whether "everyone" is on) while dropping the addresses, and empties the guard test's exception list. It also reports a wider finding, not planned yet: next of kin, emergency contacts and guarantors have their full names and phone numbers written into the audit log. Five questions wait for your answers and a go. No code, migration or database was touched.
 
+## Branch sign-in-demo-accounts-plan (not yet merged, NO migration): the sign-in page no longer advertises the demo password
+
+**What it was.** The sign-in page showed every visitor eight demo accounts and their password, and filled in the admin's address.
+
+**What it does now.** Both appear only while the server setting `DEMO_SIGN_IN` is exactly `on`. It is off by default. Loading the demo data into a database that is not on this machine now also needs `SEED_DEMO_PASSWORD`, 12 characters or more and not the published one.
+
+**What it does not do.** It changes no password already stored. A database seeded earlier keeps the published one until somebody changes it.
+
+**User manual.** The sign-in picture was taken again, with an empty email box. The screenshot script keeps the switch off whatever `.env` says.
+
 ## Merged in #437 (branch audit-no-user-email-build, NO migration, no data touched): four actions no longer write an email address into the audit log (plan #435; the founder's "Yes, build it" of 2026-12-22)
 
 **What changed for you.** Adding a user, inviting a client's user, removing someone's two-factor and the launch checklist's test email used to write the person's email address into the audit log, which cannot be edited and so could never be cleared when a person is erased. They now record the role and the names of the fields instead (for the test email, only whether email is live); the person is still identified by their user id, and the sender of the test email is still told where it went. A guard test reads every audit call in the code and fails if one carries an address again. Lines already written are untouched. One entry still stores addresses and waits for your decision: the audit-alert settings keep the outside recipients' addresses, because that line is the setting's before and after. No screen, permission or migration changed. Explain-back note: docs/plans/audit-no-user-email-explain-back.md.

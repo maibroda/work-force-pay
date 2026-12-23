@@ -66,6 +66,9 @@
 /scripts/platform-admin.ts                 @maibroda @developeraideehem
 /docs/ops/platform-administrator.md        @maibroda @developeraideehem
 /src/app/actions/auth.ts                   @maibroda @developeraideehem
+/src/app/(auth)/login/                     @maibroda @developeraideehem
+/src/lib/demo-sign-in.ts                   @maibroda @developeraideehem
+/src/lib/seed-guard.ts                     @maibroda @developeraideehem
 
 # ── Bank files ──
 /src/lib/payment-file.ts                   @maibroda @developeraideehem

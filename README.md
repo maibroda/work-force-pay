@@ -46,6 +46,8 @@ npm run build && npm start
 
 ### Demo credentials (password for every account: `Password123!`)
 
+The sign-in page lists these accounts only while `DEMO_SIGN_IN=on` is set; it is off by default, so add it to your local `.env` if you want the list. Seeding a database that is not on this machine also needs `SEED_DEMO_PASSWORD` (12 characters or more, not the one above), which every seeded login then uses.
+
 | Role          | Email                        | Use it to…                                                           |
 | ------------- | ---------------------------- | -------------------------------------------------------------------- |
 | Company Admin | admin@demosecurity.test      | everything                                                           |
