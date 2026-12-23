@@ -14,6 +14,10 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **The employee's data copy** shows the sole approver's reason on movements, exits and leave. When a person's data is erased, the written reason is cleared; the flag stays.
 - **Database:** new empty columns and one check on each of seven tables; no existing row is rewritten. `down.sql` removes them and refuses while any flagged approval exists. **Dependencies:** none new.
 
+## Branch audit-names-phones-plan (not yet merged, DOCUMENTATION ONLY, nothing built): keeping names, contact details and account numbers out of the audit log (docs/plans/audit-no-personal-values.md)
+
+**What changed for you.** Nothing in the product yet. A sweep of every audit write found that the log still stores full bank account numbers of vendors and company accounts, names and phone numbers of next of kin, guarantors and contact people, employee names inside payroll override lines, and, correcting what was said after #437, email addresses inside whole records such as every HR policy save. The plan proposes masking personal fields inside the one function that writes the log, and replacing a few name-bearing lines with ids. Five questions wait for your answers and a go. No code, migration or database was touched.
+
 ## Branch recheck-mismatch-replaced (not yet merged, NO migration): a relief on a guard's first posting day now clears the location exception
 
 **What changed for you.** When a movement takes effect on the same day the guard's posting started, the old posting is kept as a one-day history record. The step that re-checks location exceptions after a movement or a new posting could still read that history record, so a relief you had approved did not clear the exception, and a day recorded at the old site was not raised. It now ignores replaced postings, as attendance and payroll already do.
