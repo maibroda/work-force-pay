@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch manual-download (not yet merged, NO migration): download the user manual from the Help Centre (plan docs/plans/user-manual.md, the founder's answer 5)
+
+**What changed for you.**
+- When the manual's files have been built where the app runs (`npm run manual:build`), the Help page offers them as PDF and Word, with the date and version.
+- You are offered a file only if you could open every chapter in it in the Help Centre. A client's own people get the client booklet only. The server checks this on every request.
+- Nothing shows while there are no built files, or while the Help Centre is off.
+
+**What has not changed.** No new permission and no database change. Downloads are not written to the audit log: the files hold the manual's text and invented demo pictures only.
+
 ## Branch manual-m3 (not yet merged, NO migration): the user manual as PDF and Word files, step M3 (plan docs/plans/user-manual.md)
 
 **What changed for you.**

@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { loadChapters } from "../../src/lib/help/chapters";
+import { MANIFEST_FILE, readManifest, type ManualManifest } from "../../src/lib/help/downloads";
 import { assertClean, booksFor, type BuildInfo } from "./book";
 import { findChrome } from "./chrome";
 import { bookDocx } from "./docx-writer";
@@ -55,7 +56,13 @@ async function main(): Promise<void> {
   const info: BuildInfo = { builtOn: new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date()), version: version(), publicDir: path.join(ROOT, "public") };
   fs.mkdirSync(out, { recursive: true });
   // a file left from an earlier build would look current: remove our own before writing all of them
-  if (!only) for (const f of fs.readdirSync(out)) if (/^manual-[a-z-]+\.(pdf|docx)$/.test(f)) fs.rmSync(path.join(out, f));
+  if (!only) for (const f of fs.readdirSync(out)) if (/^manual-[a-z-]+\.(pdf|docx)$/.test(f) || f === MANIFEST_FILE) fs.rmSync(path.join(out, f));
+  // the record of what is in each file, which the Help Centre decides downloads from (src/lib/help/downloads.ts). A file being rebuilt is taken off it first and put back only when
+  // it is written, so a build that stops half way offers nothing it did not finish
+  const manifest: ManualManifest = only ? readManifest(out) : { books: {} };
+  for (const b of books) delete manifest.books[b.file];
+  const record = () => fs.writeFileSync(path.join(out, MANIFEST_FILE), JSON.stringify(manifest, null, 2));
+  record();
 
   const browser = pdf ? await (await import("@playwright/test")).chromium.launch({ executablePath: findChrome() }) : null;
   try {
@@ -87,6 +94,14 @@ async function main(): Promise<void> {
         fs.writeFileSync(path.join(out, `${book.file}.pdf`), Buffer.from(data, "base64"));
         await context.close();
       }
+      manifest.books[book.file] = {
+        subtitle: book.subtitle,
+        builtOn: info.builtOn,
+        version: info.version,
+        formats: browser ? ["pdf", "docx"] : ["docx"],
+        chapters: book.chapters.map((c) => ({ slug: c.slug, audiences: c.audiences })),
+      };
+      record();
       console.log(`${book.file}: ${book.chapters.length} chapter(s)${browser ? ", PDF and Word" : ", Word"}`);
     }
   } finally {

@@ -3,6 +3,7 @@ import { requirePage } from "@/lib/auth/session";
 import { helpCentreEnabled } from "@/lib/help/switch";
 import { loadChapters } from "@/lib/help/chapters";
 import { chaptersForRole, chaptersForYou } from "@/lib/help/access";
+import { listDownloads } from "@/lib/help/downloads";
 import { AUDIENCE_LABELS, audiencesFor } from "@/lib/help/audiences";
 import { isReviewed } from "@/lib/help/chapter";
 import { blocksToText, parseMarkdown } from "@/lib/help/markdown";
@@ -25,6 +26,9 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
   let list = all ? chaptersForRole(ctx.role, chapters) : chaptersForYou(ctx.role, chapters);
   if (q) list = list.filter((c) => `${c.title}\n${c.summary}\n${blocksToText(parseMarkdown(c.body))}`.toLowerCase().includes(q));
   const mine = audiencesFor(ctx.role);
+  // offered only when built, and only what this person may have; the download address checks again (src/lib/help/downloads.ts)
+  const downloads = listDownloads(ctx.role, chapters);
+  const shown = all ? downloads : downloads.filter((d) => d.file === "manual-full" || mine.some((a) => d.file === `manual-${a.replace(/_/g, "-")}`));
 
   return (
     <>
@@ -66,6 +70,30 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
           </ul>
         )}
       </Section>
+      {shown.length > 0 && (
+        <Section title="Download the manual">
+          <ul className="divide-y" data-testid="manual-downloads">
+            {shown.map((d) => (
+              <li key={d.file} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="text-sm">
+                  {d.subtitle}
+                  <span className="block text-xs text-muted-foreground">
+                    Built on {d.builtOn} from version {d.version}
+                  </span>
+                </span>
+                <span className="flex gap-3 text-sm">
+                  {d.formats.map((f) => (
+                    <a key={f} className="text-primary underline" href={`/api/help/manual/${d.file}.${f}`} download>
+                      {f === "pdf" ? "PDF" : "Word"}
+                      <span className="sr-only">: {d.subtitle}</span>
+                    </a>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
     </>
   );
 }
