@@ -14,6 +14,13 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **The employee's data copy** shows the sole approver's reason on movements, exits and leave. When a person's data is erased, the written reason is cleared; the flag stays.
 - **Database:** new empty columns and one check on each of seven tables; no existing row is rewritten. `down.sql` removes them and refuses while any flagged approval exists. **Dependencies:** none new.
 
+## Branch recheck-mismatch-replaced (not yet merged, NO migration): a relief on a guard's first posting day now clears the location exception
+
+**What changed for you.** When a movement takes effect on the same day the guard's posting started, the old posting is kept as a one-day history record. The step that re-checks location exceptions after a movement or a new posting could still read that history record, so a relief you had approved did not clear the exception, and a day recorded at the old site was not raised. It now ignores replaced postings, as attendance and payroll already do.
+
+- **Not repaired by this change:** a day already flagged wrongly stays flagged. Saving the same attendance for that day again re-works the flag; "Acknowledge" on the exception also closes it, with your note.
+- **Database:** no migration. **Dependencies:** none new.
+
 ## Branch manual-download (not yet merged, NO migration): download the user manual from the Help Centre (plan docs/plans/user-manual.md, the founder's answer 5)
 
 **What changed for you.**
