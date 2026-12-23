@@ -74,4 +74,11 @@ npm run manual:build -- --no-pdf            # Word only (no Chrome needed)
 - **What differs from the app.** A link into the app keeps its words and loses the address (it would lead nowhere from a document). The draft band, or the reviewer's name, is on every chapter. Each file says the date and the commit it was built from.
 - **No database, no `.env`, no network.** Only the chapters and the pictures are read. The PDF needs the installed Chrome (`CHROMIUM_PATH` if it is somewhere unusual).
 - **Not committed.** `dist/manual/` is ignored by git: the files are built at a release and kept with it.
-- **Not built yet:** the Help Centre does not offer the files for download. Hand them out yourself until it does.
+
+## Downloading from the Help Centre
+
+When the files have been built **on the machine the app runs on**, `/help` lists them under "Download the manual", with the date and version they were built from. Nothing is listed while there are none, or while the Help Centre is off.
+
+- **Who gets which.** A file is offered to you, and served to you, only if you could open every chapter inside it in the Help Centre. A client's own people get the client booklet only. The check is made on the server on every request (`src/lib/help/downloads.ts`).
+- **The record.** Each build writes `dist/manual/manifest.json`: what went into each file. No record, no downloads. Closing a chapter after a build takes the old file away from those it is now closed to, so build again after changing who a chapter is for.
+- **On a hosted site** the files have to be made on, or copied to, the server as part of the release. The PDF needs Chrome there; `--no-pdf` makes the Word files without it. **Not tried on a host.**

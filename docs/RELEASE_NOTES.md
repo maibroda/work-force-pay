@@ -14,6 +14,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **The employee's data copy** shows the sole approver's reason on movements, exits and leave. When a person's data is erased, the written reason is cleared; the flag stays.
 - **Database:** new empty columns and one check on each of seven tables; no existing row is rewritten. `down.sql` removes them and refuses while any flagged approval exists. **Dependencies:** none new.
 
+## Branch manual-download (not yet merged, NO migration): download the user manual from the Help Centre (plan docs/plans/user-manual.md, the founder's answer 5)
+
+**What changed for you.**
+- When the manual's files have been built where the app runs (`npm run manual:build`), the Help page offers them as PDF and Word, with the date and version.
+- You are offered a file only if you could open every chapter in it in the Help Centre. A client's own people get the client booklet only. The server checks this on every request.
+- Nothing shows while there are no built files, or while the Help Centre is off.
+
+**What has not changed.** No new permission and no database change. Downloads are not written to the audit log: the files hold the manual's text and invented demo pictures only.
+
 ## Branch audit-alert-recipients-plan (not yet merged, DOCUMENTATION ONLY, nothing built): keeping the audit-alert recipients' email addresses out of the audit log (docs/plans/audit-alert-recipients-no-addresses.md)
 
 **What changed for you.** Nothing in the product yet. The last audit entry that still stores email addresses is the one written when you change who is told about audit-log failures. Because that list is a security control, the plan keeps the entry clear that the list changed and in which direction (how many addresses before and after, how many added and removed, whether "everyone" is on) while dropping the addresses, and empties the guard test's exception list. It also reports a wider finding, not planned yet: next of kin, emergency contacts and guarantors have their full names and phone numbers written into the audit log. Five questions wait for your answers and a go. No code, migration or database was touched.
