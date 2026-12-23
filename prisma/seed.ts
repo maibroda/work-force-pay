@@ -17,7 +17,7 @@ import { leaveEligibility } from "../src/lib/leave";
 import { NTA_2025_BANDS } from "../src/lib/payroll/paye";
 import { DEFAULT_EARNINGS } from "../src/lib/payroll/structure";
 import { db } from "../src/lib/db";
-import { assertSeedTarget } from "../src/lib/seed-guard";
+import { assertSeedTarget, seedPassword } from "../src/lib/seed-guard";
 import { createStructure } from "../src/server/services/structures";
 import { ensureDefaultPfas } from "../src/server/services/pfas";
 import { approveMovement, createMovement } from "../src/server/services/operations";
@@ -285,9 +285,10 @@ const pct = (arr: number[]) =>
 async function main() {
   // before anything is touched: refuse production and any database that is not on this machine, unless the database's own name was typed as a confirmation
   const target = assertSeedTarget(process.env);
+  const password = seedPassword(process.env, DEMO_PASSWORD); // also before anything is deleted: the published password never goes to a database elsewhere
   console.log(`→ Resetting database ${target}`);
   await truncateAll();
-  const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const hash = await bcrypt.hash(password, 10);
 
   // ─────────────── Organization, users ───────────────
   const org = await db.organization.create({
@@ -1378,7 +1379,7 @@ async function main() {
     movements: await db.staffMovement.count({ where: { organizationId: org.id } }),
   };
   console.log(`✔ Seed complete — ${JSON.stringify(counts)}`);
-  console.log(`  Login: admin@demosecurity.test / ${DEMO_PASSWORD}  (see README for all roles)`);
+  console.log(`  Login: admin@demosecurity.test / ${password === DEMO_PASSWORD ? DEMO_PASSWORD : "the password you set in SEED_DEMO_PASSWORD"}  (see README for all roles)`);
   console.log(`  Today: ${iso(new Date())}`);
 }
 
