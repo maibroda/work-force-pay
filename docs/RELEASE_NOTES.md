@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch go-live-field-key (not yet merged, NO migration): the go-live guide and the Launch Checklist now ask for the field-encryption key
+
+**What changed for you.** The guide listed the other secrets but not `FIELD_MASTER_KEY_V1`, which unlocks stored bank account numbers, tax IDs and pension PINs. It is now in the settings table, with how to keep it, and the backup section says a restore needs the key as well as the backup file. The Launch Checklist has a new item that is not done while the key is missing, badly formed, or the published test key. It cannot tell whether a second copy is kept, or whether the key matches data already sealed. No migration, and no database was touched.
+
 ## Branch audit-ids-not-names (not yet merged, NO migration): ids instead of names in the remaining audit lines (docs/plans/audit-no-personal-values.md, Part B)
 
 **What changed for you.** A payroll override or variance explanation now records which finding (code, severity, payroll, employee) and your reason, not the finding's message with the employee's name and figures. A generated letter no longer records who it was addressed to; guarantors released on exit and new referral partners are recorded by id; a change of sales lead owner shows user ids. Old lines are unchanged. Explain-back: docs/plans/audit-no-personal-values-explain-back.md.

@@ -11,6 +11,7 @@ Set these where the app runs (see `.env.example`):
 | `AUTH_SECRET` | A fresh random string of 32 or more characters. Never the example value: anyone who knows it can sign in as anybody. |
 | `CRON_SECRET` | A fresh random string of 16 or more characters. With none set, every scheduled job is switched off. |
 | `AUDIT_SEAL_KEY` | A fresh random string of 32 or more characters, **kept off the database server** and backed up separately. It seals the audit log so that any later change to it can be detected; without it old seals cannot be checked, and anyone holding both it and the database could rebuild the chain. Never the example value. |
+| `FIELD_MASTER_KEY_V1` | Exactly 32 random bytes, base64: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. It unlocks every bank account number, tax ID and pension PIN the app stores from now on. Without it, saving or reading them fails. **If it is lost, those numbers are lost for good**: keep it in a secrets manager, with a second copy held offline by two people, never in the database, the repository or a backup file. Never reuse the development key. |
 | `APP_URL` | The `https://` address clients will use. Invitations, reminders and password resets link to it. |
 | `TRUSTED_PROXY_HOPS` or `TRUSTED_IP_HEADER` | Only if the app sits behind a proxy or CDN. Without one of them the public unsubscribe address cannot tell visitors apart and counts each by their own link. `TRUSTED_PROXY_HOPS=1` takes the address the nearest proxy saw; `TRUSTED_IP_HEADER` names the one header your proxy sets (for example `cf-connecting-ip`). Set the wrong one and a visitor can pick their own address, so check it against your host's documentation. |
 | `RESEND_API_KEY` | Your Resend key. Without it emails are only written to the server log. |
@@ -107,6 +108,10 @@ npm run db:restore-check -- backups/<the file>
 ```
 
 The second command restores the dump into a scratch database and checks it. Confirm on the checklist with the file name and date. Repeat after any change of host.
+
+**The backup alone is not enough.** It holds the sealed numbers, not the key. Restoring needs the same `FIELD_MASTER_KEY_V<n>` values too, and the restore check above does not test that. So also start the app against the restored copy with the key from your offline copy, and confirm that one employee's bank details can be read.
+
+The Launch Checklist shows whether the key is set and well formed. It cannot tell that you kept a second copy, or that it is the key your data was sealed with.
 
 ## 7. Staff and clients
 
