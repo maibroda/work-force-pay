@@ -508,6 +508,9 @@ The bureau's costs and targets: what delivering a client's payroll costs it, and
 | confirmedBy | String |  |  |
 | confirmedByUserId | String |  |  |
 | confirmedAt | DateTime |  |  |
+| changedByUserIds | String[] |  | Everyone who has changed a figure since the card was last confirmed, and after a confirmation, whose figures it confirmed. |
+| firstConfirmedByUserId | String |  | Where every pricing owner changed figures, the first of the two confirmations. Any change clears it. |
+| confirmedSingleHolder | Boolean |  | Confirmed by the only pricing owner there was, who had also changed the figures. |
 | updatedBy | String | yes |  |
 | updatedAt | DateTime |  |  |
 

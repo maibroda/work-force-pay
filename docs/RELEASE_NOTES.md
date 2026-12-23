@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch rate-card-second-person (not yet merged, migration `20270228090000_rate_card_second_person`): a second person confirms the rate card (plan docs/plans/rate-card-second-person.md)
+
+**What changed for you.** Whoever changes a figure on the pricing rate card (costs, target margin, package prices and wording, add-ons) no longer confirms it: a different pricing owner does.
+
+- **If there is no other pricing owner**, you confirm with a written reason of at least 20 characters, and the card is flagged.
+- **If every other owner changed figures too**, two of you confirm, one after the other.
+- **Only the figures that were seen are confirmed:** a change after the page was opened refuses the click.
+- **Saving a form without changing anything** now says "Nothing changed" and leaves the confirmation in place.
+- **Database:** three new columns on the rate card and one check. No existing row is rewritten; confirmed cards stay confirmed.
+
 ## Branch bureau-price-second-person (not yet merged, migration `20270227090000_proposal_price_second_person`): a second person approves a below-target bureau price (plan docs/plans/proposal-price-second-person.md)
 
 **What changed for you.** A proposal priced below the target margin is no longer approved by the person who made it or who changed its price or terms. A different pricing owner approves it.

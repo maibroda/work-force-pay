@@ -2,9 +2,10 @@
  * Pricing and proposals. The rate card (the bureau's costs, target margin, package prices and add-ons) is set by whoever owns pricing and must be
  * confirmed before any proposal goes out. A proposal attaches to a lead, is priced from the rate card, and shows what delivering it costs and the
  * lowest fee that still earns the target margin. One priced below that cannot be sent without a recorded approval and a reason, given by someone
- * who did not set the price (unless nobody else can). Once sent, what it
+ * who did not set the price (unless nobody else can). The rate card itself is confirmed by someone who did not change its figures, on the same terms. Once sent, what it
  * says is frozen (the database holds it); a revised offer is a new proposal that supersedes the old.
  */
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { can } from "@/lib/auth/permissions";
@@ -47,6 +48,45 @@ async function ensureRateCard(ctx: Ctx) {
   });
 }
 
+/** Takes the rate card for the rest of the transaction, so that two changes saved at once cannot lose each other's name. */
+async function lockCard(tx: Prisma.TransactionClient, orgId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "PricingSetting" WHERE "organizationId" = ${orgId} FOR UPDATE`;
+  return tx.pricingSetting.findUniqueOrThrow({ where: { organizationId: orgId } });
+}
+
+/** Does saving these values over what is stored change nothing? Figures are compared as numbers, wording without regard to how its lines end. A value not sent changes nothing. */
+function unchanged(old: object, next: Record<string, unknown>): boolean {
+  const plain = (x: unknown) => (typeof x === "string" ? x.replace(/\r\n/g, "\n") : x);
+  return Object.entries(next).every(([k, n]) => {
+    if (n === undefined) return true;
+    const o = (old as Record<string, unknown>)[k];
+    return typeof n === "number" ? num(o) === n : plain(o ?? "") === plain(n);
+  });
+}
+
+/**
+ * A changed figure takes the confirmation back and remembers who changed it. The list starts afresh at the first change after a confirmation and otherwise grows, so nobody's figures are
+ * forgotten before somebody else has checked them.
+ */
+const afterChange = (s: { confirmedAt: Date | null; changedByUserIds: string[] }, userId: string) => ({
+  confirmedAt: null, confirmedBy: null, confirmedByUserId: null, confirmedSingleHolder: false, firstConfirmedByUserId: null,
+  changedByUserIds: s.confirmedAt ? [userId] : [...new Set([...s.changedByUserIds, userId])],
+});
+
+/**
+ * Where a person stands towards the figures as they are. "no": they changed none, so their confirmation is enough. "blocked": another owner who changed nothing confirms. "reason": there
+ * is no other owner. Where every other owner changed figures too, two confirm in turn: theirs is the "first", or the "second" that completes it, or they have given it and are "waiting".
+ */
+export type ConfirmStanding = OwnEntry | "first" | "second" | "waiting";
+
+async function standing(ctx: Ctx, s: { changedByUserIds: string[]; firstConfirmedByUserId: string | null }): Promise<ConfirmStanding> {
+  if (!s.changedByUserIds.includes(ctx.userId)) return "no";
+  if ((await otherHolders(ctx, "pricing.manage", s.changedByUserIds)) > 0) return "blocked";
+  if ((await otherHolders(ctx, "pricing.manage")) === 0) return "reason";
+  if (!s.firstConfirmedByUserId) return "first";
+  return s.firstConfirmedByUserId === ctx.userId ? "waiting" : "second";
+}
+
 const cardOf = (s: { hourlyCost: unknown; softwareFixed: unknown; softwarePerEmployee: unknown; overheadPct: unknown; targetMarginPct: unknown; vatRatePct: unknown }): RateCard => ({
   hourlyCost: num(s.hourlyCost), softwareFixed: num(s.softwareFixed), softwarePerEmployee: num(s.softwarePerEmployee), overheadPct: num(s.overheadPct), targetMarginPct: num(s.targetMarginPct), vatRatePct: num(s.vatRatePct),
 });
@@ -74,7 +114,10 @@ export async function getRateCard(ctx: Ctx) {
   return {
     costs,
     setting: { ...(costs ? { hourlyCost: card.hourlyCost, softwareFixed: card.softwareFixed, softwarePerEmployee: card.softwarePerEmployee, overheadPct: card.overheadPct } : {}), targetMarginPct: card.targetMarginPct, vatRatePct: card.vatRatePct, validityDays: s.validityDays },
-    confirmed: s.confirmedAt ? { by: s.confirmedBy!, at: s.confirmedAt } : null,
+    confirmed: s.confirmedAt ? { by: s.confirmedBy!, at: s.confirmedAt, singleHolder: s.confirmedSingleHolder } : null,
+    own: costs ? await standing(ctx, s) : ("no" as const),
+    /** Handed back on confirming, so that only the figures that were seen are confirmed. */
+    version: s.updatedAt.toISOString(),
     packages: packages.map((p) => ({ ...pkgOf(p), id: p.id, active: p.active, hours: costs ? { base: num(p.baseHours), perEmployee: num(p.minutesPerEmployee) } : null })),
     addOns: addOns.map((a) => ({ ...addOnOf(a), id: a.id, active: a.active, hasHours: costs })),
   };
@@ -94,9 +137,13 @@ export async function saveSetting(ctx: Ctx, raw: z.input<typeof settingSchema>) 
   await requireBureau(ctx, "pricing.manage");
   await ensureRateCard(ctx);
   const v = settingSchema.parse(raw);
-  const old = await db.pricingSetting.findUniqueOrThrow({ where: { organizationId: ctx.orgId } });
-  await db.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { ...v, updatedBy: ctx.name, confirmedAt: null, confirmedBy: null, confirmedByUserId: null } });
-  await logAudit(ctx, { action: "PRICING_SETTING_SAVE", entity: "PricingSetting", entityId: old.id, oldValue: cardOf(old), newValue: v });
+  return db.$transaction(async (tx) => {
+    const old = await lockCard(tx, ctx.orgId);
+    if (unchanged(old, v)) return false;
+    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { ...v, updatedBy: ctx.name, ...afterChange(old, ctx.userId) } });
+    await logAudit(ctx, { action: "PRICING_SETTING_SAVE", entity: "PricingSetting", entityId: old.id, oldValue: cardOf(old), newValue: v }, tx);
+    return true;
+  });
 }
 
 export const packageSchema = z.object({
@@ -122,11 +169,14 @@ export async function savePackage(ctx: Ctx, key: string, raw: z.input<typeof pac
   const v = packageSchema.parse(raw);
   assertNoPromises("The scope", v.scope);
   assertNoPromises("The client's responsibilities", v.responsibilities);
-  const old = await db.pricingPackage.findUniqueOrThrow({ where: { organizationId_key: { organizationId: ctx.orgId, key } } });
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
+    const card = await lockCard(tx, ctx.orgId);
+    const old = await tx.pricingPackage.findUniqueOrThrow({ where: { organizationId_key: { organizationId: ctx.orgId, key } } });
+    if (unchanged(old, v)) return false;
     await tx.pricingPackage.update({ where: { id: old.id }, data: v });
-    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { confirmedAt: null, confirmedBy: null, confirmedByUserId: null } });
+    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: afterChange(card, ctx.userId) });
     await logAudit(ctx, { action: "PRICING_PACKAGE_SAVE", entity: "PricingPackage", entityId: old.id, oldValue: { perEmployeeRate: num(old.perEmployeeRate), monthlyMinimum: num(old.monthlyMinimum), onboardingFee: num(old.onboardingFee), active: old.active }, newValue: { key, perEmployeeRate: v.perEmployeeRate, monthlyMinimum: v.monthlyMinimum, onboardingFee: v.onboardingFee, active: v.active } }, tx);
+    return true;
   });
 }
 
@@ -147,23 +197,43 @@ export async function saveAddOn(ctx: Ctx, raw: z.input<typeof addOnSchema>) {
   await ensureRateCard(ctx);
   const v = addOnSchema.parse(raw);
   assertNoPromises("The add-on description", `${v.name} ${v.description ?? ""}`);
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
+    const card = await lockCard(tx, ctx.orgId);
+    const old = await tx.pricingAddOn.findUnique({ where: { organizationId_code: { organizationId: ctx.orgId, code: v.code } } });
+    if (old && unchanged(old, v)) return false;
     const a = await tx.pricingAddOn.upsert({ where: { organizationId_code: { organizationId: ctx.orgId, code: v.code } }, update: v, create: { organizationId: ctx.orgId, ...v } });
-    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { confirmedAt: null, confirmedBy: null, confirmedByUserId: null } });
+    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: afterChange(card, ctx.userId) });
     await logAudit(ctx, { action: "PRICING_ADDON_SAVE", entity: "PricingAddOn", entityId: a.id, newValue: { code: v.code, monthlyFee: v.monthlyFee, perEmployeeFee: v.perEmployeeFee, onboardingFee: v.onboardingFee, active: v.active } }, tx);
+    return true;
   });
 }
 
 /**
  * Whoever owns pricing says these figures are real. Editing any figure takes the confirmation back, and nothing can be sent while it is not
- * there, so a placeholder price can never reach a prospect.
+ * there, so a placeholder price can never reach a prospect. Whoever changed a figure does not confirm it (see standing above); `seen` is the version of the card they were looking at.
  */
-export async function confirmRateCard(ctx: Ctx, note: string) {
+export async function confirmRateCard(ctx: Ctx, note: string, seen?: string) {
   await requireBureau(ctx, "pricing.manage");
   await ensureRateCard(ctx);
   if (!note || note.trim().length < 10) throw new BusinessError("Say what you checked (at least 10 characters), so the confirmation means something.");
-  await db.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { confirmedAt: new Date(), confirmedBy: ctx.name, confirmedByUserId: ctx.userId } });
-  await logAudit(ctx, { action: "PRICING_CONFIRM", entity: "PricingSetting", entityId: ctx.orgId, reason: note.trim() });
+  const s = await db.pricingSetting.findUniqueOrThrow({ where: { organizationId: ctx.orgId } });
+  const stale = "The rate card changed since you looked at it. Open it again and check the figures.";
+  if (seen !== undefined && seen !== s.updatedAt.toISOString()) throw new BusinessError(stale);
+  const mine = await standing(ctx, s);
+  if (mine === "waiting") throw new BusinessError("You have already confirmed your part. The other pricing owner confirms next.");
+  const check = secondPerson({ samePerson: mine === "blocked" || mine === "reason", otherHolders: mine === "blocked" ? 1 : 0, reason: note, did: "changed these figures", does: "confirms them" });
+  if (!check.ok) throw new BusinessError(check.error);
+  const first = mine === "first";
+  const data = first
+    ? // the figures have not changed, so the version the other owner is looking at still stands
+      { firstConfirmedByUserId: ctx.userId, updatedAt: s.updatedAt }
+    : { confirmedAt: new Date(), confirmedBy: ctx.name, confirmedByUserId: ctx.userId, confirmedSingleHolder: check.singleHolder, firstConfirmedByUserId: mine === "second" ? s.firstConfirmedByUserId : null };
+  await db.$transaction(async (tx) => {
+    const written = await tx.pricingSetting.updateMany({ where: { organizationId: ctx.orgId, updatedAt: s.updatedAt, firstConfirmedByUserId: s.firstConfirmedByUserId }, data });
+    if (written.count !== 1) throw new BusinessError(stale);
+    await logAudit(ctx, { action: first ? "PRICING_CONFIRM_FIRST" : "PRICING_CONFIRM", entity: "PricingSetting", entityId: ctx.orgId, reason: note.trim(), newValue: { singleHolder: check.singleHolder } }, tx);
+  });
+  return { confirmed: !first };
 }
 
 // ─────────────────────────────── Proposals ───────────────────────────────
