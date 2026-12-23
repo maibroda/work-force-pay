@@ -364,7 +364,8 @@ export async function recheckMismatches(tx: Tx, orgId: string, employeeId: strin
     where: { organizationId: orgId, employeeId, date: { gte: from } },
   });
   if (!rows.length) return;
-  const deps = await tx.deployment.findMany({ where: { organizationId: orgId, employeeId } });
+  // As deploymentOn: a record replaced on its own start day is history only, and it starts the same day as the one that replaced it, so it must not be picked.
+  const deps = await tx.deployment.findMany({ where: { organizationId: orgId, employeeId, replacedByDeploymentId: null } });
   for (const r of rows) {
     const dep = deps
       .filter((x) => x.startDate <= r.date && (!x.endDate || x.endDate >= r.date))

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { deployEmployee, deploymentOn, listDeployments, supervisorToday } from "@/server/services/operations";
+import { createMovement, deployEmployee, deploymentOn, listDeployments, recordAttendance, resolveMismatch, supervisorToday } from "@/server/services/operations";
 import { attendanceActor, attendanceWorld, type AttendanceWorld } from "../attendance-fixture";
 import { isolatedOrg } from "../helpers";
 
@@ -85,5 +85,43 @@ describe("same-day replacement keeps the original deployment (G9)", () => {
     const theirs = await listDeployments(other, {});
     expect(theirs.map((x) => x.id)).not.toContain(replacedId);
     expect(theirs.map((x) => x.id)).not.toContain(newId);
+  });
+});
+
+describe("the location flag follows the posting that replaced the old one", () => {
+  const day = `${Y - 1}-07-01`; // the day both guards are first posted to the first site
+  let w: AttendanceWorld;
+
+  beforeAll(async () => {
+    w = await attendanceWorld(Y);
+  });
+
+  const record = async (world: AttendanceWorld, employeeId: string, beatId: string) => {
+    await recordAttendance(world.ops, [{ employeeId, date: day, beatId, status: "PRESENT" }]);
+    return db.workRegister.findFirstOrThrow({ where: { organizationId: world.t.org.id, employeeId, date: d(day) } });
+  };
+  const flagOf = async (id: string) => (await db.workRegister.findUniqueOrThrow({ where: { id } })).locationMismatch;
+  const relief = (employeeId: string) =>
+    createMovement(w.ops, { employeeId, toBeatId: w.other.id, movementType: "RELIEF", movementDate: day, effectiveDate: day, endDate: day, reason: "Cover for one day", approve: true });
+
+  it("clears the flag when a one-day relief is approved for the guard's first posting day", async () => {
+    const row = await record(w, w.emp.id, w.other.id);
+    expect(row.locationMismatch).toBe(true);
+    await relief(w.emp.id);
+    expect(await flagOf(row.id)).toBe(false);
+  });
+
+  it("raises the flag on a day recorded at the site the relief took the guard away from", async () => {
+    const row = await record(w, w.emp2.id, w.beat.id);
+    expect(row.locationMismatch).toBe(false);
+    await relief(w.emp2.id);
+    expect(await flagOf(row.id)).toBe(true);
+  });
+
+  it("clears the exception when it is accepted as a relief on the first posting day", async () => {
+    const fresh = await attendanceWorld(Y);
+    const row = await record(fresh, fresh.emp.id, fresh.other.id);
+    const after = await resolveMismatch(fresh.ops, { workRegisterId: row.id, action: "ACCEPT_AS_RELIEF", note: "Covered the other site" });
+    expect(after?.locationMismatch).toBe(false);
   });
 });
