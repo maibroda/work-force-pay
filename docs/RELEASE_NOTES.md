@@ -6,6 +6,15 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **What changed for you.** Nothing in the product yet. A sweep of every audit write found that the log still stores full bank account numbers of vendors and company accounts, names and phone numbers of next of kin, guarantors and contact people, employee names inside payroll override lines, and, correcting what was said after #437, email addresses inside whole records such as every HR policy save. The plan proposes masking personal fields inside the one function that writes the log, and replacing a few name-bearing lines with ids. Five questions wait for your answers and a go. No code, migration or database was touched.
 
+## Branch manual-download (not yet merged, NO migration): download the user manual from the Help Centre (plan docs/plans/user-manual.md, the founder's answer 5)
+
+**What changed for you.**
+- When the manual's files have been built where the app runs (`npm run manual:build`), the Help page offers them as PDF and Word, with the date and version.
+- You are offered a file only if you could open every chapter in it in the Help Centre. A client's own people get the client booklet only. The server checks this on every request.
+- Nothing shows while there are no built files, or while the Help Centre is off.
+
+**What has not changed.** No new permission and no database change. Downloads are not written to the audit log: the files hold the manual's text and invented demo pictures only.
+
 ## Branch audit-alert-recipients-plan (not yet merged, DOCUMENTATION ONLY, nothing built): keeping the audit-alert recipients' email addresses out of the audit log (docs/plans/audit-alert-recipients-no-addresses.md)
 
 **What changed for you.** Nothing in the product yet. The last audit entry that still stores email addresses is the one written when you change who is told about audit-log failures. Because that list is a security control, the plan keeps the entry clear that the list changed and in which direction (how many addresses before and after, how many added and removed, whether "everyone" is on) while dropping the addresses, and empties the guard test's exception list. It also reports a wider finding, not planned yet: next of kin, emergency contacts and guarantors have their full names and phone numbers written into the audit log. Five questions wait for your answers and a go. No code, migration or database was touched.
