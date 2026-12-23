@@ -12,8 +12,6 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Saving a form without changing anything** now says "Nothing changed" and leaves the confirmation in place.
 - **Database:** three new columns on the rate card and one check. No existing row is rewritten; confirmed cards stay confirmed.
 
-## Branch bureau-price-second-person (not yet merged, migration `20270227090000_proposal_price_second_person`): a second person approves a below-target bureau price (plan docs/plans/proposal-price-second-person.md)
-
 ## Branch go-live-field-key (not yet merged, NO migration): the go-live guide and the Launch Checklist now ask for the field-encryption key
 
 **What changed for you.** The guide listed the other secrets but not `FIELD_MASTER_KEY_V1`, which unlocks stored bank account numbers, tax IDs and pension PINs. It is now in the settings table, with how to keep it, and the backup section says a restore needs the key as well as the backup file. The Launch Checklist has a new item that is not done while the key is missing, badly formed, or the published test key. It cannot tell whether a second copy is kept, or whether the key matches data already sealed. No migration, and no database was touched.
