@@ -2,6 +2,13 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch recheck-mismatch-replaced (not yet merged, NO migration): a relief on a guard's first posting day now clears the location exception
+
+**What changed for you.** When a movement takes effect on the same day the guard's posting started, the old posting is kept as a one-day history record. The step that re-checks location exceptions after a movement or a new posting could still read that history record, so a relief you had approved did not clear the exception, and a day recorded at the old site was not raised. It now ignores replaced postings, as attendance and payroll already do.
+
+- **Not repaired by this change:** a day already flagged wrongly stays flagged. Saving the same attendance for that day again re-works the flag; "Acknowledge" on the exception also closes it, with your note.
+- **Database:** no migration. **Dependencies:** none new.
+
 ## Branch approval-inbox (not yet merged, NO migration): a bell for approvals waiting for you (plan docs/plans/approval-inbox.md)
 
 **What changed for you.** A bell at the top of every page shows how many things are waiting for your decision, and lists them with a Review link. The number is checked every 30 seconds. The dashboard card "What needs you" now covers the same queues (payroll, finance, HR, operations, bureau and settings), not five.
