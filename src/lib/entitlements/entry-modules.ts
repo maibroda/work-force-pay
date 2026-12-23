@@ -484,6 +484,7 @@ export const API_MODULES: Record<string, EntryModule> = {
   "/api/employees/import-template": "core",
   "/api/finance/statements/[clientId]": "client_billing",
   "/api/health-checks/[id]/summary": "bureau",
+  "/api/help/manual/[file]": "core",
   "/api/me/data-export": "core",
   "/api/me/waiting": "core",
   "/api/operations/roster-import-template": "time_attendance",

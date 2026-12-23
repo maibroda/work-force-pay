@@ -70,6 +70,11 @@
 /src/lib/demo-sign-in.ts                   @maibroda @developeraideehem
 /src/lib/seed-guard.ts                     @maibroda @developeraideehem
 
+# who may read and download the user manual
+/src/lib/help/access.ts                    @maibroda @developeraideehem
+/src/lib/help/downloads.ts                 @maibroda @developeraideehem
+/src/app/api/help/                         @maibroda @developeraideehem
+
 # ── Bank files ──
 /src/lib/payment-file.ts                   @maibroda @developeraideehem
 /src/lib/bank-codes.ts                     @maibroda @developeraideehem
