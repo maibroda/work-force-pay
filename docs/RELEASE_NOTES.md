@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch proposal-two-approvals (not yet merged, migration `20270301090000_proposal_two_approvals`): two approvals where both pricing owners set a price (plan docs/plans/proposal-price-two-approvals.md)
+
+**What changed for you.** Where every pricing owner had a hand in a below-target price, two of them now approve it, one after the other. Before, either could approve it alone with a reason although the other was there.
+
+- **After the first approval** the proposal is still a draft and cannot be sent. Saving it withdraws that approval.
+- **Unchanged:** an owner who did not set the price approves alone, and a sole owner approves with a reason of at least 20 characters, flagged.
+- **Database:** one new column on proposals; the check and the sent-proposal guard cover it. No existing row is rewritten.
+
 ## Branch restore-key-check (not yet merged, NO migration): the restore check and the Launch Checklist prove that the encryption key opens what is stored (docs/plans/restore-proves-the-key.md)
 
 **What changed for you.** `npm run db:restore-check` now opens every company's stored key, and a sample of the sealed bank, tax, pension and national ID numbers, in the restored copy. It fails if the key in hand does not open them, so a wrong offline copy shows up in a rehearsal and not after a disaster. The Launch Checklist's key item is no longer done when the server's key does not open the company keys already stored. Nothing opened is printed or kept. No migration, and nothing is written to any database.
