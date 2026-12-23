@@ -1,5 +1,7 @@
 # Explain-back note: no email addresses in the audit log
 
+> **Correction, 2026-12-23.** The #437 guard reads the words of each audit call, so it cannot see inside a whole record passed to the log. Some entries do still write email addresses that way, including every HR policy save. See `docs/plans/audit-no-personal-values.md`.
+
 Written 2026-12-22 for the build of docs/plans/audit-no-user-email.md (plan #435). Audit code is a critical module, so this note is part of the change.
 
 1. **What the audit log is.** Every important action writes a line to a log nobody can edit or delete, and each line is sealed so tampering shows. That is why it must never hold a person's own details: when someone is erased, their line cannot be touched.

@@ -1,5 +1,7 @@
 # Plan: keep the audit-alert recipients' addresses out of the audit log
 
+> **Correction, 2026-12-23.** The #437 guard reads the words of each audit call, so it cannot see inside a whole record passed to the log. Some entries do still write email addresses that way, including every HR policy save. See `docs/plans/audit-no-personal-values.md`.
+
 Written 2026-12-22. Documentation only: nothing is built, no database was touched. It waits for your answers in section 5 and a "go". It follows `docs/plans/audit-no-user-email.md` (#435, built as #437), where this entry was left out and listed as waiting for your decision. You said "yes, plan it".
 
 ## 1. What is wrong (checked in the code on main, e2f598f, 2026-12-22)
