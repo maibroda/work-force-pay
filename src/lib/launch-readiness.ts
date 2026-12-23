@@ -110,6 +110,22 @@ export function checkAuditSeal(env: Env, runs: readonly JobRunRow[], now: Date):
   return { status: "DONE", evidence };
 }
 
+// ─────────────────────────────── The field-encryption key ───────────────────────────────
+
+/** Whether the server has the key that protects bank, tax and pension numbers, in the form the app will accept (field-keys.ts reads it the same way). It never repeats the key. */
+export function checkFieldKey(env: Env): CheckResult {
+  const todo = (why: string): CheckResult => ({ status: "TODO", evidence: [why] });
+  const version = Number(env.FIELD_MASTER_KEY_CURRENT ?? "1");
+  if (!Number.isInteger(version) || version < 1) return todo("FIELD_MASTER_KEY_CURRENT must be a whole number from 1.");
+  const name = `FIELD_MASTER_KEY_V${version}`;
+  const raw = env[name];
+  if (!raw) return todo(`${name} is not set, so bank account numbers, tax IDs and pension PINs cannot be saved or read.`);
+  // the example file's text, and the test key that is published with the code: anyone can read them
+  if (/change-me|ci-only|example|test-field/i.test(`${raw} ${Buffer.from(raw, "base64").toString("latin1")}`)) return todo(`${name} is a placeholder or test key that anyone can read; generate a fresh random one.`);
+  if (Buffer.from(raw, "base64").length !== 32) return todo(`${name} is not 32 random bytes in base64, so the app will refuse it.`);
+  return { status: "DONE", evidence: [`A key is set (version ${version}). The app cannot tell whether a second copy is kept offline: without one, losing this key loses those numbers for good.`] };
+}
+
 // ─────────────────────────────── The scheduler ───────────────────────────────
 
 export type JobRunRow = { name: string; startedAt: Date; ok: boolean; error: string | null };
