@@ -23,7 +23,7 @@ import {
 } from "@/server/services/inventory";
 import { approveExit, initiateExit } from "@/server/services/hr";
 import { addKitRecovery, prepareSettlement, submitSettlement } from "@/server/services/settlements";
-import { isolatedOrg } from "../helpers";
+import { another, isolatedOrg } from "../helpers";
 
 async function setup() {
   const t = await isolatedOrg();
@@ -171,7 +171,7 @@ describe("kit still held at exit", () => {
     const e = await createEmployee(hr, { firstName: name, lastName: "Leaver", employmentDate: "2025-01-01", categoryId: t.guardId });
     return { e, exitFor: async () => {
       const exit = await initiateExit(hr, { employeeId: e.id, exitType: "RESIGNATION", noticeDate: "2027-01-01", lastWorkingDate: "2027-01-31", reason: "Moving to another city" });
-      await approveExit(hr, exit.id);
+      await approveExit(another(hr), exit.id);
       return prepareSettlement(t.ctx("PAYROLL_ADMIN"), exit.id, { monthlyGrossOverride: 100000 });
     } };
   }

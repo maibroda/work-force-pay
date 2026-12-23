@@ -9,7 +9,7 @@ import {
   createOtherEarning,
   createOvertime,
 } from "@/server/services/inputs";
-import { recordAttendance, resolveMismatch } from "@/server/services/operations";
+import { recordAttendance, approveMovement, resolveMismatch } from "@/server/services/operations";
 import {
   approveRun,
   createSupplementaryRun,
@@ -250,6 +250,9 @@ describe("September 2026 payroll (seeded)", () => {
       action: "ACCEPT_AS_RELIEF",
       note: "Approved one-day relief cover",
     });
+    // the relief is raised by operations and approved by somebody else; only then is the exception cleared
+    const relief = await db.staffMovement.findFirstOrThrow({ where: { organizationId: ops.orgId, employeeId: mism[0].employeeId, movementType: "RELIEF", effectiveDate: mism[0].date, status: "PENDING" } });
+    await approveMovement(await ctxFor("COMPANY_ADMIN"), relief.id);
     await resolveMismatch(ops, {
       workRegisterId: mism[1].id,
       action: "CORRECT_TO_ASSIGNED_BEAT",

@@ -25,7 +25,7 @@ import {
   releaseSettlement,
   submitSettlement,
 } from "@/server/services/settlements";
-import { isolatedOrg } from "../helpers";
+import { another, isolatedOrg } from "../helpers";
 
 const next = () => nextMonth(todayUtc());
 
@@ -207,7 +207,7 @@ describe("loan balance at exit", () => {
 
     const lwd = monthEnd(s.period.year, s.period.month).toISOString().slice(0, 10);
     const exit = await initiateExit(s.hr, { employeeId: s.emp.id, exitType: "RESIGNATION", noticeDate: lwd, lastWorkingDate: lwd, reason: "Moving abroad" });
-    await approveExit(s.hr, exit.id);
+    await approveExit(another(s.hr), exit.id);
     const st = await prepareSettlement(s.pay, exit.id, { monthlyGrossOverride: 100000 });
 
     await expect(addLoanRecovery(s.t.ctx("AUDITOR"), st.id)).rejects.toThrow();

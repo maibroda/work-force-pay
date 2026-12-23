@@ -7,6 +7,7 @@ import { Exact } from "@/lib/exact-fraction";
 import { arrearsDifference, arrearsImpacts, correctedAmountFor, minus, overtimeAmountAcceptable, overtimePay, pensionableShareFromPercentages, pensionableShareOf } from "@/lib/payroll/pay-inputs";
 import { assertCan, BusinessError, db } from "./_base";
 import { logAudit } from "./audit";
+import { assertMayApproveEntry } from "./own-entry";
 import { assertPeriodEditable, deploymentOn } from "./operations";
 import { loadRateBook } from "./rates";
 import { payrollRuleFor, pensionRuleFor, taxRuleFor } from "./statutory";
@@ -130,13 +131,14 @@ export async function createOvertime(ctx: Ctx, raw: z.input<typeof overtimeSchem
       source: v.source,
       status: "PENDING",
       createdBy: ctx.name,
+      createdByUserId: ctx.userId,
     },
   });
   await logAudit(ctx, { action: "OVERTIME_ENTRY", entity: "Overtime", entityId: ot.id, newValue: ot });
   return ot;
 }
 
-export async function approveOvertime(ctx: Ctx, id: string, approvalReference?: string) {
+export async function approveOvertime(ctx: Ctx, id: string, approvalReference?: string, opts: { reason?: string } = {}) {
   assertCan(ctx, "payroll.inputs.approve");
   const ot = await db.overtime.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!ot) throw new BusinessError("Overtime not found.");
@@ -146,16 +148,17 @@ export async function approveOvertime(ctx: Ctx, id: string, approvalReference?: 
     throw new BusinessError(
       "Only authorized overtime schedules can be processed — an approval reference is required.",
     );
+  const second = await assertMayApproveEntry(ctx, { makerUserId: ot.createdByUserId, makerName: ot.createdBy, permission: "payroll.inputs.approve", reason: opts.reason, did: "entered this overtime" });
   await assertPeriodEditable(db, ctx.orgId, ot.date);
   const u = await db.overtime.update({
     where: { id },
-    data: { status: "APPROVED", approvedBy: ctx.name, approvalReference: ref },
+    data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, approvalReference: ref, ...second },
   });
   await logAudit(ctx, {
     action: "OVERTIME_APPROVE",
     entity: "Overtime",
     entityId: id,
-    newValue: { approvalReference: ref },
+    newValue: { approvalReference: ref, approvedSingleHolder: second.approvedSingleHolder },
   });
   return u;
 }
@@ -221,6 +224,7 @@ export async function createDeduction(ctx: Ctx, raw: z.input<typeof deductionSch
       authorityReference: v.authorityReference,
       supportingDocument: v.supportingDocument || null,
       requestedBy: ctx.name,
+      requestedByUserId: ctx.userId,
       status: "PENDING",
     },
   });
@@ -234,14 +238,15 @@ export async function createDeduction(ctx: Ctx, raw: z.input<typeof deductionSch
   return ded;
 }
 
-export async function approveDeduction(ctx: Ctx, id: string) {
+export async function approveDeduction(ctx: Ctx, id: string, opts: { reason?: string } = {}) {
   assertCan(ctx, "payroll.inputs.approve");
   const x = await db.deduction.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!x) throw new BusinessError("Deduction not found.");
   if (x.status !== "PENDING") throw new BusinessError(`Deduction is already ${x.status.toLowerCase()}.`);
   if (!x.authorityReference?.trim()) throw new BusinessError(DEDUCTION_AUTHORITY_ERROR);
-  const u = await db.deduction.update({ where: { id }, data: { status: "APPROVED", approvedBy: ctx.name } });
-  await logAudit(ctx, { action: "DEDUCTION_APPROVE", entity: "Deduction", entityId: id });
+  const second = await assertMayApproveEntry(ctx, { makerUserId: x.requestedByUserId, makerName: x.requestedBy, permission: "payroll.inputs.approve", reason: opts.reason, did: "entered this deduction" });
+  const u = await db.deduction.update({ where: { id }, data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, ...second } });
+  await logAudit(ctx, { action: "DEDUCTION_APPROVE", entity: "Deduction", entityId: id, newValue: { approvedSingleHolder: second.approvedSingleHolder } });
   return u;
 }
 
@@ -271,7 +276,7 @@ export async function createOtherEarning(ctx: Ctx, raw: z.input<typeof otherEarn
   await getPeriod(ctx, v.periodId);
   const emp = await db.employee.findFirst({ where: { id: v.employeeId, organizationId: ctx.orgId } });
   if (!emp) throw new BusinessError("Employee not found.");
-  const x = await db.otherEarning.create({ data: { organizationId: ctx.orgId, ...v, status: "PENDING" } });
+  const x = await db.otherEarning.create({ data: { organizationId: ctx.orgId, ...v, status: "PENDING", createdBy: ctx.name, createdByUserId: ctx.userId } });
   await logAudit(ctx, {
     action: "OTHER_EARNING_ENTRY",
     entity: "OtherEarning",
@@ -282,15 +287,16 @@ export async function createOtherEarning(ctx: Ctx, raw: z.input<typeof otherEarn
   return x;
 }
 
-export async function approveOtherEarning(ctx: Ctx, id: string) {
+export async function approveOtherEarning(ctx: Ctx, id: string, opts: { reason?: string } = {}) {
   assertCan(ctx, "payroll.inputs.approve");
   const x = await db.otherEarning.findFirst({ where: { id, organizationId: ctx.orgId, status: "PENDING" } });
   if (!x) throw new BusinessError("Only pending earnings can be approved.");
+  const second = await assertMayApproveEntry(ctx, { makerUserId: x.createdByUserId, makerName: x.createdBy, permission: "payroll.inputs.approve", reason: opts.reason, did: "entered these earnings" });
   const u = await db.otherEarning.update({
     where: { id },
-    data: { status: "APPROVED", approvedBy: ctx.name },
+    data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, ...second },
   });
-  await logAudit(ctx, { action: "OTHER_EARNING_APPROVE", entity: "OtherEarning", entityId: id });
+  await logAudit(ctx, { action: "OTHER_EARNING_APPROVE", entity: "OtherEarning", entityId: id, newValue: { approvedSingleHolder: second.approvedSingleHolder } });
   return u;
 }
 
@@ -395,6 +401,7 @@ export async function createArrears(ctx: Ctx, raw: z.input<typeof arrearsSchema>
       reason: v.reason,
       supportingDocument: v.supportingDocument || null,
       requestedBy: ctx.name,
+      requestedByUserId: ctx.userId,
       status: "PENDING",
     },
   });
@@ -408,12 +415,13 @@ export async function createArrears(ctx: Ctx, raw: z.input<typeof arrearsSchema>
   return a;
 }
 
-export async function approveArrears(ctx: Ctx, id: string) {
+export async function approveArrears(ctx: Ctx, id: string, opts: { reason?: string } = {}) {
   assertCan(ctx, "payroll.inputs.approve");
   const a = await db.arrears.findFirst({ where: { id, organizationId: ctx.orgId, status: "PENDING" } });
   if (!a) throw new BusinessError("Only pending arrears can be approved.");
-  const u = await db.arrears.update({ where: { id }, data: { status: "APPROVED", approvedBy: ctx.name } });
-  await logAudit(ctx, { action: "ARREARS_APPROVE", entity: "Arrears", entityId: id });
+  const second = await assertMayApproveEntry(ctx, { makerUserId: a.requestedByUserId, makerName: a.requestedBy, permission: "payroll.inputs.approve", reason: opts.reason, did: "entered these arrears" });
+  const u = await db.arrears.update({ where: { id }, data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, ...second } });
+  await logAudit(ctx, { action: "ARREARS_APPROVE", entity: "Arrears", entityId: id, newValue: { approvedSingleHolder: second.approvedSingleHolder } });
   return u;
 }
 

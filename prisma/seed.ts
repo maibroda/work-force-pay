@@ -20,7 +20,7 @@ import { db } from "../src/lib/db";
 import { assertSeedTarget, seedPassword } from "../src/lib/seed-guard";
 import { createStructure } from "../src/server/services/structures";
 import { ensureDefaultPfas } from "../src/server/services/pfas";
-import { createMovement } from "../src/server/services/operations";
+import { approveMovement, createMovement } from "../src/server/services/operations";
 import {
   approveArrears,
   approveDeduction,
@@ -1039,8 +1039,9 @@ async function main() {
     type: "LOCATION_TRANSFER" | "CLIENT_TRANSFER" | "RELIEF",
     reason: string,
     end?: string,
-  ) =>
-    createMovement(ops, {
+  ) => {
+    // raised by operations, approved by somebody else
+    const raised = await createMovement(ops, {
       employeeId: E(n).id,
       toBeatId: beat[to].id,
       movementType: type,
@@ -1048,8 +1049,9 @@ async function main() {
       effectiveDate: eff,
       endDate: end,
       reason,
-      approve: true,
     });
+    return approveMovement(admin, raised.id);
+  };
   await mv(
     25,
     "MARINA",

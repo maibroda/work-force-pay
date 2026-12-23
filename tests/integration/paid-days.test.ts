@@ -263,7 +263,7 @@ describe("unpaid leave", () => {
     const companyDays = rule.prorationBasis === "FIXED_30" ? 30 : 31;
     // pending: still paid in full
     near(await grossOf((await runPayroll(w.payroll, period.id)).id, e.id), 210000);
-    await decideLeave(w.hr, req.id, "APPROVED", "Agreed");
+    await decideLeave(w.admin, req.id, "APPROVED", "Agreed");
     expect(await db.workRegister.count({ where: { organizationId: w.hr.orgId, employeeId: e.id, remarks: `Annual leave (request ${req.id})` } })).toBe(0); // no leave days are written
     const run = await runPayroll(w.payroll, period.id);
     near(await grossOf(run.id, e.id), (210000 * (31 - 5)) / companyDays); // the five working days are not paid, exactly as for absence
@@ -283,7 +283,7 @@ describe("unpaid leave", () => {
     const unpaid = w.weekdays.slice(0, 4);
     await updateLeavePolicy(w.hr, { annualDays: 10, eligibilityMonths: 12, workingDaysPerWeek: 5, unpaidLeaveEnabled: true } as never);
     const req = await applyForLeave(w.hr, { employeeId: e.id, startDate: iso(unpaid[0]), endDate: iso(unpaid[3]), unpaid: true });
-    await decideLeave(w.hr, req.id, "APPROVED", "Agreed");
+    await decideLeave(w.admin, req.id, "APPROVED", "Agreed");
     const period = await w.period();
     const run = await runPayroll(w.payroll, period.id);
     const rule = await db.payrollRule.findFirstOrThrow({ where: { organizationId: w.payroll.orgId, effectiveTo: null } });

@@ -69,7 +69,7 @@ import {
 import { employeeTimeline, getExitDetail, hrOverview } from "@/server/services/hr-overview";
 import { createFixedAsset } from "@/server/services/fixed-assets";
 import { attritionReport } from "@/server/services/attrition";
-import { isolatedOrg } from "../helpers";
+import { another, isolatedOrg } from "../helpers";
 
 const today = () => todayUtc();
 const inDays = (n: number) => iso(addDays(today(), n));
@@ -353,7 +353,7 @@ describe("recruitment", () => {
 
     // …and once that person leaves flagged "not eligible for rehire", the hire is still barred
     const exit = await initiateExit(hr, { employeeId: staff.id, exitType: "TERMINATION", noticeDate: "2026-01-01", lastWorkingDate: "2026-01-31", reason: "Gross misconduct", summaryDismissal: true });
-    await approveExit(hr, exit.id);
+    await approveExit(another(hr), exit.id);
     await recordExitInterview(hr, { exitRecordId: exit.id, interviewDate: "2026-01-30", notes: "Declined to comment", eligibleForRehire: false });
     await expect(hireCandidate(hr, { offerId: o1.id })).rejects.toThrow(/NOT eligible for rehire/);
   });
@@ -457,7 +457,7 @@ describe("exit interview & clearance", () => {
     expect(exit.noticePeriodDays).toBe(14); // frozen from the contract
     const detail = await getExitDetail(hr, exit.id);
     expect(detail!.employee.assignedFixedAssets.map((a) => a.name)).toEqual(["Patrol radio"]); // clearance sees what's still held
-    await approveExit(hr, exit.id);
+    await approveExit(another(hr), exit.id);
     expect((await db.employmentContract.findFirstOrThrow({ where: { employeeId: e.id } })).status).toBe("TERMINATED");
 
     const tasks = await db.exitTask.findMany({ where: { exitRecordId: exit.id }, orderBy: { sortOrder: "asc" } });
@@ -486,7 +486,7 @@ describe("end-of-service settlement", () => {
     });
     await updateHrPolicy(hr, { gratuityEnabled: true, gratuityMinYears: 5, gratuityDaysPerYear: 15, gratuityBasis: "GROSS" });
     const exit = await initiateExit(hr, { employeeId: emp.id, exitType: "RESIGNATION", noticeDate: "2027-03-21", lastWorkingDate: "2027-03-31", reason: "Better offer elsewhere", reasonCategory: "BETTER_PAY" });
-    await approveExit(hr, exit.id);
+    await approveExit(another(hr), exit.id);
     const period = await db.payrollPeriod.create({
       data: { organizationId: t.org.id, name: "March 2027", year: 2027, month: 3, startDate: d("2027-03-01"), endDate: d("2027-03-31") },
     });
@@ -629,7 +629,7 @@ describe("end-of-service settlement", () => {
     await db.employeePayRate.create({ data: { organizationId: t.org.id, employeeId: emp.id, monthlyGross: 120000, reason: "Test", approvedBy: "Test", effectiveFrom: new Date("2018-01-01T00:00:00Z") } });
     await updateHrPolicy(hr, { gratuityEnabled: true, gratuityExitTypes: ["RESIGNATION", "TERMINATION"] });
     const exit = await initiateExit(hr, { employeeId: emp.id, exitType: "TERMINATION", noticeDate: "2027-05-01", lastWorkingDate: "2027-05-01", reason: "Gross misconduct — theft", reasonCategory: "MISCONDUCT", summaryDismissal: true });
-    await approveExit(hr, exit.id);
+    await approveExit(another(hr), exit.id);
     const s = await prepareSettlement(t.ctx("PAYROLL_ADMIN"), exit.id);
     const lines = await db.exitSettlementLine.findMany({ where: { settlementId: s.id } });
     expect(lines.some((l) => l.code === "GRATUITY")).toBe(false);
@@ -673,7 +673,7 @@ describe("attrition report", () => {
     await mk("F", "2024-01-01");
     const leave = async (id: string, exitType: "RESIGNATION" | "TERMINATION" | "END_OF_CONTRACT", lwd: string, reasonCategory: string) => {
       const x = await initiateExit(hr, { employeeId: id, exitType, noticeDate: lwd, lastWorkingDate: lwd, reason: "Test exit reason", reasonCategory: reasonCategory as never });
-      await approveExit(hr, x.id);
+      await approveExit(another(hr), x.id);
       return x;
     };
     await leave(a.id, "RESIGNATION", "2026-02-28", "BETTER_PAY");

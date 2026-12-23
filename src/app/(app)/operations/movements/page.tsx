@@ -8,6 +8,8 @@ import { fullName } from "@/lib/utils";
 import { FilterBar, FilterField, FormPanel, PageHeader, Section, Empty } from "@/components/page";
 import { SmartForm } from "@/components/smart-form";
 import { ActionButton } from "@/components/action-button";
+import { ApproveButton } from "@/components/approve-button";
+import { ownEntryStates } from "@/server/services/own-entry";
 import { StatusBadge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -35,6 +37,7 @@ export default async function MovementsPage({
 }) {
   const ctx = await requirePage("operations.view");
   const sp = await searchParams;
+  const ownEntry = await ownEntryStates(ctx, "movement.approve");
   const [rows, o] = await Promise.all([
     listMovements(ctx, { status: sp.status, type: sp.type }),
     options(ctx),
@@ -89,7 +92,6 @@ export default async function MovementsPage({
               { name: "endDate", label: "End date (temporary / relief)", type: "date" },
               { name: "reason", label: "Reason", required: true, span: 2 },
               { name: "remarks", label: "Remarks" },
-              { name: "approve", label: "Approve immediately", type: "checkbox", defaultValue: approver },
             ]}
             action={createMovementAction}
             submitLabel="Save movement"
@@ -169,9 +171,9 @@ export default async function MovementsPage({
                 <TD className="space-x-1">
                   {approver && m.status === "PENDING" && (
                     <>
-                      <ActionButton action={approveMovementAction.bind(null, m.id)} variant="success">
+                      <ApproveButton own={ownEntry(m.requestedByUserId, m.requestedBy)} action={approveMovementAction.bind(null, m.id)}>
                         Approve
-                      </ActionButton>
+                      </ApproveButton>
                       <ActionButton action={rejectMovementAction.bind(null, m.id)} variant="outline" reason>
                         Reject
                       </ActionButton>

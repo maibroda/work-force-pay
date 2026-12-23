@@ -14,12 +14,13 @@ import {
 } from "@/server/services/clients";
 import {
   deployEmployee,
+  approveMovement,
   createMovement,
   recordAttendance,
   CLIENT_MISMATCH,
   LOCATION_MISMATCH,
 } from "@/server/services/operations";
-import { beatByName, ctxFor, employeeByNumber, uid } from "../helpers";
+import { another, beatByName, ctxFor, employeeByNumber, uid } from "../helpers";
 
 const pct = (arr: number[]) =>
   DEFAULT_EARNINGS.map((c, i) => ({
@@ -211,15 +212,14 @@ describe("clients, contracts, beats, deployment and movement", () => {
     const dep = await deployEmployee(ctx, { employeeId: emp.id, beatId: b1.id, startDate: "2026-12-01" });
     expect(dep.deployment.beatId).toBe(b1.id);
     expect((await db.beat.findUniqueOrThrow({ where: { id: b1.id } })).status).toBe("MAPPED");
-    await createMovement(ctx, {
+    await approveMovement(another(ctx), (await createMovement(ctx, {
       employeeId: emp.id,
       toBeatId: b2.id,
       movementType: "LOCATION_TRANSFER",
       movementDate: "2026-12-20",
       effectiveDate: "2026-12-20",
       reason: "test move",
-      approve: true,
-    });
+    })).id);
     const deps = await db.deployment.findMany({
       where: { employeeId: emp.id },
       orderBy: { startDate: "asc" },

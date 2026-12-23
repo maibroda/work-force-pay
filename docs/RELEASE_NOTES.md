@@ -2,6 +2,18 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch self-approval-guard (not yet merged, migration `20270226090000_own_entry_guard`): nobody approves what they entered (plan docs/plans/self-approval-guard.md)
+
+**What changed for you.** Overtime, deductions, other earnings, arrears, staff movements, staff exits and leave entered for somebody else are now approved by a different person from the one who entered them.
+
+- **If you are the only person who could approve**, you are asked for a written reason (20 characters or more) and the record is flagged, as for sanctions.
+- **Staff movements:** the "Approve immediately" box is gone. Every move is raised by one person and approved by another. **Accept as relief** on a location exception now raises the move and leaves the exception open until somebody else approves it.
+- **The bell** no longer offers you your own items, unless you are the only person who could approve them.
+- **Items waiting from before** hold only a name, so the name is compared. Older other earnings hold no maker at all and are approved as before.
+- **The database** also refuses a record whose approver is the account that entered it, unless it is flagged.
+- **The employee's data copy** shows the sole approver's reason on movements, exits and leave. When a person's data is erased, the written reason is cleared; the flag stays.
+- **Database:** new empty columns and one check on each of seven tables; no existing row is rewritten. `down.sql` removes them and refuses while any flagged approval exists. **Dependencies:** none new.
+
 ## Branch audit-names-phones-plan (not yet merged, DOCUMENTATION ONLY, nothing built): keeping names, contact details and account numbers out of the audit log (docs/plans/audit-no-personal-values.md)
 
 **What changed for you.** Nothing in the product yet. A sweep of every audit write found that the log still stores full bank account numbers of vendors and company accounts, names and phone numbers of next of kin, guarantors and contact people, employee names inside payroll override lines, and, correcting what was said after #437, email addresses inside whole records such as every HR policy save. The plan proposes masking personal fields inside the one function that writes the log, and replacing a few name-bearing lines with ids. Five questions wait for your answers and a go. No code, migration or database was touched.

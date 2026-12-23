@@ -17,7 +17,7 @@ import {
 import { generateLetter, getLetter, listLetters, listTemplates, resetTemplate, saveTemplate } from "@/server/services/letters";
 import { addDays, iso } from "@/lib/dates";
 import { todayUtc } from "@/server/services/hr-policy";
-import { isolatedOrg } from "../helpers";
+import { another, isolatedOrg } from "../helpers";
 
 async function setup() {
   const t = await isolatedOrg();
@@ -119,7 +119,7 @@ describe("generating letters", () => {
     const { t, hr, emp } = await setup();
     const x = await initiateExit(hr, { employeeId: emp.id, exitType: "RESIGNATION", noticeDate: "2026-08-01", lastWorkingDate: "2026-08-31", reason: "Relocating abroad" });
     await expect(generateLetter(hr, { type: "EXIT_LETTER", exitRecordId: x.id })).rejects.toThrow(/pending/);
-    await approveExit(hr, x.id);
+    await approveExit(another(hr), x.id);
     const exit = await generateLetter(hr, { type: "EXIT_LETTER", exitRecordId: x.id });
     expect(exit.body).toContain("resignation");
     expect(exit.body).toContain("31 Aug 2026");

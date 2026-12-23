@@ -6,6 +6,7 @@ import { secondPerson } from "@/lib/second-person";
 import { otherHolders } from "./second-person";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { assertMayApproveEntry } from "./own-entry";
 import { recordSensitiveAccess } from "./sensitive-access";
 import {
   DEFAULT_EXIT_TEMPLATE,
@@ -481,6 +482,7 @@ export async function initiateExit(ctx: Ctx, raw: z.input<typeof exitSchema>) {
       summaryDismissal: v.summaryDismissal,
       noticePeriodDays: contract?.noticePeriodDays ?? policy.defaultNoticeDays,
       initiatedBy: ctx.name,
+      initiatedByUserId: ctx.userId,
     },
   });
   await logAudit(ctx, {
@@ -493,15 +495,16 @@ export async function initiateExit(ctx: Ctx, raw: z.input<typeof exitSchema>) {
 }
 
 /** Approving an exit updates the employee's status/exitDate and seeds the clearance checklist. */
-export async function approveExit(ctx: Ctx, id: string, remarks?: string) {
+export async function approveExit(ctx: Ctx, id: string, remarks?: string, opts: { reason?: string } = {}) {
   assertCan(ctx, "hr.approve");
   const rec = await db.exitRecord.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!rec) throw new BusinessError("Exit record not found.");
   if (rec.status !== "PENDING") throw new BusinessError("Already decided.");
+  const second = await assertMayApproveEntry(ctx, { makerUserId: rec.initiatedByUserId, makerName: rec.initiatedBy, permission: "hr.approve", reason: opts.reason, did: "started this exit" });
   return db.$transaction(async (tx) => {
     const updated = await tx.exitRecord.update({
       where: { id },
-      data: { status: "APPROVED", approvedBy: ctx.name, remarks: remarks ?? null },
+      data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, remarks: remarks ?? null, ...second },
     });
     const emp = await tx.employee.update({
       where: { id: rec.employeeId },
@@ -519,7 +522,7 @@ export async function approveExit(ctx: Ctx, id: string, remarks?: string) {
     });
     await logAudit(
       ctx,
-      { action: "EXIT_APPROVE", entity: "Employee", entityId: rec.employeeId, newValue: exitAudit(updated) },
+      { action: "EXIT_APPROVE", entity: "Employee", entityId: rec.employeeId, newValue: { ...exitAudit(updated), approvedSingleHolder: updated.approvedSingleHolder } },
       tx,
     );
     return updated;

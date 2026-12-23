@@ -11,9 +11,11 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { approveDeductionAction, createDeductionAction } from "@/app/actions/payroll";
 import { ApproveReject } from "../_inputs";
+import { ownEntryStates } from "@/server/services/own-entry";
 
 export default async function DeductionsPage() {
   const ctx = await requirePage("payroll.view");
+  const ownEntry = await ownEntryStates(ctx, "payroll.inputs.approve");
   const [rows, o] = await Promise.all([listDeductions(ctx), options(ctx)]);
   return (
     <>
@@ -96,6 +98,7 @@ export default async function DeductionsPage() {
                     id={r.id}
                     status={r.status}
                     canApprove={can(ctx.role, "payroll.inputs.approve")}
+                    own={ownEntry(r.requestedByUserId, r.requestedBy)}
                     approve={approveDeductionAction.bind(null, r.id)}
                   />
                 </TD>

@@ -38,11 +38,11 @@ export async function applyLeaveForAction(v: V) {
   );
 }
 
-export async function approveLeaveAction(id: string) {
+export async function approveLeaveAction(id: string, reason?: string) {
   return act(
     "leave.approve",
     async (ctx) => {
-      const r = await lv.decideLeave(ctx, id, "APPROVED");
+      const r = await lv.decideLeave(ctx, id, "APPROVED", undefined, { reason });
       const note = r.request.unpaid ? null : await lv.leaveNotPaidNotice(ctx, r.request.employeeId, r.request.startDate, r.request.endDate); // a person paid by the hour is not paid for annual leave (H14 piece 0)
       return {
         message: `Leave approved. ${r.marked} day(s) marked as leave in the work register${r.skipped.length ? ` — skipped: ${r.skipped.join(", ")}` : ""}.${note ? ` ${note}` : ""}`,

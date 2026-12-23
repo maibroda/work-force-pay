@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { iso } from "@/lib/dates";
-import { isolatedOrg } from "../helpers";
+import { another, isolatedOrg } from "../helpers";
 import { createEmployee } from "@/server/services/employees";
 import { todayUtc } from "@/server/services/hr-policy";
 import { approveExit, initiateExit } from "@/server/services/hr";
@@ -67,7 +67,7 @@ describe("releasing a leaver's guarantors", () => {
     await addGuarantor(hr, emp.id, guarantor());
     const day = iso(todayUtc());
     const exit = await initiateExit(hr, { employeeId: emp.id, exitType: "RESIGNATION", noticeDate: day, lastWorkingDate: day, reason: "Moving away" });
-    await approveExit(hr, exit.id);
+    await approveExit(another(hr), exit.id);
     const st = await prepareSettlement(t.ctx("PAYROLL_ADMIN"), exit.id, { monthlyGrossOverride: 100000 });
     await db.exitSettlement.update({ where: { id: st.id }, data: { netSettlement: -25000 } });
 

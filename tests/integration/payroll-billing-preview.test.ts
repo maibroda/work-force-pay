@@ -92,7 +92,7 @@ async function mix(w: W) {
   await w.present(leave.id, w.a1.beat.id, all);
   await updateLeavePolicy(w.hr, { annualDays: 10, eligibilityMonths: 12, workingDaysPerWeek: 5, unpaidLeaveEnabled: true } as never);
   const req = await applyForLeave(w.hr, { employeeId: leave.id, startDate: ds(2), endDate: ds(6), unpaid: true });
-  await decideLeave(w.hr, req.id, "APPROVED", "Agreed");
+  await decideLeave(w.admin, req.id, "APPROVED", "Agreed");
   await w.wdBasis(w.a2.contract.id);
   const wd = await w.guard("Wd", w.a2);
   await w.present(wd.id, w.a2.beat.id, all.slice(0, 25));

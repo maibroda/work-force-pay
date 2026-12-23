@@ -80,10 +80,10 @@ const CASES: Case[] = [
       return db.reconciliationWaiver.create({ data: { organizationId: w.orgId, runId: run.id, status: "REQUESTED", ...loose(m), reason: "Bank statement not yet in", payslipTotal: 1, differenceTotal: 0, materialityThreshold: 1, unexplained: 0 } });
     },
   },
-  { key: "OVERTIME", separated: false, raise: (w, m) => db.overtime.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, clientId: w.client.id, contractId: w.contract.id, beatId: w.beat.id, periodId: w.period.id, date: day("2079-03-04"), hours: 3, amount: 987654, createdBy: m.name } }) },
-  { key: "DEDUCTIONS", separated: false, raise: (w, m) => db.deduction.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, deductionType: "PENALTY", amount: 987654, periodId: w.period.id, reason: "Test", authorityReference: "REF-1", requestedBy: m.name } }) },
-  { key: "OTHER_EARNINGS", separated: false, raise: (w) => db.otherEarning.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, periodId: w.period.id, name: "Allowance", amount: 987654, reason: "Test" } }) },
-  { key: "ARREARS", separated: false, raise: (w, m) => db.arrears.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, originalPeriodId: w.period.id, arrearsType: "SALARY_ADJUSTMENT", originalAmount: 1, correctedAmount: 2, difference: 1, grossImpact: 1, reason: "Test", requestedBy: m.name } }) },
+  { key: "OVERTIME", separated: true, raise: (w, m) => db.overtime.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, clientId: w.client.id, contractId: w.contract.id, beatId: w.beat.id, periodId: w.period.id, date: day("2079-03-04"), hours: 3, amount: 987654, createdBy: m.name, createdByUserId: m.userId } }) },
+  { key: "DEDUCTIONS", separated: true, raise: (w, m) => db.deduction.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, deductionType: "PENALTY", amount: 987654, periodId: w.period.id, reason: "Test", authorityReference: "REF-1", requestedBy: m.name, requestedByUserId: m.userId } }) },
+  { key: "OTHER_EARNINGS", separated: true, raise: (w, m) => db.otherEarning.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, periodId: w.period.id, name: "Allowance", amount: 987654, reason: "Test", createdBy: m.name, createdByUserId: m.userId } }) },
+  { key: "ARREARS", separated: true, raise: (w, m) => db.arrears.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, originalPeriodId: w.period.id, arrearsType: "SALARY_ADJUSTMENT", originalAmount: 1, correctedAmount: 2, difference: 1, grossImpact: 1, reason: "Test", requestedBy: m.name, requestedByUserId: m.userId } }) },
   {
     key: "HOLIDAY_ADJUSTMENTS",
     separated: true,
@@ -161,9 +161,9 @@ const CASES: Case[] = [
   },
   { key: "BILLING_RULES", separated: true, raise: (w, m) => db.billingRule.create({ data: { organizationId: w.orgId, contractId: w.contract.id, directPct: 60, indirectPct: 40, effectiveFrom: day("2079-04-01"), reason: "Test", ...loose(m) } }) },
 
-  { key: "LEAVE", separated: false, raise: (w, m) => db.leaveRequest.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, cycleStart: day("2079-01-01"), cycleEnd: day("2079-12-31"), startDate: day("2079-05-04"), endDate: day("2079-05-08"), workingDays: 5, requestedBy: m.name } }) },
+  { key: "LEAVE", separated: true, raise: (w, m) => db.leaveRequest.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, cycleStart: day("2079-01-01"), cycleEnd: day("2079-12-31"), startDate: day("2079-05-04"), endDate: day("2079-05-08"), workingDays: 5, requestedBy: m.name, requestedByUserId: m.userId } }) },
   { key: "SICK_SPELLS", separated: true, raise: async (w, m) => db.sickSpell.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, cycleStart: day("2079-01-01"), cycleEnd: day("2079-12-31"), startDate: day("2079-06-01"), endDate: day("2079-06-02"), workingDays: 2, certificateDocumentId: (await db.employeeDocument.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, documentType: "NATIONAL_ID", fileReference: "synthetic", uploadedBy: "Test" } })).id, recordedBy: m.name, recordedByUserId: m.userId } }) },
-  { key: "EXITS", separated: false, raise: async (w, m) => db.exitRecord.create({ data: { organizationId: w.orgId, employeeId: (await w.person()).id, exitType: "RESIGNATION", noticeDate: day("2079-02-01"), lastWorkingDate: day("2079-03-01"), reason: "Test", initiatedBy: m.name } }) },
+  { key: "EXITS", separated: true, raise: async (w, m) => db.exitRecord.create({ data: { organizationId: w.orgId, employeeId: (await w.person()).id, exitType: "RESIGNATION", noticeDate: day("2079-02-01"), lastWorkingDate: day("2079-03-01"), reason: "Test", initiatedBy: m.name, initiatedByUserId: m.userId } }) },
   { key: "DISCIPLINE", separated: true, raise: (w, m) => db.disciplinaryRecord.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, type: "WRITTEN_WARNING", incidentDate: day("2079-03-01"), description: "Test", issuedBy: m.name, issuedByUserId: m.userId } }) },
   { key: "DOCUMENTS", separated: true, raise: async (w, m) => {
       const type = await db.employeeDocumentType.create({ data: { organizationId: w.orgId, category: "EMPLOYMENT", code: `D${uid()}`, name: `Certificate ${uid()}` } });
@@ -228,7 +228,7 @@ const CASES: Case[] = [
   },
 
   { key: "TIME_ENTRIES", separated: true, raise: (w, m) => db.timeEntry.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, clientId: w.client.id, contractId: w.contract.id, beatId: w.beat.id, clockIn: new Date("2079-03-03T07:00:00Z"), clockOut: new Date("2079-03-03T15:00:00Z"), capturedBy: m.name, capturedByUserId: m.userId, status: "SUBMITTED", submittedAt: new Date() } }) },
-  { key: "MOVEMENTS", separated: false, raise: (w, m) => db.staffMovement.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, movementType: "PERMANENT_TRANSFER", toClientId: w.client.id, toContractId: w.contract.id, toBeatId: w.beat.id, movementDate: day("2079-03-01"), effectiveDate: day("2079-04-01"), reason: "Test", requestedBy: m.name } }) },
+  { key: "MOVEMENTS", separated: true, raise: (w, m) => db.staffMovement.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, movementType: "PERMANENT_TRANSFER", toClientId: w.client.id, toContractId: w.contract.id, toBeatId: w.beat.id, movementDate: day("2079-03-01"), effectiveDate: day("2079-04-01"), reason: "Test", requestedBy: m.name, requestedByUserId: m.userId } }) },
   {
     key: "ROSTER_EXCEPTIONS",
     separated: true,

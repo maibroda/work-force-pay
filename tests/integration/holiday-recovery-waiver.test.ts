@@ -6,7 +6,7 @@ import { heldShiftDays, listHolidayAdjustments } from "@/server/services/holiday
 import { recordRecoveryNotice, waiveHolidayRecovery } from "@/server/services/holiday-recovery";
 import { approveExit, initiateExit } from "@/server/services/hr";
 import { addHolidayRecovery, getSettlement, prepareSettlement, releaseSettlement, removeManualLine } from "@/server/services/settlements";
-import { isolatedOrg } from "../helpers";
+import { another, isolatedOrg } from "../helpers";
 
 /**
  * Hourly pay, the late-holiday adjustment, PIECE C3 (docs/plans/hourly-holiday-recovery-plan.md; the founder's answers of 2026-11-23): (1) the balance still owed on an overpayment can be WAIVED by a separate approval (not the person who
@@ -130,7 +130,7 @@ describe("a leaver's balance and the exit settlement", () => {
     await db.hourlyPaySetting.update({ where: { organizationId: w.t.org.id }, data: { holidayRecoveryEnabled: recovery } });
     await db.employeePayRate.create({ data: { organizationId: w.t.org.id, employeeId: w.emp.id, monthlyGross: 300000, reason: "Test", approvedBy: "Test", effectiveFrom: d("2026-01-01") } });
     const exit = await initiateExit(w.hr, { employeeId: w.emp.id, exitType: "RESIGNATION", noticeDate: "2071-03-21", lastWorkingDate: "2071-03-31", reason: "Better offer elsewhere", reasonCategory: "BETTER_PAY" });
-    await approveExit(w.hr, exit.id);
+    await approveExit(another(w.hr), exit.id);
     const prep = w.t.ctx("PAYROLL_ADMIN", null, 6);
     const s = await prepareSettlement(prep, exit.id);
     const period = await db.payrollPeriod.create({ data: { organizationId: w.t.org.id, name: "March 2071", year: 2071, month: 3, startDate: d("2071-03-01"), endDate: d("2071-03-31"), status: "OPEN" } });

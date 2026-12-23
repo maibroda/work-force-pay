@@ -8,6 +8,8 @@ import { naira } from "@/lib/money";
 import { fullName } from "@/lib/utils";
 import { FormPanel, KV, PageHeader, Section, Empty } from "@/components/page";
 import { ActionButton } from "@/components/action-button";
+import { ApproveButton } from "@/components/approve-button";
+import { ownEntryStates } from "@/server/services/own-entry";
 import { TaskDocumentCell } from "@/components/task-document-cell";
 import { SmartForm } from "@/components/smart-form";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -39,6 +41,7 @@ export default async function ExitPage({ params }: { params: Promise<{ id: strin
   if (!x) notFound();
   const manage = can(ctx.role, "hr.manage");
   const approve = can(ctx.role, "hr.approve");
+  const ownExit = await ownEntryStates(ctx, "hr.approve");
   const prepare = can(ctx.role, "settlement.manage");
   const today = new Date();
   return (
@@ -55,9 +58,9 @@ export default async function ExitPage({ params }: { params: Promise<{ id: strin
         actions={
           approve && x.status === "PENDING" ? (
             <>
-              <ActionButton action={approveExitAction.bind(null, x.id)} variant="success">
+              <ApproveButton own={ownExit(x.initiatedByUserId, x.initiatedBy)} action={approveExitAction.bind(null, x.id)}>
                 Approve exit
-              </ActionButton>
+              </ApproveButton>
               <ActionButton action={rejectExitAction.bind(null, x.id)} reason reasonPlaceholder="Reason for rejecting" variant="outline">
                 Reject
               </ActionButton>

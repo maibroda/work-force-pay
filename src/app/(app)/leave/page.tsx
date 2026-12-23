@@ -17,6 +17,8 @@ import {
   StatGrid,
 } from "@/components/page";
 import { ActionButton } from "@/components/action-button";
+import { ApproveButton } from "@/components/approve-button";
+import { ownEntryStates } from "@/server/services/own-entry";
 import { SmartForm } from "@/components/smart-form";
 import { Select } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
@@ -47,6 +49,7 @@ export default async function LeavePage({
     getLeavePolicy(ctx.orgId),
   ]);
   const canApprove = can(ctx.role, "leave.approve");
+  const ownLeave = await ownEntryStates(ctx, ["leave.approve", "leave.manage"]);
   const today = iso(new Date());
   const pending = rows.filter((r) => r.status === "PENDING");
   const onLeave = rows.filter(
@@ -142,9 +145,9 @@ export default async function LeavePage({
                   <TD className="space-x-1 whitespace-nowrap">
                     {canApprove && !mine(r) ? (
                       <>
-                        <ActionButton action={approveLeaveAction.bind(null, r.id)} variant="success">
+                        <ApproveButton own={ownLeave(r.requestedByUserId, r.requestedBy)} action={approveLeaveAction.bind(null, r.id)}>
                           Approve
-                        </ActionButton>
+                        </ApproveButton>
                         <ActionButton action={rejectLeaveAction.bind(null, r.id)} reason variant="outline">
                           Reject
                         </ActionButton>

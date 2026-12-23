@@ -8,6 +8,7 @@ import { buildLocationRanges, type AttendanceStatus } from "@/lib/payroll/engine
 import { changedFields, type DayValues } from "@/lib/attendance-approval";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { assertMayApproveEntry } from "./own-entry";
 import { approvalSettings, snapshot, startStatus, writeRevisions } from "./attendance-history";
 import { recomputeBeatStatus } from "./clients";
 import { attendanceGuard } from "./attendance-lock";
@@ -212,7 +213,6 @@ export const movementSchema = z.object({
   endDate: z.string().optional(),
   reason: z.string().trim().min(3, "Reason is required"),
   remarks: z.string().optional(),
-  approve: z.coerce.boolean().default(false),
 });
 
 export async function createMovement(ctx: Ctx, raw: z.input<typeof movementSchema>) {
@@ -248,6 +248,7 @@ export async function createMovement(ctx: Ctx, raw: z.input<typeof movementSchem
         reason: v.reason,
         remarks: v.remarks,
         requestedBy: ctx.name,
+        requestedByUserId: ctx.userId,
         status: "PENDING",
       },
     });
@@ -264,13 +265,17 @@ export async function createMovement(ctx: Ctx, raw: z.input<typeof movementSchem
     );
     return m;
   });
-  if (v.approve) return approveMovement(ctx, mv.id);
+  // raised only: it is approved by a different person (docs/plans/self-approval-guard.md)
   return mv;
 }
 
 /** Approving a movement creates the deployment(s). Temporary moves/reliefs return to the original beat after endDate. */
-export async function approveMovement(ctx: Ctx, id: string) {
+export async function approveMovement(ctx: Ctx, id: string, opts: { reason?: string } = {}) {
   assertCan(ctx, "movement.approve");
+  const raised = await db.staffMovement.findFirst({ where: { id, organizationId: ctx.orgId }, select: { requestedByUserId: true, requestedBy: true, status: true } });
+  if (!raised) throw new BusinessError("Movement not found.");
+  if (raised.status !== "PENDING") throw new BusinessError(`Movement is already ${raised.status.toLowerCase()}.`);
+  const second = await assertMayApproveEntry(ctx, { makerUserId: raised.requestedByUserId, makerName: raised.requestedBy, permission: "movement.approve", reason: opts.reason, did: "raised this movement" });
   return db.$transaction(async (tx) => {
     const m = await tx.staffMovement.findFirst({ where: { id, organizationId: ctx.orgId } });
     if (!m) throw new BusinessError("Movement not found.");
@@ -298,7 +303,7 @@ export async function approveMovement(ctx: Ctx, id: string) {
     }
     const updated = await tx.staffMovement.update({
       where: { id },
-      data: { status: "APPROVED", approvedBy: ctx.name },
+      data: { status: "APPROVED", approvedBy: ctx.name, approvedByUserId: ctx.userId, ...second },
     });
     await logAudit(
       ctx,
@@ -307,7 +312,7 @@ export async function approveMovement(ctx: Ctx, id: string) {
         entity: "StaffMovement",
         entityId: id,
         oldValue: { status: "PENDING" },
-        newValue: { status: "APPROVED" },
+        newValue: { status: "APPROVED", approvedSingleHolder: second.approvedSingleHolder },
       },
       tx,
     );
@@ -679,7 +684,7 @@ export const resolveSchema = z.object({
 
 /**
  * Resolve a location exception:
- *  • ACCEPT_AS_RELIEF — creates & approves a one-day RELIEF movement to the recorded beat.
+ *  • ACCEPT_AS_RELIEF — raises a one-day RELIEF movement to the recorded beat; a different person approves it, and the exception stays open until then.
  *  • CORRECT_TO_ASSIGNED_BEAT — data-entry error: moves the record to the assigned beat.
  *  • ACKNOWLEDGE — keeps the record, marks the exception resolved with a documented note.
  */
@@ -693,6 +698,8 @@ export async function resolveMismatch(ctx: Ctx, raw: z.input<typeof resolveSchem
   if (!row) throw new BusinessError("Work register record not found.");
   if (!row.locationMismatch) throw new BusinessError("This record has no location exception.");
   if (v.action === "ACCEPT_AS_RELIEF") {
+    const waiting = await db.staffMovement.findFirst({ where: { organizationId: ctx.orgId, employeeId: row.employeeId, toBeatId: row.beatId, effectiveDate: row.date, status: "PENDING" }, select: { id: true } });
+    if (waiting) throw new BusinessError("A movement for this day is already waiting for approval.");
     await createMovement(ctx, {
       employeeId: row.employeeId,
       toBeatId: row.beatId,
@@ -701,8 +708,9 @@ export async function resolveMismatch(ctx: Ctx, raw: z.input<typeof resolveSchem
       effectiveDate: iso(row.date),
       endDate: iso(row.date),
       reason: `Location exception resolved: ${v.note}`,
-      approve: true,
     });
+    // nothing is resolved yet: approving the movement clears the exception (recheckMismatches)
+    return db.workRegister.findUnique({ where: { id: row.id } });
   } else if (v.action === "CORRECT_TO_ASSIGNED_BEAT") {
     const dep = await deploymentOn(db, ctx.orgId, row.employeeId, row.date);
     if (!dep)

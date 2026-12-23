@@ -19,6 +19,7 @@ import {
 import { createStructure } from "@/server/services/structures";
 import { createEmployee } from "@/server/services/employees";
 import {
+  approveMovement,
   createMovement,
   deployEmployee,
   recordAttendance,
@@ -152,33 +153,30 @@ describe("CRITICAL END-TO-END: client → contract → structure → beats → e
     await deployEmployee(ops, { employeeId: e2.id, beatId: beats[0].id, startDate: "2026-10-01" });
 
     // STAFF MOVEMENT — one employee across FOUR beats in October
-    await createMovement(ops, {
+    await approveMovement(await ctxFor("COMPANY_ADMIN"), (await createMovement(ops, {
       employeeId: e1.id,
       toBeatId: beats[1].id,
       movementType: "LOCATION_TRANSFER",
       movementDate: "2026-10-11",
       effectiveDate: "2026-10-11",
       reason: "Cover Marina",
-      approve: true,
-    });
-    await createMovement(ops, {
+    })).id);
+    await approveMovement(await ctxFor("COMPANY_ADMIN"), (await createMovement(ops, {
       employeeId: e1.id,
       toBeatId: beats[2].id,
       movementType: "LOCATION_TRANSFER",
       movementDate: "2026-10-19",
       effectiveDate: "2026-10-19",
       reason: "Cover Ikoyi",
-      approve: true,
-    });
-    await createMovement(ops, {
+    })).id);
+    await approveMovement(await ctxFor("COMPANY_ADMIN"), (await createMovement(ops, {
       employeeId: e1.id,
       toBeatId: beats[3].id,
       movementType: "LOCATION_TRANSFER",
       movementDate: "2026-10-26",
       effectiveDate: "2026-10-26",
       reason: "Cover Lekki",
-      approve: true,
-    });
+    })).id);
 
     // WORK REGISTER — attendance per location (31 days in October)
     const plan: Array<[string, string, number]> = [

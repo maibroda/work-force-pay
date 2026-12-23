@@ -42,6 +42,10 @@
 /src/app/actions/payroll.ts                @maibroda @developeraideehem
 /src/app/actions/portal.ts                 @maibroda @developeraideehem
 /src/app/actions/bureau.ts                 @maibroda @developeraideehem
+/src/lib/second-person.ts                  @maibroda @developeraideehem
+/src/server/services/own-entry.ts          @maibroda @developeraideehem
+/src/server/services/second-person.ts      @maibroda @developeraideehem
+/prisma/migrations/20270226090000_own_entry_guard/ @maibroda @developeraideehem
 
 # ── Audit log ──
 /src/server/services/audit.ts              @maibroda @developeraideehem

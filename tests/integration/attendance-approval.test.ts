@@ -258,7 +258,7 @@ describe("with the switch ON: recording, correcting and the history", () => {
     await updateLeavePolicy(w.hr, { annualDays: 10, eligibilityMonths: 6, workingDaysPerWeek: 5, unpaidLeaveEnabled: false } as never);
     const start = eachDay(d("2027-02-01"), d("2027-02-05"));
     const req = await applyForLeave(w.hr, { employeeId: w.emp2.id, startDate: iso(start[0]), endDate: iso(start[4]) });
-    await decideLeave(w.hr, req.id, "APPROVED", "Agreed");
+    await decideLeave(w.admin, req.id, "APPROVED", "Agreed");
     const days = await db.workRegister.findMany({ where: { organizationId: w.admin.orgId, employeeId: w.emp2.id, attendanceStatus: "LEAVE" } });
     expect(days.length).toBeGreaterThan(0);
     expect(days.every((x) => x.approvalStatus === "APPROVED" && x.approvedByUserId === null && /leave/i.test(x.approvedBy ?? ""))).toBe(true);

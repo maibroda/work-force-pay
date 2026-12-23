@@ -12,6 +12,7 @@ import { Select } from "@/components/ui/input";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { approveOvertimeAction, createOvertimeAction } from "@/app/actions/payroll";
 import { ApproveReject } from "../_inputs";
+import { ownEntryStates } from "@/server/services/own-entry";
 
 export default async function OvertimePage({
   searchParams,
@@ -19,6 +20,7 @@ export default async function OvertimePage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const ctx = await requirePage("payroll.view");
+  const ownEntry = await ownEntryStates(ctx, "payroll.inputs.approve");
   const sp = await searchParams;
   const [rows, o] = await Promise.all([listOvertime(ctx, sp.periodId), options(ctx)]);
   return (
@@ -130,6 +132,7 @@ export default async function OvertimePage({
                     id={r.id}
                     status={r.status}
                     canApprove={can(ctx.role, "payroll.inputs.approve")}
+                    own={ownEntry(r.createdByUserId, r.createdBy)}
                     approve={approveOvertimeAction.bind(null, r.id)}
                   />
                 </TD>

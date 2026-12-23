@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { createEmployee } from "@/server/services/employees";
 import { approveExit, initiateExit } from "@/server/services/hr";
 import { addManualLine, cancelSettlement, prepareSettlement, removeManualLine, returnSettlement, submitSettlement } from "@/server/services/settlements";
-import { isolatedOrg } from "../helpers";
+import { another, isolatedOrg } from "../helpers";
 
 // Follow-up to #219 to #227 (the founder chose "go ahead with the settlement entries" on 2026-11-18): the audit log carries a settlement line's id, kind, code and amount, and a settlement's number and
 // status, never the line's description or the reason a settlement was sent back or cancelled. Those are finance and HR records; the audit log, which the administrators and the auditor read, must not show the
@@ -20,7 +20,7 @@ async function world() {
     data: { organizationId: t.org.id, employeeId: emp.id, monthlyGross: 300000, reason: "Test", approvedBy: "Test", effectiveFrom: d("2026-01-01") },
   });
   const exit = await initiateExit(hr, { employeeId: emp.id, exitType: "RESIGNATION", noticeDate: "2027-03-21", lastWorkingDate: "2027-03-31", reason: "Better offer elsewhere", reasonCategory: "BETTER_PAY" });
-  await approveExit(hr, exit.id);
+  await approveExit(another(hr), exit.id);
   const prep = t.ctx("PAYROLL_ADMIN");
   const fin = t.ctx("FINANCE");
   const s = await prepareSettlement(prep, exit.id);
