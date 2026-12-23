@@ -212,7 +212,13 @@ describe("the command itself", () => {
       });
       expect(r.stderr).toBe("");
       expect(r.status).toBe(0);
-      expect(fs.readdirSync(out).sort()).toEqual(["manual-full", ...AUDIENCES.map((a) => `manual-${a.replace(/_/g, "-")}`)].map((f) => `${f}.docx`).sort());
+      const files = ["manual-full", ...AUDIENCES.map((a) => `manual-${a.replace(/_/g, "-")}`)];
+      expect(fs.readdirSync(out).sort()).toEqual([...files.map((f) => `${f}.docx`), "manifest.json"].sort());
+      // the record the app decides downloads from: what went into each file, and which formats were made
+      const manifest = JSON.parse(fs.readFileSync(path.join(out, "manifest.json"), "utf8"));
+      expect(Object.keys(manifest.books).sort()).toEqual([...files].sort());
+      expect(manifest.books["manual-full"].formats).toEqual(["docx"]);
+      expect(manifest.books["manual-full"].chapters).toEqual(loadChapters().map((c) => ({ slug: c.slug, audiences: c.audiences })));
     } finally {
       fs.rmSync(out, { recursive: true, force: true });
     }
