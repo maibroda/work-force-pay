@@ -1,3 +1,4 @@
+import { findingRef } from "@/lib/audit-mask";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
@@ -1584,7 +1585,7 @@ export async function overrideIssue(ctx: Ctx, issueId: string, reason: string) {
     action: "VALIDATION_OVERRIDE",
     entity: "PayrollValidationIssue",
     entityId: issueId,
-    oldValue: { message: issue.message },
+    oldValue: findingRef(issue),
     reason,
   });
 }

@@ -163,3 +163,7 @@ export function maskAuditValues(oldValue: unknown, newValue: unknown): { oldValu
     newValue: changed.length && isRecord(after) && !("changedFields" in after) ? { ...after, personalFieldsChanged: changed } : after,
   };
 }
+
+/** A payroll finding as the audit log refers to it: which finding it was, never its message, which usually names the employee and can carry pay figures. */
+export const findingRef = (i: { code: string; category: string; severity: string; runId: string; employeeId: string | null }) =>
+  ({ code: i.code, category: i.category, severity: i.severity, runId: i.runId, employeeId: i.employeeId });

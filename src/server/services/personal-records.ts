@@ -398,7 +398,7 @@ export async function releaseGuarantorsOnExit(ctx: Ctx, employeeId: string, reas
   if (!active.length) throw new BusinessError("There are no active guarantors to release.");
   await db.$transaction(async (tx) => {
     await tx.employeeGuarantor.updateMany({ where: { id: { in: active.map((g) => g.id) } }, data: { status: "RELEASED", releasedAt: new Date(), releaseReason: reason.trim() } });
-    await logAudit(ctx, { action: "GUARANTOR_RELEASE_ON_EXIT", entity: "Employee", entityId: employeeId, newValue: { released: active.map((g) => g.fullName) }, reason }, tx);
+    await logAudit(ctx, { action: "GUARANTOR_RELEASE_ON_EXIT", entity: "Employee", entityId: employeeId, newValue: { released: active.map((g) => g.id) }, reason }, tx);
   });
   return active.length;
 }
