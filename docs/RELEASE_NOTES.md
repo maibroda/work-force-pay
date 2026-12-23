@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch audit-mask-personal-values (not yet merged, NO migration): personal details are masked before an audit line is written (docs/plans/audit-no-personal-values.md, Part A)
+
+**What changed for you.** New audit lines no longer hold account numbers in full (last four only), or anyone's email, phone, address or personal name under the usual field names; the line says which of them changed. This covers whole records handed to the log, such as a vendor or the HR policy. The audit-alert recipients line records counts and the "everyone" switch, not addresses. Next of kin and guarantor lines carry the record's id. Still to do (Part B): employee names inside payroll override and variance lines, the recipient of a generated letter, CRM owner and partner names, and guarantors released on exit. Old lines are unchanged. Explain-back: docs/plans/audit-no-personal-values-explain-back.md.
+
 ## Branch self-approval-guard (not yet merged, migration `20270226090000_own_entry_guard`): nobody approves what they entered (plan docs/plans/self-approval-guard.md)
 
 **What changed for you.** Overtime, deductions, other earnings, arrears, staff movements, staff exits and leave entered for somebody else are now approved by a different person from the one who entered them.
@@ -14,7 +18,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **The employee's data copy** shows the sole approver's reason on movements, exits and leave. When a person's data is erased, the written reason is cleared; the flag stays.
 - **Database:** new empty columns and one check on each of seven tables; no existing row is rewritten. `down.sql` removes them and refuses while any flagged approval exists. **Dependencies:** none new.
 
-## Branch audit-names-phones-plan (not yet merged, DOCUMENTATION ONLY, nothing built): keeping names, contact details and account numbers out of the audit log (docs/plans/audit-no-personal-values.md)
+## Merged in #443 (branch audit-names-phones-plan, DOCUMENTATION ONLY): keeping names, contact details and account numbers out of the audit log (docs/plans/audit-no-personal-values.md)
 
 **What changed for you.** Nothing in the product yet. A sweep of every audit write found that the log still stores full bank account numbers of vendors and company accounts, names and phone numbers of next of kin, guarantors and contact people, employee names inside payroll override lines, and, correcting what was said after #437, email addresses inside whole records such as every HR policy save. The plan proposes masking personal fields inside the one function that writes the log, and replacing a few name-bearing lines with ids. Five questions wait for your answers and a go. No code, migration or database was touched.
 

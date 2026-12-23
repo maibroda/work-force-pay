@@ -142,7 +142,7 @@ export async function addContact(ctx: Ctx, employeeId: string, raw: ContactInput
         createdBy: ctx.name,
       },
     });
-    await logAudit(ctx, { action: "CONTACT_ADD", entity: "Employee", entityId: employeeId, newValue: { kind: c.kind, fullName: c.fullName, relationship: c.relationship } }, tx);
+    await logAudit(ctx, { action: "CONTACT_ADD", entity: "Employee", entityId: employeeId, newValue: { contactId: c.id, kind: c.kind, fullName: c.fullName, relationship: c.relationship } }, tx);
     return c;
   });
 }
@@ -184,7 +184,7 @@ export async function updateContact(ctx: Ctx, id: string, raw: Omit<ContactInput
         notes: v.notes ?? null,
       },
     });
-    await logAudit(ctx, { action: "CONTACT_UPDATE", entity: "Employee", entityId: c.employeeId, oldValue: { fullName: c.fullName, phone: c.phone }, newValue: { fullName: u.fullName, phone: u.phone } }, tx);
+    await logAudit(ctx, { action: "CONTACT_UPDATE", entity: "Employee", entityId: c.employeeId, oldValue: { fullName: c.fullName, phone: c.phone }, newValue: { contactId: c.id, fullName: u.fullName, phone: u.phone } }, tx);
     return u;
   });
 }
@@ -195,7 +195,7 @@ export async function setPrimaryContact(ctx: Ctx, id: string) {
   await db.$transaction(async (tx) => {
     await tx.employeeContact.updateMany({ where: { organizationId: ctx.orgId, employeeId: c.employeeId, kind: c.kind }, data: { isPrimary: false } });
     await tx.employeeContact.update({ where: { id }, data: { isPrimary: true } });
-    await logAudit(ctx, { action: "CONTACT_PRIMARY", entity: "Employee", entityId: c.employeeId, newValue: { kind: c.kind, fullName: c.fullName } }, tx);
+    await logAudit(ctx, { action: "CONTACT_PRIMARY", entity: "Employee", entityId: c.employeeId, newValue: { contactId: c.id, kind: c.kind, fullName: c.fullName } }, tx);
   });
 }
 
@@ -208,7 +208,7 @@ export async function removeContact(ctx: Ctx, id: string) {
       const next = await tx.employeeContact.findFirst({ where: { organizationId: ctx.orgId, employeeId: c.employeeId, kind: c.kind }, orderBy: { createdAt: "asc" } });
       if (next) await tx.employeeContact.update({ where: { id: next.id }, data: { isPrimary: true } });
     }
-    await logAudit(ctx, { action: "CONTACT_REMOVE", entity: "Employee", entityId: c.employeeId, oldValue: { kind: c.kind, fullName: c.fullName } }, tx);
+    await logAudit(ctx, { action: "CONTACT_REMOVE", entity: "Employee", entityId: c.employeeId, oldValue: { contactId: c.id, kind: c.kind, fullName: c.fullName } }, tx);
   });
 }
 
@@ -284,7 +284,7 @@ export async function addGuarantor(ctx: Ctx, employeeId: string, raw: GuarantorI
         recordedByUserId: ctx.userId,
       },
     });
-    await logAudit(ctx, { action: "GUARANTOR_ADD", entity: "Employee", entityId: employeeId, newValue: { guarantor: g.fullName, relationship: g.relationship } }, tx);
+    await logAudit(ctx, { action: "GUARANTOR_ADD", entity: "Employee", entityId: employeeId, newValue: { guarantorId: g.id, guarantor: g.fullName, relationship: g.relationship } }, tx);
     return g;
   });
 }
@@ -328,7 +328,7 @@ export async function updateGuarantor(ctx: Ctx, id: string, raw: GuarantorInput)
         ...(recheck ? { status: "PENDING", verifiedBy: null, verifiedByUserId: null, verifiedAt: null, verificationNote: null } : {}),
       },
     });
-    await logAudit(ctx, { action: "GUARANTOR_UPDATE", entity: "Employee", entityId: g.employeeId, oldValue: { guarantor: g.fullName, status: g.status }, newValue: { guarantor: u.fullName, status: u.status }, reason: recheck ? "Identity details changed — verification reset" : undefined }, tx);
+    await logAudit(ctx, { action: "GUARANTOR_UPDATE", entity: "Employee", entityId: g.employeeId, oldValue: { guarantor: g.fullName, status: g.status }, newValue: { guarantorId: g.id, guarantor: u.fullName, status: u.status }, reason: recheck ? "Identity details changed — verification reset" : undefined }, tx);
     return u;
   });
 }
@@ -346,7 +346,7 @@ export async function verifyGuarantor(ctx: Ctx, id: string, note: string) {
     where: { id },
     data: { status: "VERIFIED", verifiedBy: ctx.name, verifiedByUserId: ctx.userId, verifiedAt: new Date(), verificationNote: note.trim() },
   });
-  await logAudit(ctx, { action: "GUARANTOR_VERIFY", entity: "Employee", entityId: g.employeeId, newValue: { guarantor: g.fullName }, reason: note });
+  await logAudit(ctx, { action: "GUARANTOR_VERIFY", entity: "Employee", entityId: g.employeeId, newValue: { guarantorId: g.id, guarantor: g.fullName }, reason: note });
   return u;
 }
 
@@ -359,7 +359,7 @@ export async function rejectGuarantor(ctx: Ctx, id: string, reason: string) {
     where: { id },
     data: { status: "REJECTED", verifiedBy: ctx.name, verifiedByUserId: ctx.userId, verifiedAt: new Date(), verificationNote: reason.trim() },
   });
-  await logAudit(ctx, { action: "GUARANTOR_REJECT", entity: "Employee", entityId: g.employeeId, newValue: { guarantor: g.fullName }, reason });
+  await logAudit(ctx, { action: "GUARANTOR_REJECT", entity: "Employee", entityId: g.employeeId, newValue: { guarantorId: g.id, guarantor: g.fullName }, reason });
   return u;
 }
 
@@ -369,7 +369,7 @@ export async function releaseGuarantor(ctx: Ctx, id: string, reason: string) {
   if (g.status === "RELEASED") throw new BusinessError("This guarantor has already been released.");
   if (!reason || reason.trim().length < 3) throw new BusinessError("Give a reason.");
   const u = await db.employeeGuarantor.update({ where: { id }, data: { status: "RELEASED", releasedAt: new Date(), releaseReason: reason.trim() } });
-  await logAudit(ctx, { action: "GUARANTOR_RELEASE", entity: "Employee", entityId: g.employeeId, oldValue: { status: g.status }, newValue: { guarantor: g.fullName }, reason });
+  await logAudit(ctx, { action: "GUARANTOR_RELEASE", entity: "Employee", entityId: g.employeeId, oldValue: { status: g.status }, newValue: { guarantorId: g.id, guarantor: g.fullName }, reason });
   return u;
 }
 
@@ -409,7 +409,7 @@ export async function deleteGuarantor(ctx: Ctx, id: string) {
   const g = await loadGuarantor(ctx, id);
   if (g.status === "VERIFIED" || g.status === "RELEASED") throw new BusinessError("A verified guarantor is part of the record — release them instead of deleting.");
   await db.employeeGuarantor.delete({ where: { id } });
-  await logAudit(ctx, { action: "GUARANTOR_DELETE", entity: "Employee", entityId: g.employeeId, oldValue: { guarantor: g.fullName, status: g.status } });
+  await logAudit(ctx, { action: "GUARANTOR_DELETE", entity: "Employee", entityId: g.employeeId, oldValue: { guarantorId: g.id, guarantor: g.fullName, status: g.status } });
 }
 
 export async function listGuarantors(ctx: Ctx, f: { employeeId?: string; status?: string } = {}) {
