@@ -20,6 +20,8 @@ Then press **Send me a test email** on the checklist: it sends you a message wit
 
 Optional: set `HELP_CENTRE=on` to switch on the Help Centre, the user manual at `/help` (a Help link then appears at the foot of the menu). It is off unless the value is exactly `on`, and it needs no database change. Every chapter is marked Draft until the founder has reviewed it.
 
+Leave `DEMO_SIGN_IN` unset on any installation the internet can reach: it shows the demo accounts and the published demo password on the sign-in page. If a database was ever loaded with demo data using that password, change those passwords or disable the accounts, **including the ThreeRoots logins**: the password is in the public repository.
+
 ## 2. A scheduler
 
 The app does not schedule anything itself. Something outside has to call each job once a day with `Authorization: Bearer <CRON_SECRET>`. Each call leaves a heartbeat, which is how the checklist knows it is working. Times below are UTC (Lagos is UTC+1).

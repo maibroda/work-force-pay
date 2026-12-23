@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { assertSeedTarget, checkSeedTarget } from "@/lib/seed-guard";
+import { assertSeedTarget, checkSeedTarget, seedPassword } from "@/lib/seed-guard";
 
 // The demo seed TRUNCATES every table. This guard is what stops it being run, by mistake, against a real database (decision H3 of the founder's review, 2026-11-14).
 // A local database with a non-production environment is allowed as before; anything else is refused unless the person types the database's own name as a confirmation.
@@ -79,6 +79,47 @@ describe("assertSeedTarget", () => {
   });
 });
 
+// The published demo password is in the public repository, so it may only go into a database on this machine (docs/plans/sign-in-demo-accounts.md, change C).
+describe("seedPassword", () => {
+  const published = "Password123!";
+  const remote = "postgresql://postgres:never-print-me@db.example.invalid:5432/hosted";
+  const confirmed = { DATABASE_URL: remote, SEED_CONFIRM_RESET: "hosted" };
+
+  it("gives a local database the published password when no other is set", () => {
+    expect(seedPassword({ DATABASE_URL: local }, published)).toBe(published);
+    expect(seedPassword({ DATABASE_URL: local, SEED_DEMO_PASSWORD: "" }, published)).toBe(published);
+  });
+  it("uses a chosen password on a local database too, rather than silently ignoring it", () => {
+    expect(seedPassword({ DATABASE_URL: local, SEED_DEMO_PASSWORD: "a-long-chosen-one" }, published)).toBe("a-long-chosen-one");
+  });
+  it("refuses a confirmed database elsewhere, or in production, without a chosen password", () => {
+    expect(() => seedPassword(confirmed, published)).toThrow(/SEED_DEMO_PASSWORD/);
+    expect(() => seedPassword({ ...confirmed, SEED_DEMO_PASSWORD: "" }, published)).toThrow(/SEED_DEMO_PASSWORD/);
+    expect(() => seedPassword({ DATABASE_URL: local, NODE_ENV: "production", SEED_CONFIRM_RESET: "workforcepay" }, published)).toThrow(/SEED_DEMO_PASSWORD/);
+  });
+  it("refuses a short password or the published one, and never prints it", () => {
+    for (const bad of ["short-one", "Password123!", "PASSWORD123!", "eleven-char"]) {
+      for (const env of [confirmed, { DATABASE_URL: local }]) {
+        let message = "";
+        try {
+          seedPassword({ ...env, SEED_DEMO_PASSWORD: bad }, published);
+        } catch (e) {
+          message = (e as Error).message;
+        }
+        expect(message, bad).toMatch(/SEED_DEMO_PASSWORD/);
+        expect(message, bad).not.toContain(bad);
+        expect(message, bad).not.toContain("never-print-me");
+      }
+    }
+  });
+  it("accepts a chosen password of twelve characters or more on a confirmed database", () => {
+    expect(seedPassword({ ...confirmed, SEED_DEMO_PASSWORD: "twelve-chars" }, published)).toBe("twelve-chars");
+  });
+  it("still refuses a database that was not confirmed, whatever password is given", () => {
+    expect(() => seedPassword({ DATABASE_URL: remote, SEED_DEMO_PASSWORD: "a-long-chosen-one" }, published)).toThrow(/Refusing to reset/);
+  });
+});
+
 describe("the seed script itself", () => {
   // The script is started for real with an address nothing listens on: if the guard works it stops BEFORE connecting; if it did not, it would fail on the connection, never reach a table.
   const seed = (env: Record<string, string>) => {
@@ -102,5 +143,12 @@ describe("the seed script itself", () => {
     expect(r.code).not.toBe(0);
     expect(r.text).toMatch(/Refusing to reset database "guard_check" on db\.example\.invalid/);
     expect(r.text).not.toContain("never-print-me");
+  });
+  it("stops before it connects when a confirmed database elsewhere has no chosen password", () => {
+    const r = seed({ DATABASE_URL: "postgresql://postgres:never-print-me@db.example.invalid:5432/guard_check", SEED_CONFIRM_RESET: "guard_check", SEED_DEMO_PASSWORD: "" });
+    expect(r.code).not.toBe(0);
+    expect(r.text).toMatch(/SEED_DEMO_PASSWORD/);
+    expect(r.text).not.toContain("never-print-me");
+    expect(r.text).not.toMatch(/Resetting database/);
   });
 }, 300_000);

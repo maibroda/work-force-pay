@@ -51,6 +51,9 @@
 /src/server/services/audit-seal.ts         @maibroda @developeraideehem
 /tests/unit/audit-mask.test.ts             @maibroda @developeraideehem
 /tests/integration/master-data-audit.test.ts @maibroda @developeraideehem
+/tests/integration/audit-no-user-email.test.ts @maibroda @developeraideehem
+/tests/unit/audit-no-personal-email.test.ts @maibroda @developeraideehem
+/tests/audit-email-scan.ts              @maibroda @developeraideehem
 /prisma/migrations/20261030100000_audit_log_append_only/ @maibroda @developeraideehem
 
 # ── Authentication and access control ──
@@ -63,6 +66,9 @@
 /scripts/platform-admin.ts                 @maibroda @developeraideehem
 /docs/ops/platform-administrator.md        @maibroda @developeraideehem
 /src/app/actions/auth.ts                   @maibroda @developeraideehem
+/src/app/(auth)/login/                     @maibroda @developeraideehem
+/src/lib/demo-sign-in.ts                   @maibroda @developeraideehem
+/src/lib/seed-guard.ts                     @maibroda @developeraideehem
 
 # ── Bank files ──
 /src/lib/payment-file.ts                   @maibroda @developeraideehem

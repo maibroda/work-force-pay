@@ -1,6 +1,6 @@
 # The WorkforcePay user manual: how it is written
 
-The plan is `docs/plans/user-manual.md`. This folder is the ONE source of the manual: the Help Centre inside the app (`/help`) reads it, and the PDF and Word files (step M3, not built yet) will be made from it.
+The plan is `docs/plans/user-manual.md`. This folder is the ONE source of the manual: the Help Centre inside the app (`/help`) reads it, and `npm run manual:build` makes the PDF and Word files from it.
 
 ## Where things are
 
@@ -61,3 +61,17 @@ npm run manual:shots -- --stale                     # which pictures are out of 
 - **Adding a picture.** Add an entry to `scripts/manual/manifest.ts` (route, the role that signs in, a caption), run `npm run manual:shots -- --only <id>`, and commit the PNG and `shots-log.json`. A test fails if the page does not exist, if the role may not open it, if a caption states a statutory figure, or if a file and the manifest disagree. Pictures of one record (a single payslip, a single run) need a named setup step; the first ten need none.
 - **Pictures go out of date.** No test can tell that a page still looks like its picture. `--stale` lists every picture whose page file changed since it was taken, and re-taking them is a step of the release checklist. Pages that show "today" show the day the picture was taken.
 - **Who may see the files.** The folder is served by the app, and the sign-in gate only checks that a session cookie is present, so treat the pictures as public: they hold the invented demo company and nothing else.
+
+## The PDF and Word files (step M3)
+
+```
+npm run manual:build                        # the whole manual and one booklet per audience, PDF and Word, into dist/manual
+npm run manual:build -- --only manual-full  # one of them
+npm run manual:build -- --no-pdf            # Word only (no Chrome needed)
+```
+
+- **What goes in each file.** `manual-full` has every chapter. Each booklet (`manual-payroll-officer`, `manual-client`, ...) has the chapters for everyone and the chapters that name that audience. The client booklet follows the same rule as the Help Centre, so a staff chapter cannot end up in it. A booklet with no chapters is not made. **While there is only one chapter, every booklet holds the same text.**
+- **What differs from the app.** A link into the app keeps its words and loses the address (it would lead nowhere from a document). The draft band, or the reviewer's name, is on every chapter. Each file says the date and the commit it was built from.
+- **No database, no `.env`, no network.** Only the chapters and the pictures are read. The PDF needs the installed Chrome (`CHROMIUM_PATH` if it is somewhere unusual).
+- **Not committed.** `dist/manual/` is ignored by git: the files are built at a release and kept with it.
+- **Not built yet:** the Help Centre does not offer the files for download. Hand them out yourself until it does.

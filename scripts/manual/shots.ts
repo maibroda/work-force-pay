@@ -24,6 +24,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { Client } from "pg";
 import { SignJWT } from "jose";
+import { findChrome } from "./chrome";
 import { scratchDatabaseUrl, ScratchDatabaseError } from "./scratch-db";
 import { PUBLIC_ROUTES, SHOTS, VIEWPORT, type ShotEntry } from "./manifest";
 
@@ -88,25 +89,11 @@ async function listStale(): Promise<void> {
 }
 
 function chromePath(): string {
-  const fromEnv = process.env.CHROMIUM_PATH;
-  if (fromEnv) {
-    if (!fs.existsSync(fromEnv)) fail(`CHROMIUM_PATH points at ${fromEnv}, which does not exist.`);
-    return fromEnv;
+  try {
+    return findChrome();
+  } catch (e) {
+    return fail((e as Error).message);
   }
-  const local = process.env.LOCALAPPDATA ?? "";
-  const candidates =
-    process.platform === "win32"
-      ? [
-          "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-          "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-          path.join(local, "Google", "Chrome", "Application", "chrome.exe"),
-        ]
-      : process.platform === "darwin"
-        ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
-        : ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
-  const found = candidates.find((c) => fs.existsSync(c));
-  if (!found) fail("No Chrome found. Install Chrome or set CHROMIUM_PATH to a Chrome or Chromium program. Nothing is downloaded.");
-  return found;
 }
 
 function portInUse(port: number): Promise<boolean> {
@@ -193,6 +180,7 @@ async function main() {
     AUTH_SECRET: authSecret,
     ...TEST_FIELD_KEYS,
     HELP_CENTRE: "on",
+    DEMO_SIGN_IN: "", // never photograph the demo accounts, even if the developer's .env shows them
     PORT: String(PORT),
     NEXT_TELEMETRY_DISABLED: "1",
   };
