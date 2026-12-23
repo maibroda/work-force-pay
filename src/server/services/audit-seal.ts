@@ -223,12 +223,19 @@ export async function setAuditAlertRecipients(ctx: Ctx, raw: z.input<typeof audi
   }
   const before = await getHrPolicy(ctx.orgId);
   await db.hrPolicy.update({ where: { organizationId: ctx.orgId }, data: { auditAlertEmails: emails, auditAlertIncludeEveryone: v.includeEveryone } });
+  // Counts, not addresses (docs/plans/audit-alert-recipients-no-addresses.md). Who is told about tampering is a control, so the entry still shows that it changed and in which direction.
+  const previous = before.auditAlertEmails ?? [];
+  const added = emails.filter((e) => !previous.includes(e)).length;
+  const removed = previous.filter((e) => !emails.includes(e)).length;
+  const changed: string[] = [];
+  if (added || removed) changed.push("extraEmails");
+  if (before.auditAlertIncludeEveryone !== v.includeEveryone) changed.push("includeEveryone");
   await logAudit(ctx, {
     action: "AUDIT_ALERT_RECIPIENTS_CHANGE",
     entity: "HrPolicy",
     entityId: before.id,
-    oldValue: { extraEmails: before.auditAlertEmails ?? [], includeEveryone: before.auditAlertIncludeEveryone },
-    newValue: { extraEmails: emails, includeEveryone: v.includeEveryone },
+    oldValue: { extraCount: previous.length, includeEveryone: before.auditAlertIncludeEveryone },
+    newValue: { extraCount: emails.length, added, removed, includeEveryone: v.includeEveryone, changed },
   });
   return { extraEmails: emails, includeEveryone: v.includeEveryone };
 }

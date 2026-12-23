@@ -88,8 +88,26 @@ describe("who is told about the audit log", () => {
     expect(await db.auditLog.count({ where: { organizationId: w.org, action: "AUDIT_ALERT_RECIPIENTS_CHANGE" } })).toBe(0);
     await setAuditAlertRecipients(w.founder, { extraEmails: ["a@firm.test"], includeEveryone: false });
     const entry = await db.auditLog.findFirstOrThrow({ where: { organizationId: w.org, action: "AUDIT_ALERT_RECIPIENTS_CHANGE" } });
-    expect(entry.newValue).toMatchObject({ extraEmails: ["a@firm.test"], includeEveryone: false });
-    expect(entry.oldValue).toMatchObject({ extraEmails: [], includeEveryone: true });
+    expect(entry.oldValue).toEqual({ extraCount: 0, includeEveryone: true });
+    expect(entry.newValue).toEqual({ extraCount: 1, added: 1, removed: 0, includeEveryone: false, changed: ["extraEmails", "includeEveryone"] });
+    expect(JSON.stringify([entry.oldValue, entry.newValue])).not.toContain("@");
+  });
+
+  it("shows an address being added and taken away by count, never by address", async () => {
+    const w = await world();
+    await setAuditAlertRecipients(w.founder, { extraEmails: ["qq.leaver@firm.test"], includeEveryone: true });
+    await setAuditAlertRecipients(w.founder, { extraEmails: [], includeEveryone: true });
+    const entries = await db.auditLog.findMany({ where: { organizationId: w.org, action: "AUDIT_ALERT_RECIPIENTS_CHANGE" }, orderBy: { createdAt: "asc" } });
+    expect(entries).toHaveLength(2);
+    expect(JSON.stringify(entries.map((e) => [e.oldValue, e.newValue]))).not.toContain("qq.leaver");
+    expect(entries[1].newValue).toEqual({ extraCount: 0, added: 0, removed: 1, includeEveryone: true, changed: ["extraEmails"] });
+  });
+
+  it("records a change of the switch alone: that is how someone stops being told", async () => {
+    const w = await world();
+    await setAuditAlertRecipients(w.founder, { extraEmails: [], includeEveryone: false });
+    const entry = await db.auditLog.findFirstOrThrow({ where: { organizationId: w.org, action: "AUDIT_ALERT_RECIPIENTS_CHANGE" } });
+    expect(entry.newValue).toEqual({ extraCount: 0, added: 0, removed: 0, includeEveryone: false, changed: ["includeEveryone"] });
   });
 
   it("is each organization's own: one organization's list is never used for, or shown to, another", async () => {
