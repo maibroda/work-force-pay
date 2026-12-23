@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch go-live-field-key (not yet merged, NO migration): the go-live guide and the Launch Checklist now ask for the field-encryption key
+## Branch restore-key-check (not yet merged, NO migration): the restore check and the Launch Checklist prove that the encryption key opens what is stored (docs/plans/restore-proves-the-key.md)
+
+**What changed for you.** `npm run db:restore-check` now opens every company's stored key, and a sample of the sealed bank, tax, pension and national ID numbers, in the restored copy. It fails if the key in hand does not open them, so a wrong offline copy shows up in a rehearsal and not after a disaster. The Launch Checklist's key item is no longer done when the server's key does not open the company keys already stored. Nothing opened is printed or kept. No migration, and nothing is written to any database.
+
+## Merged in #447 (branch go-live-field-key, NO migration): the go-live guide and the Launch Checklist now ask for the field-encryption key
 
 **What changed for you.** The guide listed the other secrets but not `FIELD_MASTER_KEY_V1`, which unlocks stored bank account numbers, tax IDs and pension PINs. It is now in the settings table, with how to keep it, and the backup section says a restore needs the key as well as the backup file. The Launch Checklist has a new item that is not done while the key is missing, badly formed, or the published test key. It cannot tell whether a second copy is kept, or whether the key matches data already sealed. No migration, and no database was touched.
 

@@ -7,6 +7,8 @@
  * confirmed by a bureau manager with a note saying what they did, and the date.
  */
 
+import type { KeyCheck } from "@/lib/data-key-check";
+
 export type CheckStatus = "DONE" | "TODO" | "ATTENTION";
 export type CheckResult = { status: CheckStatus; evidence: string[] };
 
@@ -112,8 +114,11 @@ export function checkAuditSeal(env: Env, runs: readonly JobRunRow[], now: Date):
 
 // ─────────────────────────────── The field-encryption key ───────────────────────────────
 
-/** Whether the server has the key that protects bank, tax and pension numbers, in the form the app will accept (field-keys.ts reads it the same way). It never repeats the key. */
-export function checkFieldKey(env: Env): CheckResult {
+/**
+ * Whether the server has the key that protects bank, tax and pension numbers, in the form the app will accept (field-keys.ts reads it the same way), and whether it opens the company keys
+ * already stored (`stored`, from data-key-check.ts). It never repeats the key.
+ */
+export function checkFieldKey(env: Env, stored?: KeyCheck): CheckResult {
   const todo = (why: string): CheckResult => ({ status: "TODO", evidence: [why] });
   const version = Number(env.FIELD_MASTER_KEY_CURRENT ?? "1");
   if (!Number.isInteger(version) || version < 1) return todo("FIELD_MASTER_KEY_CURRENT must be a whole number from 1.");
@@ -123,7 +128,12 @@ export function checkFieldKey(env: Env): CheckResult {
   // the example file's text, and the test key that is published with the code: anyone can read them
   if (/change-me|ci-only|example|test-field/i.test(`${raw} ${Buffer.from(raw, "base64").toString("latin1")}`)) return todo(`${name} is a placeholder or test key that anyone can read; generate a fresh random one.`);
   if (Buffer.from(raw, "base64").length !== 32) return todo(`${name} is not 32 random bytes in base64, so the app will refuse it.`);
-  return { status: "DONE", evidence: [`A key is set (version ${version}). The app cannot tell whether a second copy is kept offline: without one, losing this key loses those numbers for good.`] };
+  if (stored && stored.opened < stored.keys) {
+    const why = `The key on this server opens ${stored.opened} of ${stored.keys} company ${stored.keys === 1 ? "key" : "keys"} already stored. It is not the key the data was sealed with, so those numbers cannot be read.`;
+    return { status: "TODO", evidence: [why, ...stored.missing.map((v) => `FIELD_MASTER_KEY_V${v} is needed by keys already stored and is not set.`)] };
+  }
+  const tested = !stored ? [] : stored.keys ? [`It opens all ${stored.keys} company ${stored.keys === 1 ? "key" : "keys"} stored so far.`] : ["No company has sealed anything yet, so the key has not yet been tested against stored data."];
+  return { status: "DONE", evidence: [`A key is set (version ${version}). The app cannot tell whether a second copy is kept offline: without one, losing this key loses those numbers for good.`, ...tested] };
 }
 
 // ─────────────────────────────── The scheduler ───────────────────────────────

@@ -8,6 +8,7 @@ import { sendEmail } from "@/lib/email";
 import { enableBureau, onboardClient } from "@/server/services/bureau";
 import { confirmLaunchCheck, launchChecklist, launchProgress, sendTestEmail, withdrawLaunchCheck } from "@/server/services/launch-readiness";
 import { recordJob } from "@/server/services/job-runs";
+import { clearKeyCache, dataKeys } from "@/server/services/field-keys";
 import { createMinimumWageRule, proposeRelease, publishRelease, verifyRelease } from "@/server/services/rule-library";
 import { isolatedOrg, uid } from "../helpers";
 
@@ -128,6 +129,25 @@ describe("what the app can see for itself", () => {
     expect((await item(w, "SECRETS")).status).toBe("DONE");
     expect((await item(w, "FIELD_KEY", {})).status).toBe("TODO");
     expect((await item(w, "FIELD_KEY")).status).toBe("DONE");
+  });
+
+  it("does not call the key done when it does not open what a company has already sealed", async () => {
+    const w = await world();
+    const was = process.env.FIELD_MASTER_KEY_V1;
+    process.env.FIELD_MASTER_KEY_V1 = GOOD_ENV.FIELD_MASTER_KEY_V1;
+    clearKeyCache();
+    try {
+      await dataKeys(w.client.id); // the client's key, made under the key the server holds
+    } finally {
+      process.env.FIELD_MASTER_KEY_V1 = was;
+      clearKeyCache();
+    }
+    const right = await item(w, "FIELD_KEY");
+    expect(right.status).toBe("DONE");
+    expect(right.evidence.join(" ")).toMatch(/opens all 1 company key/);
+    const wrong = await item(w, "FIELD_KEY", { ...GOOD_ENV, FIELD_MASTER_KEY_V1: Buffer.from("another-synthetic-key-0123456789").toString("base64") });
+    expect(wrong.status).toBe("TODO");
+    expect(wrong.evidence.join(" ")).toMatch(/opens 0 of 1 company key/);
   });
 
   it("sees the scheduler once a job has been called, and a failing one", async () => {

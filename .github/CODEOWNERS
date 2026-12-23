@@ -94,3 +94,9 @@
 # ── Golden tests and the engine baseline ──
 /tests/golden/                             @maibroda @developeraideehem
 /tests/characterization/                   @maibroda @developeraideehem
+# Field encryption: the keys that open bank, tax and pension numbers
+/src/lib/field-crypto.ts                    @maibroda @developeraideehem
+/src/lib/data-key-check.ts                  @maibroda @developeraideehem
+/src/server/services/field-keys.ts          @maibroda @developeraideehem
+/tests/unit/data-key-check.test.ts          @maibroda @developeraideehem
+/tests/integration/restore-key-check.test.ts @maibroda @developeraideehem
