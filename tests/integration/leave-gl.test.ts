@@ -166,7 +166,7 @@ describe("annual leave", () => {
     const visible = await listLeave(sup);
     expect(visible.find((x) => x.id === r.id)).toBeUndefined();
     // HR can decide it instead
-    const ok = await decideLeave(hr, r.id, "APPROVED");
+    const ok = await decideLeave(await ctxFor("COMPANY_ADMIN"), r.id, "APPROVED");
     expect(ok.request.status).toBe("APPROVED");
     await cancelLeave(hr, r.id);
     expect(due.length).toBeGreaterThan(0);

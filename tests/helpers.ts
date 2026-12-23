@@ -69,3 +69,6 @@ export async function explainVariances(ctx: Ctx, runId: string) {
   const open = await db.payrollValidationIssue.findMany({ where: { runId, requiresExplanation: true, explanation: null, overridden: false } });
   for (const i of open) await explainIssue(ctx, i.id, "Test: movement reviewed and accepted.");
 }
+
+/** A different person with the same role and company: whoever enters something cannot also approve it (docs/plans/self-approval-guard.md). */
+export const another = (c: Ctx): Ctx => ({ ...c, userId: `${c.userId}-second`, name: `${c.name} (second)` });

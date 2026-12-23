@@ -30,3 +30,11 @@ export function secondPerson(x: {
   if (bad) return { ok: false, error: `You ${x.did} and you are the only person who can sign it off: ${bad.charAt(0).toLowerCase()}${bad.slice(1)}` };
   return { ok: true, singleHolder: true };
 }
+
+/** Was this record entered by this person? By account; for a record entered before accounts were kept, by name, as attendance approval does. */
+export function enteredBy(me: { userId: string; name: string }, makerUserId: string | null, makerName: string | null): boolean {
+  return makerUserId ? makerUserId === me.userId : !!makerName && makerName === me.name;
+}
+
+/** An approve button on a person's own entry: not theirs, theirs but another person can approve it, or theirs and they are the only one who can (a reason is asked for). */
+export type OwnEntry = "no" | "blocked" | "reason";

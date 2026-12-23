@@ -7,6 +7,7 @@ import { leaveEligibility, workingDatesBetween, type LeaveCycle } from "@/lib/le
 import { hourlyLeaveDates, hourlyLeaveNotice } from "@/lib/payroll/hourly-leave";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { assertMayApproveEntry } from "./own-entry";
 import { assertPeriodEditable, deploymentOn } from "./operations";
 import { attendanceGuard } from "./attendance-lock";
 import { approvalSettings, LEAVE_APPROVER, snapshot, startStatus, writeRevisions } from "./attendance-history";
@@ -227,7 +228,7 @@ export async function applyForLeave(ctx: Ctx, raw: z.input<typeof applySchema>) 
       const clash = await tx.leaveRequest.findFirst({ where: { organizationId: ctx.orgId, employeeId: emp.id, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: end }, endDate: { gte: start } } });
       if (clash) throw new BusinessError(`These dates overlap an existing ${clash.status.toLowerCase()} leave request (${fmtDate(clash.startDate)} – ${fmtDate(clash.endDate)}).`);
       const unpaidReq = await tx.leaveRequest.create({
-        data: { organizationId: ctx.orgId, employeeId: emp.id, cycleStart: start, cycleEnd: end, startDate: start, endDate: end, workingDays: days, unpaid: true, reason: v.reason?.trim() || null, requestedBy: ctx.name },
+        data: { organizationId: ctx.orgId, employeeId: emp.id, cycleStart: start, cycleEnd: end, startDate: start, endDate: end, workingDays: days, unpaid: true, reason: v.reason?.trim() || null, requestedBy: ctx.name, requestedByUserId: ctx.userId },
       });
       await logAudit(ctx, { action: "LEAVE_REQUEST", entity: "LeaveRequest", entityId: unpaidReq.id, newValue: { employee: emp.employeeNumber, from: iso(start), to: iso(end), workingDays: days, unpaid: true } }, tx);
       return unpaidReq;
@@ -271,6 +272,7 @@ export async function applyForLeave(ctx: Ctx, raw: z.input<typeof applySchema>) 
         workingDays: days,
         reason: v.reason?.trim() || null,
         requestedBy: ctx.name,
+        requestedByUserId: ctx.userId,
       },
     });
     await logAudit(
@@ -309,13 +311,29 @@ function assertCanDecide(ctx: Ctx, req: Awaited<ReturnType<typeof loadRequest>>)
 
 const marker = (id: string) => `Annual leave (request ${id})`;
 
-export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "REJECTED", note?: string) {
+/**
+ * Leave entered for somebody else is approved by a different person. Who else could: a holder of both leave rights (HR and company administrators), or the guard's own supervisor, who
+ * may decide this one request without holding the right to manage leave.
+ */
+async function assertMayApproveLeave(ctx: Ctx, req: Awaited<ReturnType<typeof loadRequest>>, reason: string | undefined) {
+  const supervisorId = req.employee.currentBeat?.supervisorId;
+  const user =
+    supervisorId && supervisorId !== ctx.userId
+      ? await db.user.findFirst({ where: { id: supervisorId, organizationId: ctx.orgId, active: true }, select: { role: true, employeeId: true } })
+      : null;
+  const supervisor = user && user.employeeId !== req.employeeId && can(user.role, "leave.approve") ? 1 : 0;
+  return assertMayApproveEntry(ctx, { makerUserId: req.requestedByUserId, makerName: req.requestedBy, permission: ["leave.approve", "leave.manage"], reason, did: "entered this leave", extraHolders: supervisor });
+}
+
+export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "REJECTED", note?: string, opts: { reason?: string } = {}) {
   const req = await loadRequest(ctx, id);
   assertCanDecide(ctx, req);
   if (req.status !== "PENDING")
     throw new BusinessError(`This request is already ${req.status.toLowerCase()}.`);
   if (decision === "REJECTED" && (!note || note.trim().length < 3))
     throw new BusinessError("Give a reason when rejecting leave.");
+  // rejecting what you entered is allowed; approving it is not, while somebody else could
+  const second = decision === "APPROVED" ? await assertMayApproveLeave(ctx, req, opts.reason) : null;
 
   return db.$transaction(async (tx) => {
     let marked = 0;
@@ -387,6 +405,7 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
         status: decision,
         decidedBy: ctx.name,
         decidedById: ctx.userId,
+        ...second,
         decidedAt: new Date(),
         decisionNote: note?.trim() || null,
       },
@@ -403,6 +422,7 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
           to: iso(req.endDate),
           workingDays: req.workingDays,
           workRegisterDaysMarked: marked,
+          ...(second ? { approvedSingleHolder: second.approvedSingleHolder } : {}),
         },
         reason: note ?? null,
       },

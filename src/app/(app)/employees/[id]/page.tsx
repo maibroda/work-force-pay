@@ -45,6 +45,8 @@ import {
   revokeTrainingAction,
 } from "@/app/actions/hr";
 import { ActionButton } from "@/components/action-button";
+import { ApproveButton } from "@/components/approve-button";
+import { ownEntryStates } from "@/server/services/own-entry";
 import { PersonalRecordsPanel } from "@/components/personal-records-panel";
 import { ChangeRequestsPanel } from "@/components/change-requests-panel";
 import { employeeCompliance } from "@/server/services/training";
@@ -89,6 +91,7 @@ export default async function EmployeePage({
   const hrView = can(ctx.role, "hr.view");
   const hrManage = can(ctx.role, "hr.manage");
   const hrApprove = can(ctx.role, "hr.approve");
+  const ownExit = await ownEntryStates(ctx, "hr.approve");
   const discManage = can(ctx.role, "discipline.manage"); // sanctions need this too; a commendation needs only HR access
   // governance step 2b: the person who raised a sanction does not also approve it, unless nobody else could (then they give a reason)
   const approveOthers = hrApprove && discManage ? await otherHolders(ctx, ["hr.approve", "discipline.manage"]) : 1;
@@ -392,12 +395,6 @@ export default async function EmployeePage({
                     { name: "effectiveDate", label: "Effective date", type: "date", required: true },
                     { name: "endDate", label: "End date (temporary/relief)", type: "date" },
                     { name: "reason", label: "Reason", required: true, span: 2 },
-                    {
-                      name: "approve",
-                      label: "Approve immediately",
-                      type: "checkbox",
-                      defaultValue: can(ctx.role, "movement.approve"),
-                    },
                   ]}
                   action={createMovementAction}
                   submitLabel="Save movement"
@@ -986,9 +983,9 @@ export default async function EmployeePage({
                       </Link>
                       {hrApprove && x.status === "PENDING" && (
                         <div className="flex gap-1">
-                          <ActionButton action={approveExitAction.bind(null, x.id)} variant="success">
+                          <ApproveButton own={ownExit(x.initiatedByUserId, x.initiatedBy)} action={approveExitAction.bind(null, x.id)}>
                             Approve
-                          </ActionButton>
+                          </ApproveButton>
                           <ActionButton
                             action={rejectExitAction.bind(null, x.id)}
                             reason

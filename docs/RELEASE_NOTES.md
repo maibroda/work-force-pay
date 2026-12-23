@@ -2,6 +2,18 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch self-approval-guard (not yet merged, migration `20270226090000_own_entry_guard`): nobody approves what they entered (plan docs/plans/self-approval-guard.md)
+
+**What changed for you.** Overtime, deductions, other earnings, arrears, staff movements, staff exits and leave entered for somebody else are now approved by a different person from the one who entered them.
+
+- **If you are the only person who could approve**, you are asked for a written reason (20 characters or more) and the record is flagged, as for sanctions.
+- **Staff movements:** the "Approve immediately" box is gone. Every move is raised by one person and approved by another. **Accept as relief** on a location exception now raises the move and leaves the exception open until somebody else approves it.
+- **The bell** no longer offers you your own items, unless you are the only person who could approve them.
+- **Items waiting from before** hold only a name, so the name is compared. Older other earnings hold no maker at all and are approved as before.
+- **The database** also refuses a record whose approver is the account that entered it, unless it is flagged.
+- **The employee's data copy** shows the sole approver's reason on movements, exits and leave. When a person's data is erased, the written reason is cleared; the flag stays.
+- **Database:** new empty columns and one check on each of seven tables; no existing row is rewritten. `down.sql` removes them and refuses while any flagged approval exists. **Dependencies:** none new.
+
 ## Branch approval-inbox (not yet merged, NO migration): a bell for approvals waiting for you (plan docs/plans/approval-inbox.md)
 
 **What changed for you.** A bell at the top of every page shows how many things are waiting for your decision, and lists them with a Review link. The number is checked every 30 seconds. The dashboard card "What needs you" now covers the same queues (payroll, finance, HR, operations, bureau and settings), not five.

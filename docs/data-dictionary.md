@@ -1683,6 +1683,10 @@ Offboarding / exit management — maker/checker like StaffMovement. Approval set
 | exitInterviewDate | DateTime |  |  |
 | exitInterviewNotes | String |  |  |
 | exitInterviewBy | String |  |  |
+| initiatedByUserId | String |  |  |
+| approvedByUserId | String |  |  |
+| approvedSingleHolder | Boolean |  |  |
+| approvedSingleReason | String |  |  |
 | createdAt | DateTime |  |  |
 | tasks | → ExitTask[] |  |  |
 | settlement | → ExitSettlement |  |  |
@@ -2718,6 +2722,10 @@ A proposed personal monthly gross for an employee (HR or payroll proposes; the p
 | approvedBy | String |  |  |
 | status | ApprovalStatus |  |  |
 | remarks | String |  |  |
+| requestedByUserId | String |  |  |
+| approvedByUserId | String |  |  |
+| approvedSingleHolder | Boolean |  |  |
+| approvedSingleReason | String |  |  |
 | createdAt | DateTime |  |  |
 
 ### WorkRegister
@@ -3070,6 +3078,10 @@ Split of every payroll record by client / contract / beat — powers client & be
 | source | EntrySource |  |  |
 | status | ApprovalStatus |  |  |
 | createdBy | String | yes |  |
+| createdByUserId | String |  |  |
+| approvedByUserId | String |  |  |
+| approvedSingleHolder | Boolean |  |  |
+| approvedSingleReason | String |  |  |
 | createdAt | DateTime |  |  |
 
 ### Arrears
@@ -3100,6 +3112,10 @@ Split of every payroll record by client / contract / beat — powers client & be
 | processedPeriodId | String |  |  |
 | processedPeriod | → PayrollPeriod |  |  |
 | processedRunId | String |  |  |
+| requestedByUserId | String |  |  |
+| approvedByUserId | String |  |  |
+| approvedSingleHolder | Boolean |  |  |
+| approvedSingleReason | String |  |  |
 | createdAt | DateTime |  |  |
 
 ### Deduction
@@ -3121,6 +3137,10 @@ Split of every payroll record by client / contract / beat — powers client & be
 | requestedBy | String | yes |  |
 | approvedBy | String |  |  |
 | status | ApprovalStatus |  |  |
+| requestedByUserId | String |  |  |
+| approvedByUserId | String |  |  |
+| approvedSingleHolder | Boolean |  |  |
+| approvedSingleReason | String |  |  |
 | createdAt | DateTime |  |  |
 
 ### RecurringDeductionRule
@@ -3167,6 +3187,11 @@ Recurring payroll deductions applied automatically on every REGULAR run — dist
 | reason | String | yes |  |
 | approvedBy | String |  |  |
 | status | ApprovalStatus |  |  |
+| createdBy | String |  |  |
+| createdByUserId | String |  |  |
+| approvedByUserId | String |  |  |
+| approvedSingleHolder | Boolean |  |  |
+| approvedSingleReason | String |  |  |
 | createdAt | DateTime |  |  |
 
 ### TaxRule
@@ -3955,6 +3980,9 @@ One policy per organization. Defaults: 10 working days a year, due after 12 mont
 | decidedById | String |  |  |
 | decidedAt | DateTime |  |  |
 | decisionNote | String |  |  |
+| requestedByUserId | String |  |  |
+| approvedSingleHolder | Boolean |  |  |
+| approvedSingleReason | String |  |  |
 | createdAt | DateTime |  |  |
 | updatedAt | DateTime |  |  |
 

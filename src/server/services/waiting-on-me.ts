@@ -1,5 +1,6 @@
 import type { Ctx } from "@/lib/auth/context";
 import { canCtx } from "@/lib/hr-functions";
+import type { Permission } from "@/lib/auth/permissions";
 import { pageAllowed } from "@/lib/entitlements/guard";
 import { mayDecideOwnRate } from "@/lib/tax-engine";
 import { newestFirst, queuesFor, shown, toItem, type InboxEntry, type QueueDef, type QueueKey, type WaitingItem } from "@/lib/waiting";
@@ -45,6 +46,20 @@ async function found<T>(count: PromiseLike<number>, take: number, list: (take: n
 const notBy = <F extends string>(field: F, me: string) => ({ OR: [{ [field]: null }, { [field]: { not: me } }] }) as { OR: Array<Record<F, null> | Record<F, { not: string }>> };
 /** "Not about my own record". */
 const notAboutMe = (ctx: Ctx) => (ctx.employeeId ? { employeeId: { not: ctx.employeeId } } : {});
+
+/**
+ * "Not entered by me" for the records that keep the maker's account, and the name for older rows (second-person.ts, enteredBy). Own entries are listed only for the sole person who could approve
+ * them (own-entry.ts, assertMayApproveEntry), so this asks who else holds the right.
+ */
+async function notEnteredByMe(ctx: Ctx, permission: Permission | Permission[], userField: string, nameField: string) {
+  if ((await otherHolders(ctx, permission)) === 0) return {};
+  return { AND: [{ OR: [{ [userField]: { not: ctx.userId } }, { [userField]: null, OR: [{ [nameField]: null }, { [nameField]: { not: ctx.name } }] }] }] };
+}
+/** The same for a name column that cannot be empty: the database refuses an "is empty" question about it. */
+async function notEnteredByMeNamed(ctx: Ctx, permission: Permission | Permission[], userField: string, nameField: string) {
+  if ((await otherHolders(ctx, permission)) === 0) return {};
+  return { AND: [{ OR: [{ [userField]: { not: ctx.userId } }, { [userField]: null, [nameField]: { not: ctx.name } }] }] };
+}
 
 const at = (d: Date | null | undefined) => d?.toISOString() ?? null;
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -124,21 +139,21 @@ const SOURCES: Record<QueueKey, Source> = {
     );
   },
 
-  // inputs.ts, approveOvertime / approveDeduction / approveOtherEarning / approveArrears: these records keep no maker's user id, and the decision refuses nobody for having raised them
-  OVERTIME(ctx, take, q) {
-    const where = { organizationId: ctx.orgId, status: "PENDING" as const };
+  // inputs.ts, approveOvertime / approveDeduction / approveOtherEarning / approveArrears: not what you entered, unless you are the only person who could approve it
+  async OVERTIME(ctx, take, q) {
+    const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...(await notEnteredByMeNamed(ctx, "payroll.inputs.approve", "createdByUserId", "createdBy")) };
     return found(db.overtime.count({ where }), take, (n) => db.overtime.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, r.createdBy, `Worked ${ymd(r.date)}`));
   },
-  DEDUCTIONS(ctx, take, q) {
-    const where = { organizationId: ctx.orgId, status: "PENDING" as const };
+  async DEDUCTIONS(ctx, take, q) {
+    const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...(await notEnteredByMeNamed(ctx, "payroll.inputs.approve", "requestedByUserId", "requestedBy")) };
     return found(db.deduction.count({ where }), take, (n) => db.deduction.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, r.requestedBy));
   },
-  OTHER_EARNINGS(ctx, take, q) {
-    const where = { organizationId: ctx.orgId, status: "PENDING" as const };
-    return found(db.otherEarning.count({ where }), take, (n) => db.otherEarning.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, null));
+  async OTHER_EARNINGS(ctx, take, q) {
+    const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...(await notEnteredByMe(ctx, "payroll.inputs.approve", "createdByUserId", "createdBy")) };
+    return found(db.otherEarning.count({ where }), take, (n) => db.otherEarning.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, r.createdBy));
   },
-  ARREARS(ctx, take, q) {
-    const where = { organizationId: ctx.orgId, status: "PENDING" as const };
+  async ARREARS(ctx, take, q) {
+    const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...(await notEnteredByMeNamed(ctx, "payroll.inputs.approve", "requestedByUserId", "requestedBy")) };
     return found(db.arrears.count({ where }), take, (n) => db.arrears.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, r.requestedBy));
   },
 
@@ -235,9 +250,15 @@ const SOURCES: Record<QueueKey, Source> = {
     return found(db.billingRule.count({ where }), take, (n) => db.billingRule.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, r.requestedBy, `From ${ymd(r.effectiveFrom)}`));
   },
 
-  // leave.ts, assertCanDecide: never your own; a supervisor only for their own site
-  LEAVE(ctx, take, q) {
-    const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...notAboutMe(ctx), ...(ctx.role === "SUPERVISOR" ? { employee: { currentBeat: { supervisorId: ctx.userId } } } : {}) };
+  // leave.ts, assertCanDecide and assertMayApproveLeave: never your own; a supervisor only for their own site; not what you entered, unless nobody else could approve it, and a guard with
+  // another supervisor has somebody who could
+  async LEAVE(ctx, take, q) {
+    const notMine = [{ requestedByUserId: { not: ctx.userId } }, { requestedByUserId: null, requestedBy: { not: ctx.name } }];
+    const alone = (await otherHolders(ctx, ["leave.approve", "leave.manage"])) === 0;
+    const supervisors = alone ? await db.user.findMany({ where: { organizationId: ctx.orgId, active: true, role: "SUPERVISOR", id: { not: ctx.userId } }, select: { id: true } }) : [];
+    const unsupervised = { employee: { OR: [{ currentBeatId: null }, { currentBeat: { supervisorId: null } }, { currentBeat: { supervisorId: { notIn: supervisors.map((s) => s.id) } } }] } };
+    const offered = !alone ? { AND: [{ OR: notMine }] } : supervisors.length ? { AND: [{ OR: [...notMine, unsupervised] }] } : {};
+    const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...notAboutMe(ctx), ...(ctx.role === "SUPERVISOR" ? { employee: { currentBeat: { supervisorId: ctx.userId } } } : {}), ...offered };
     return found(db.leaveRequest.count({ where }), take, (n) => db.leaveRequest.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, r.requestedBy, span(r.startDate, r.endDate)));
   },
 
@@ -247,9 +268,9 @@ const SOURCES: Record<QueueKey, Source> = {
     return { count, entries: rows.map((r) => item(r.id, q.href, r.createdAt, r.recordedBy)) };
   },
 
-  // hr.ts, approveExit
-  EXITS(ctx, take, q) {
-    const where = { organizationId: ctx.orgId, status: "PENDING" as const };
+  // hr.ts, approveExit: not what you started, unless you are the only person who could approve it
+  async EXITS(ctx, take, q) {
+    const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...(await notEnteredByMeNamed(ctx, "hr.approve", "initiatedByUserId", "initiatedBy")) };
     return found(db.exitRecord.count({ where }), take, (n) => db.exitRecord.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, `${q.href}/${r.id}`, r.createdAt, r.initiatedBy, `Last day ${ymd(r.lastWorkingDate)}`));
   },
 
@@ -396,9 +417,9 @@ const SOURCES: Record<QueueKey, Source> = {
     return found(db.timeEntry.count({ where }), take, (n) => db.timeEntry.findMany({ where, orderBy: { submittedAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.submittedAt ?? r.createdAt, r.capturedBy, `Worked ${ymd(r.clockIn)}`));
   },
 
-  // operations.ts, approveMovement
-  MOVEMENTS(ctx, take, q) {
-    const where = { organizationId: ctx.orgId, status: "PENDING" as const };
+  // operations.ts, approveMovement: not what you raised, unless you are the only person who could approve it
+  async MOVEMENTS(ctx, take, q) {
+    const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...(await notEnteredByMeNamed(ctx, "movement.approve", "requestedByUserId", "requestedBy")) };
     return found(db.staffMovement.count({ where }), take, (n) => db.staffMovement.findMany({ where, orderBy: { createdAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, r.requestedBy, `From ${ymd(r.effectiveDate)}`));
   },
 

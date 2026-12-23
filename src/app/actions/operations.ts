@@ -19,22 +19,17 @@ export async function createMovementAction(v: V) {
   return act(
     "operations.manage",
     async (ctx) => {
-      await svc.createMovement(ctx, {
-        ...(v as Record<string, unknown>),
-        approve: v.approve === true || v.approve === "true",
-      } as never);
-      return {
-        message: v.approve ? "Movement approved — deployments updated." : "Movement submitted for approval.",
-      };
+      await svc.createMovement(ctx, v as never);
+      return { message: "Movement submitted for approval. A different person approves it." };
     },
     ["/operations", "/employees", "/beats"],
   );
 }
-export async function approveMovementAction(id: string) {
+export async function approveMovementAction(id: string, reason?: string) {
   return act(
     "movement.approve",
     async (ctx) => {
-      await svc.approveMovement(ctx, id);
+      await svc.approveMovement(ctx, id, { reason });
       return { message: "Movement approved." };
     },
     ["/operations"],
@@ -123,7 +118,7 @@ export async function resolveMismatchAction(id: string, action: string, note?: s
     "operations.manage",
     async (ctx) => {
       await svc.resolveMismatch(ctx, { workRegisterId: id, action: action as never, note: note ?? "" });
-      return { message: "Location exception resolved. Recalculate payroll to clear the validation error." };
+      return { message: action === "ACCEPT_AS_RELIEF" ? "Relief raised. A different person approves it under Staff movements; the exception stays open until then." : "Location exception resolved. Recalculate payroll to clear the validation error." };
     },
     ["/operations", "/payroll"],
   );

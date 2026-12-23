@@ -4,9 +4,9 @@ import { can, type Role } from "@/lib/auth/permissions";
 
 import { createEmployee } from "@/server/services/employees";
 import { attritionReport } from "@/server/services/attrition";
-import { createMovement } from "@/server/services/operations";
+import { approveMovement, createMovement } from "@/server/services/operations";
 import { retentionReport } from "@/server/services/hire-retention";
-import { isolatedOrg, uid } from "../helpers";
+import { another, isolatedOrg, uid } from "../helpers";
 
 /**
  * HR analytics, PIECE A3 (the founder's choices of 2026-12-03): turnover and retention on top of the Attrition report. New-hire retention by start-month cohort (30, 60, 90, 180 and 365 days),
@@ -204,7 +204,8 @@ describe("a transfer is never an exit", () => {
     const beforeAttrition = await attritionReport(ops, "2026-10-01", "2026-10-31");
     expect(beforeRetention.totals).toEqual({ leavers: 0, moved: 0 });
 
-    const mv = await createMovement(ops, { employeeId: emp.id, toBeatId: s.one.id, movementType: "LOCATION_TRANSFER", movementDate: "2026-10-05", effectiveDate: "2026-10-05", reason: "Test move", approve: true });
+    const raised = await createMovement(ops, { employeeId: emp.id, toBeatId: s.one.id, movementType: "LOCATION_TRANSFER", movementDate: "2026-10-05", effectiveDate: "2026-10-05", reason: "Test move" });
+    const mv = await approveMovement(another(ops), raised.id);
     expect(mv.status).toBe("APPROVED");
 
     const after = await db.employee.findUniqueOrThrow({ where: { id: emp.id } });

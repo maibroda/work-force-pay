@@ -75,6 +75,15 @@ export async function anonymizeEmployee(tx: Tx, orgId: string, employeeId: strin
   counts.caseNotes = caseIds.length ? (await tx.relationsCaseNote.updateMany({ where: { caseId: { in: caseIds } }, data: { note: REMOVED } })).count : 0;
   counts.letters = (await tx.generatedLetter.updateMany({ where, data: { recipientName: REMOVED, subject: REMOVED, body: REMOVED } })).count;
   counts.exits = (await tx.exitRecord.updateMany({ where, data: { reason: REMOVED, remarks: null, exitInterviewNotes: null } })).count;
+  // the written reason of a sole approver goes too (docs/plans/self-approval-guard.md); the flag that there was one stays
+  const flagged = { where: { ...where, approvedSingleReason: { not: null } }, data: { approvedSingleReason: null } };
+  await tx.overtime.updateMany(flagged);
+  await tx.deduction.updateMany(flagged);
+  await tx.otherEarning.updateMany(flagged);
+  await tx.arrears.updateMany(flagged);
+  await tx.staffMovement.updateMany(flagged);
+  await tx.exitRecord.updateMany(flagged);
+  await tx.leaveRequest.updateMany(flagged);
   // the kinds of record that also have a retention run (src/server/services/retention-anonymise.ts): the same field lists, so an erasure and a run can never disagree about what "the words" are
   for (const category of ["APPRAISALS", "PROBATION", "FEEDBACK", "IMPROVEMENT_PLANS", "DISCIPLINARY", "TRAINING", "SKILLS", "SUCCESSION"] as const) {
     Object.assign(counts, await ANONYMISERS[category](tx, orgId, { employeeIds: [employeeId] }));

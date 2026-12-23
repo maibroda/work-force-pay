@@ -2608,6 +2608,11 @@ model ExitRecord {
   exitInterviewDate  DateTime?           @db.Date
   exitInterviewNotes String?
   exitInterviewBy    String?
+  // who entered and who approved, as user accounts; nobody approves what they entered unless they are the only one who could (docs/plans/self-approval-guard.md)
+  initiatedByUserId     String?
+  approvedByUserId      String?
+  approvedSingleHolder  Boolean  @default(false)
+  approvedSingleReason  String?
   createdAt          DateTime            @default(now())
 
   tasks      ExitTask[]
@@ -3874,6 +3879,11 @@ model StaffMovement {
   approvedBy     String?
   status         ApprovalStatus @default(PENDING)
   remarks        String?
+  // who entered and who approved, as user accounts; nobody approves what they entered unless they are the only one who could (docs/plans/self-approval-guard.md)
+  requestedByUserId     String?
+  approvedByUserId      String?
+  approvedSingleHolder  Boolean  @default(false)
+  approvedSingleReason  String?
   createdAt      DateTime       @default(now())
 
   @@index([organizationId, employeeId])
@@ -4286,6 +4296,11 @@ model Overtime {
   source            EntrySource    @default(CLIENT_SCHEDULE)
   status            ApprovalStatus @default(PENDING)
   createdBy         String
+  // who entered and who approved, as user accounts; nobody approves what they entered unless they are the only one who could (docs/plans/self-approval-guard.md)
+  createdByUserId       String?
+  approvedByUserId      String?
+  approvedSingleHolder  Boolean  @default(false)
+  approvedSingleReason  String?
   createdAt         DateTime       @default(now())
 
   @@index([organizationId, periodId, employeeId])
@@ -4316,6 +4331,11 @@ model Arrears {
   processedPeriodId  String?
   processedPeriod    PayrollPeriod? @relation("ArrearsProcessed", fields: [processedPeriodId], references: [id])
   processedRunId     String?
+  // who entered and who approved, as user accounts; nobody approves what they entered unless they are the only one who could (docs/plans/self-approval-guard.md)
+  requestedByUserId     String?
+  approvedByUserId      String?
+  approvedSingleHolder  Boolean  @default(false)
+  approvedSingleReason  String?
   createdAt          DateTime       @default(now())
 
   @@index([organizationId, employeeId])
@@ -4337,6 +4357,11 @@ model Deduction {
   requestedBy        String
   approvedBy         String?
   status             ApprovalStatus @default(PENDING)
+  // who entered and who approved, as user accounts; nobody approves what they entered unless they are the only one who could (docs/plans/self-approval-guard.md)
+  requestedByUserId     String?
+  approvedByUserId      String?
+  approvedSingleHolder  Boolean  @default(false)
+  approvedSingleReason  String?
   createdAt          DateTime       @default(now())
 
   @@index([organizationId, periodId])
@@ -4391,6 +4416,12 @@ model OtherEarning {
   reason         String
   approvedBy     String?
   status         ApprovalStatus @default(PENDING)
+  // who entered and who approved, as user accounts; nobody approves what they entered unless they are the only one who could (docs/plans/self-approval-guard.md)
+  createdBy             String?
+  createdByUserId       String?
+  approvedByUserId      String?
+  approvedSingleHolder  Boolean  @default(false)
+  approvedSingleReason  String?
   createdAt      DateTime       @default(now())
 }
 
@@ -5336,6 +5367,10 @@ model LeaveRequest {
   decidedById    String?
   decidedAt      DateTime?
   decisionNote   String?
+  // who entered and who approved, as user accounts; nobody approves what they entered unless they are the only one who could (docs/plans/self-approval-guard.md)
+  requestedByUserId     String?
+  approvedSingleHolder  Boolean  @default(false)
+  approvedSingleReason  String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 

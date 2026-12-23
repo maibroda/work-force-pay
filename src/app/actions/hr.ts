@@ -112,11 +112,11 @@ export async function initiateExitAction(v: V) {
     PATHS,
   );
 }
-export async function approveExitAction(id: string, remarks?: string) {
+export async function approveExitAction(id: string, reason?: string) {
   return act(
     "hr.approve",
     async (ctx) => {
-      await hr.approveExit(ctx, id, remarks);
+      await hr.approveExit(ctx, id, undefined, { reason });
       return { message: "Exit approved — employee status updated and clearance checklist created." };
     },
     PATHS,

@@ -10,9 +10,11 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { approveArrearsAction, createArrearsAction } from "@/app/actions/payroll";
 import { ApproveReject } from "../_inputs";
+import { ownEntryStates } from "@/server/services/own-entry";
 
 export default async function ArrearsPage() {
   const ctx = await requirePage("payroll.view");
+  const ownEntry = await ownEntryStates(ctx, "payroll.inputs.approve");
   const [rows, o] = await Promise.all([listArrears(ctx), options(ctx)]);
   return (
     <>
@@ -116,6 +118,7 @@ export default async function ArrearsPage() {
                     id={a.id}
                     status={a.status}
                     canApprove={can(ctx.role, "payroll.inputs.approve")}
+                    own={ownEntry(a.requestedByUserId, a.requestedBy)}
                     approve={approveArrearsAction.bind(null, a.id)}
                   />
                 </TD>

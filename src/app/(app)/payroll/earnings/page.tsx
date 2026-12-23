@@ -13,6 +13,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR, TFoot } from "@/components/ui/table";
 import { approveOtherEarningAction, createOtherEarningAction } from "@/app/actions/payroll";
 import { ApproveReject } from "../_inputs";
+import { ownEntryStates } from "@/server/services/own-entry";
 
 export default async function EarningsPage({
   searchParams,
@@ -20,6 +21,7 @@ export default async function EarningsPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const ctx = await requirePage("payroll.view");
+  const ownEntry = await ownEntryStates(ctx, "payroll.inputs.approve");
   const sp = await searchParams;
   const [run, runs, o, others] = await Promise.all([
     resolveRun(ctx, sp.runId),
@@ -138,6 +140,7 @@ export default async function EarningsPage({
                     id={x.id}
                     status={x.status}
                     canApprove={can(ctx.role, "payroll.inputs.approve")}
+                    own={ownEntry(x.createdByUserId, x.createdBy)}
                     approve={approveOtherEarningAction.bind(null, x.id)}
                   />
                 </TD>

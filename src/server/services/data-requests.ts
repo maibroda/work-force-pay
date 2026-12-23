@@ -177,7 +177,7 @@ export async function compileEmployeeData(orgId: string, employeeId: string): Pr
       title: "Where you have been posted",
       records: [
         ...deployments.map((x) => ({ kind: "posting", client: x.client.name, location: x.beat.name, shift: words(x.shift), from: dt(x.startDate), to: dt(x.endDate), status: words(x.status) })),
-        ...movements.map((m) => ({ kind: "movement", type: words(m.movementType), from: [m.fromClient?.name, m.fromBeat?.name].filter(Boolean).join(" — ") || null, to: `${m.toClient.name} — ${m.toBeat.name}`, effective: dt(m.effectiveDate), status: words(m.status), reason: m.reason })),
+        ...movements.map((m) => ({ kind: "movement", type: words(m.movementType), from: [m.fromClient?.name, m.fromBeat?.name].filter(Boolean).join(" — ") || null, to: `${m.toClient.name} — ${m.toBeat.name}`, effective: dt(m.effectiveDate), status: words(m.status), reason: m.reason, approvedBySoleHolderBecause: m.approvedSingleReason })),
       ],
     },
     attendance: {
@@ -205,7 +205,7 @@ export async function compileEmployeeData(orgId: string, employeeId: string): Pr
       })),
     },
     loans: { title: "Staff loans and advances", records: loans.map((l) => ({ loanNumber: l.loanNumber, type: words(l.type), principal: money(l.principal), instalments: l.installmentCount, instalmentAmount: money(l.installmentAmount), status: words(l.status), paidOutOn: dt(l.disbursedOn), reason: l.reason, writtenOff: money(l.writtenOffAmount) })) },
-    leave: { title: "Leave", records: leave.map((l) => ({ from: dt(l.startDate), to: dt(l.endDate), workingDays: l.workingDays, status: words(l.status), reason: l.reason })) },
+    leave: { title: "Leave", records: leave.map((l) => ({ from: dt(l.startDate), to: dt(l.endDate), workingDays: l.workingDays, status: words(l.status), reason: l.reason, approvedBySoleHolderBecause: l.approvedSingleReason })) },
     sickness: { title: "Sickness (paid sick leave)", records: sickSpells.map((x) => ({ from: dt(x.startDate), to: dt(x.endDate), workingDays: x.workingDays, status: words(x.status), certificate: x.certificateDocumentId })) },
     training: { title: "Training and certificates", records: training.map((t) => ({ course: t.courseName, provider: t.provider, certificateNumber: t.certificateNumber, issued: dt(t.issueDate), expires: dt(t.expiryDate), status: words(t.status) })) },
     documents: { title: "Documents on file (descriptions only — the files themselves are available on request)", records: documents.map((x) => ({ type: words(x.documentType), number: x.documentNumber, issued: dt(x.issueDate), expires: dt(x.expiryDate), reference: x.fileReference, notes: x.notes })) },
@@ -322,7 +322,7 @@ export async function compileEmployeeData(orgId: string, employeeId: string): Pr
     exits: {
       title: "Leaving the company",
       records: [
-        ...exits.map((x) => ({ kind: "exit", type: words(x.exitType), noticeDate: dt(x.noticeDate), lastWorkingDay: dt(x.lastWorkingDate), reason: x.reason, status: words(x.status), exitInterviewNotes: x.exitInterviewNotes })),
+        ...exits.map((x) => ({ kind: "exit", type: words(x.exitType), noticeDate: dt(x.noticeDate), lastWorkingDay: dt(x.lastWorkingDate), reason: x.reason, status: words(x.status), exitInterviewNotes: x.exitInterviewNotes, approvedBySoleHolderBecause: x.approvedSingleReason })),
         ...settlements.map((s) => ({ kind: "final settlement", number: s.settlementNumber, status: words(s.status), totalEarnings: money(s.grossEarnings), totalDeductions: money(s.totalDeductions), netSettlement: money(s.netSettlement) })),
       ],
     },

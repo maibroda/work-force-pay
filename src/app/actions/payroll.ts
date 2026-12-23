@@ -113,11 +113,11 @@ export async function createOvertimeAction(v: V) {
     ["/payroll"],
   );
 }
-export async function approveOvertimeAction(id: string, ref?: string) {
+export async function approveOvertimeAction(id: string, reason?: string) {
   return act(
     "payroll.inputs.approve",
     async (ctx) => {
-      await inp.approveOvertime(ctx, id, ref);
+      await inp.approveOvertime(ctx, id, undefined, { reason });
       return { message: "Overtime approved." };
     },
     ["/payroll"],
@@ -133,11 +133,11 @@ export async function createDeductionAction(v: V) {
     ["/payroll"],
   );
 }
-export async function approveDeductionAction(id: string) {
+export async function approveDeductionAction(id: string, reason?: string) {
   return act(
     "payroll.inputs.approve",
     async (ctx) => {
-      await inp.approveDeduction(ctx, id);
+      await inp.approveDeduction(ctx, id, { reason });
       return { message: "Deduction approved." };
     },
     ["/payroll"],
@@ -155,11 +155,11 @@ export async function createArrearsAction(v: V) {
     ["/payroll"],
   );
 }
-export async function approveArrearsAction(id: string) {
+export async function approveArrearsAction(id: string, reason?: string) {
   return act(
     "payroll.inputs.approve",
     async (ctx) => {
-      await inp.approveArrears(ctx, id);
+      await inp.approveArrears(ctx, id, { reason });
       return { message: "Arrears approved — will be included in the next payroll calculation." };
     },
     ["/payroll"],
@@ -178,11 +178,11 @@ export async function createOtherEarningAction(v: V) {
     ["/payroll"],
   );
 }
-export async function approveOtherEarningAction(id: string) {
+export async function approveOtherEarningAction(id: string, reason?: string) {
   return act(
     "payroll.inputs.approve",
     async (ctx) => {
-      await inp.approveOtherEarning(ctx, id);
+      await inp.approveOtherEarning(ctx, id, { reason });
     },
     ["/payroll"],
   );

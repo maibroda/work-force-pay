@@ -168,7 +168,7 @@ describe("exit / offboarding", () => {
       }),
     ).rejects.toThrow(/already pending/);
 
-    await approveExit(hr, exit.id);
+    await approveExit(await ctxFor("COMPANY_ADMIN"), exit.id);
     const updatedEmp = await db.employee.findUniqueOrThrow({ where: { id: emp.id } });
     expect(updatedEmp.status).toBe("RESIGNED");
     expect(updatedEmp.exitDate?.toISOString().slice(0, 10)).toBe("2027-02-28");
