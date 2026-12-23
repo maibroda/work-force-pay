@@ -3,6 +3,7 @@
  * submitted before they are done. Maker-checker itself (whoever prepared or submitted a payroll cannot approve it) lives with the
  * workflow in payroll.ts, and is backed by a database trigger.
  */
+import { findingRef } from "@/lib/audit-mask";
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { num } from "@/lib/money";
@@ -200,7 +201,7 @@ export async function explainIssue(ctx: Ctx, issueId: string, explanation: strin
     where: { id: issueId },
     data: { explanation: explanation.trim(), explainedBy: ctx.name, explainedByUserId: ctx.userId, explainedAt: new Date() },
   });
-  await logAudit(ctx, { action: "PAYROLL_VARIANCE_EXPLAIN", entity: "PayrollValidationIssue", entityId: issueId, oldValue: { message: issue.message }, reason: explanation });
+  await logAudit(ctx, { action: "PAYROLL_VARIANCE_EXPLAIN", entity: "PayrollValidationIssue", entityId: issueId, oldValue: findingRef(issue), reason: explanation });
 }
 
 /** Signs off that this payroll has been walked from the previous one. Cleared if the payroll is recalculated. */

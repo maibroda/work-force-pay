@@ -11,7 +11,11 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Only the price that was seen is approved:** if it changed since the approver opened the page, or while approving, they are asked to look again.
 - **Database:** two new columns on proposals, one check, and the sent-proposal guard now covers both; no existing row is rewritten. `down.sql` reverses it and refuses while any flagged approval exists. **Dependencies:** none new.
 
-## Branch audit-mask-personal-values (not yet merged, NO migration): personal details are masked before an audit line is written (docs/plans/audit-no-personal-values.md, Part A)
+## Branch audit-ids-not-names (not yet merged, NO migration): ids instead of names in the remaining audit lines (docs/plans/audit-no-personal-values.md, Part B)
+
+**What changed for you.** A payroll override or variance explanation now records which finding (code, severity, payroll, employee) and your reason, not the finding's message with the employee's name and figures. A generated letter no longer records who it was addressed to; guarantors released on exit and new referral partners are recorded by id; a change of sales lead owner shows user ids. Old lines are unchanged. Explain-back: docs/plans/audit-no-personal-values-explain-back.md.
+
+## Merged in #444 (branch audit-mask-personal-values, NO migration): personal details are masked before an audit line is written (docs/plans/audit-no-personal-values.md, Part A)
 
 **What changed for you.** New audit lines no longer hold account numbers in full (last four only), or anyone's email, phone, address or personal name under the usual field names; the line says which of them changed. This covers whole records handed to the log, such as a vendor or the HR policy. The audit-alert recipients line records counts and the "everyone" switch, not addresses. Next of kin and guarantor lines carry the record's id. Still to do (Part B): employee names inside payroll override and variance lines, the recipient of a generated letter, CRM owner and partner names, and guarantors released on exit. Old lines are unchanged. Explain-back: docs/plans/audit-no-personal-values-explain-back.md.
 
