@@ -14,6 +14,12 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 ## Branch bureau-price-second-person (not yet merged, migration `20270227090000_proposal_price_second_person`): a second person approves a below-target bureau price (plan docs/plans/proposal-price-second-person.md)
 
+## Branch go-live-field-key (not yet merged, NO migration): the go-live guide and the Launch Checklist now ask for the field-encryption key
+
+**What changed for you.** The guide listed the other secrets but not `FIELD_MASTER_KEY_V1`, which unlocks stored bank account numbers, tax IDs and pension PINs. It is now in the settings table, with how to keep it, and the backup section says a restore needs the key as well as the backup file. The Launch Checklist has a new item that is not done while the key is missing, badly formed, or the published test key. It cannot tell whether a second copy is kept, or whether the key matches data already sealed. No migration, and no database was touched.
+
+## Merged in #446 (branch bureau-price-second-person, migration `20270227090000_proposal_price_second_person`): a second person approves a below-target bureau price (plan docs/plans/proposal-price-second-person.md)
+
 **What changed for you.** A proposal priced below the target margin is no longer approved by the person who made it or who changed its price or terms. A different pricing owner approves it.
 
 - **If nobody else can**, the person who set the price may approve it with a written reason of 20 characters or more, and the proposal is flagged.
@@ -21,7 +27,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Only the price that was seen is approved:** if it changed since the approver opened the page, or while approving, they are asked to look again.
 - **Database:** two new columns on proposals, one check, and the sent-proposal guard now covers both; no existing row is rewritten. `down.sql` reverses it and refuses while any flagged approval exists. **Dependencies:** none new.
 
-## Branch audit-ids-not-names (not yet merged, NO migration): ids instead of names in the remaining audit lines (docs/plans/audit-no-personal-values.md, Part B)
+## Merged in #445 (branch audit-ids-not-names, NO migration): ids instead of names in the remaining audit lines (docs/plans/audit-no-personal-values.md, Part B)
 
 **What changed for you.** A payroll override or variance explanation now records which finding (code, severity, payroll, employee) and your reason, not the finding's message with the employee's name and figures. A generated letter no longer records who it was addressed to; guarantors released on exit and new referral partners are recorded by id; a change of sales lead owner shows user ids. Old lines are unchanged. Explain-back: docs/plans/audit-no-personal-values-explain-back.md.
 
