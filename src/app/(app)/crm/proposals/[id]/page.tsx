@@ -140,16 +140,19 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
           {p.status === "APPROVED" || p.approvedAt ? (
             <p className="text-sm">
               Approved by <b>{p.approvedBy}</b> on {p.approvedAt ? fmtDate(p.approvedAt) : ""}: {p.approvalNote}
+              {p.approvedSingleHolder && <span className="block text-amber-700">Approved by the only person who could: they also set this price.</span>}
             </p>
           ) : unsent ? (
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span>This price is below the target margin, so it can&apos;t be sent until the pricing owner approves it, with a reason.</span>
-              {owner ? (
-                <ActionButton action={approveBelowMarginAction.bind(null, p.id)} reason reasonPlaceholder="Why is this price acceptable?">
+              {!owner ? (
+                <span className="text-muted-foreground">Ask the pricing owner.</span>
+              ) : p.own === "blocked" ? (
+                <span className="text-muted-foreground">A different person approves this: you set the price.</span>
+              ) : (
+                <ActionButton action={approveBelowMarginAction.bind(null, p.id, Number(p.monthlyFee))} reason reasonPlaceholder={p.own === "reason" ? "Your own price: why? (20+ characters)" : "Why is this price acceptable?"}>
                   Approve this price
                 </ActionButton>
-              ) : (
-                <span className="text-muted-foreground">Ask the pricing owner.</span>
               )}
             </div>
           ) : null}
