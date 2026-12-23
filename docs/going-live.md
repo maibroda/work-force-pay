@@ -109,9 +109,18 @@ npm run db:restore-check -- backups/<the file>
 
 The second command restores the dump into a scratch database and checks it. Confirm on the checklist with the file name and date. Repeat after any change of host.
 
-**The backup alone is not enough.** It holds the sealed numbers, not the key. Restoring needs the same `FIELD_MASTER_KEY_V<n>` values too, and the restore check above does not test that. So also start the app against the restored copy with the key from your offline copy, and confirm that one employee's bank details can be read.
+**The backup alone is not enough.** It holds the sealed numbers, not the key. Restoring needs the same `FIELD_MASTER_KEY_V<n>` values too. The restore check above tests this: it opens every company's stored key, and a sample of the sealed numbers, in the restored copy, and fails if it cannot.
 
-The Launch Checklist shows whether the key is set and well formed. It cannot tell that you kept a second copy, or that it is the key your data was sealed with.
+Run on the server, that proves the server's own key. To prove the **offline copy**, set it in the terminal first, so it is not saved in your command history (PowerShell):
+
+```
+$env:FIELD_MASTER_KEY_V1 = Read-Host "Paste the key from the offline copy"
+npm run db:restore-check -- backups/<the file>
+```
+
+Then close that terminal. If more than one key version exists, set each.
+
+The Launch Checklist shows whether the key is set, well formed and opens the company keys already stored. It cannot tell that you kept a second copy.
 
 ## 7. Staff and clients
 
