@@ -1319,6 +1319,10 @@ model Proposal {
   approvedByUserId String?
   approvedAt       DateTime?
   approvalNote     String?
+  /// Accounts that made the proposal or changed its price or terms: none of them approves it below target.
+  pricedByUserIds  String[]       @default([])
+  /// Approved by someone who set the price, because nobody else could; the written reason is in approvalNote.
+  approvedSingleHolder Boolean    @default(false)
   validUntil       DateTime?      @db.Date
   sentAt           DateTime?
   sentBy           String?

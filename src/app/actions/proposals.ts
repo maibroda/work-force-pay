@@ -54,9 +54,9 @@ export async function updateProposalAction(id: string, v: V) {
   }, PATHS);
 }
 
-export async function approveBelowMarginAction(id: string, reason?: string) {
+export async function approveBelowMarginAction(id: string, seenFee: number, reason?: string) {
   return act("pricing.manage", async (ctx) => {
-    await pr.approveBelowMargin(ctx, id, reason ?? "");
+    await pr.approveBelowMargin(ctx, id, reason ?? "", Number(seenFee));
     return { message: "Approved." };
   }, PATHS);
 }
