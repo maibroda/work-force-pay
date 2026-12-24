@@ -252,7 +252,7 @@ export async function generateLetter(ctx: Ctx, raw: z.input<typeof generateSchem
         action: "LETTER_GENERATE",
         entity: built.employeeId ? "Employee" : "Candidate",
         entityId: built.employeeId ?? built.candidateId ?? null,
-        newValue: { reference: referenceNumber, type: v.type, recipient: built.recipient },
+        newValue: { reference: referenceNumber, type: v.type },
       },
       tx,
     );

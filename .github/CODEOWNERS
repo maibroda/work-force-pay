@@ -45,6 +45,7 @@
 /src/lib/second-person.ts                  @maibroda @developeraideehem
 /src/server/services/own-entry.ts          @maibroda @developeraideehem
 /src/server/services/second-person.ts      @maibroda @developeraideehem
+/src/server/services/proposals.ts          @maibroda @developeraideehem
 /prisma/migrations/20270226090000_own_entry_guard/ @maibroda @developeraideehem
 
 # ── Audit log ──
@@ -56,6 +57,9 @@
 /tests/unit/audit-mask.test.ts             @maibroda @developeraideehem
 /tests/integration/master-data-audit.test.ts @maibroda @developeraideehem
 /tests/integration/audit-no-user-email.test.ts @maibroda @developeraideehem
+/tests/integration/audit-no-personal-values.test.ts @maibroda @developeraideehem
+/tests/integration/audit-ids-not-names.test.ts @maibroda @developeraideehem
+/tests/unit/audit-personal-mask.test.ts    @maibroda @developeraideehem
 /tests/unit/audit-no-personal-email.test.ts @maibroda @developeraideehem
 /tests/audit-email-scan.ts              @maibroda @developeraideehem
 /prisma/migrations/20261030100000_audit_log_append_only/ @maibroda @developeraideehem
@@ -90,3 +94,9 @@
 # ── Golden tests and the engine baseline ──
 /tests/golden/                             @maibroda @developeraideehem
 /tests/characterization/                   @maibroda @developeraideehem
+# Field encryption: the keys that open bank, tax and pension numbers
+/src/lib/field-crypto.ts                    @maibroda @developeraideehem
+/src/lib/data-key-check.ts                  @maibroda @developeraideehem
+/src/server/services/field-keys.ts          @maibroda @developeraideehem
+/tests/unit/data-key-check.test.ts          @maibroda @developeraideehem
+/tests/integration/restore-key-check.test.ts @maibroda @developeraideehem

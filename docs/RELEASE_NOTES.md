@@ -10,6 +10,48 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - A client's own people still see only Getting started.
 
 **What has not changed.** No permission, pay, approval or database change.
+## Branch proposal-two-approvals (not yet merged, migration `20270301090000_proposal_two_approvals`): two approvals where both pricing owners set a price (plan docs/plans/proposal-price-two-approvals.md)
+
+**What changed for you.** Where every pricing owner had a hand in a below-target price, two of them now approve it, one after the other. Before, either could approve it alone with a reason although the other was there.
+
+- **After the first approval** the proposal is still a draft and cannot be sent. Saving it withdraws that approval.
+- **Unchanged:** an owner who did not set the price approves alone, and a sole owner approves with a reason of at least 20 characters, flagged.
+- **Database:** one new column on proposals; the check and the sent-proposal guard cover it. No existing row is rewritten.
+
+## Branch restore-key-check (not yet merged, NO migration): the restore check and the Launch Checklist prove that the encryption key opens what is stored (docs/plans/restore-proves-the-key.md)
+
+**What changed for you.** `npm run db:restore-check` now opens every company's stored key, and a sample of the sealed bank, tax, pension and national ID numbers, in the restored copy. It fails if the key in hand does not open them, so a wrong offline copy shows up in a rehearsal and not after a disaster. The Launch Checklist's key item is no longer done when the server's key does not open the company keys already stored. Nothing opened is printed or kept. No migration, and nothing is written to any database.
+
+## Merged in #448 (branch rate-card-second-person, migration `20270228090000_rate_card_second_person`): a second person confirms the rate card (plan docs/plans/rate-card-second-person.md)
+
+**What changed for you.** Whoever changes a figure on the pricing rate card (costs, target margin, package prices and wording, add-ons) no longer confirms it: a different pricing owner does.
+
+- **If there is no other pricing owner**, you confirm with a written reason of at least 20 characters, and the card is flagged.
+- **If every other owner changed figures too**, two of you confirm, one after the other.
+- **Only the figures that were seen are confirmed:** a change after the page was opened refuses the click.
+- **Saving a form without changing anything** now says "Nothing changed" and leaves the confirmation in place.
+- **Database:** three new columns on the rate card and one check. No existing row is rewritten; confirmed cards stay confirmed.
+
+## Merged in #447 (branch go-live-field-key, NO migration): the go-live guide and the Launch Checklist now ask for the field-encryption key
+
+**What changed for you.** The guide listed the other secrets but not `FIELD_MASTER_KEY_V1`, which unlocks stored bank account numbers, tax IDs and pension PINs. It is now in the settings table, with how to keep it, and the backup section says a restore needs the key as well as the backup file. The Launch Checklist has a new item that is not done while the key is missing, badly formed, or the published test key. It cannot tell whether a second copy is kept, or whether the key matches data already sealed. No migration, and no database was touched.
+
+## Merged in #446 (branch bureau-price-second-person, migration `20270227090000_proposal_price_second_person`): a second person approves a below-target bureau price (plan docs/plans/proposal-price-second-person.md)
+
+**What changed for you.** A proposal priced below the target margin is no longer approved by the person who made it or who changed its price or terms. A different pricing owner approves it.
+
+- **If nobody else can**, the person who set the price may approve it with a written reason of 20 characters or more, and the proposal is flagged.
+- **A revised offer** keeps the people who had already set its price: revising a sent proposal does not free them.
+- **Only the price that was seen is approved:** if it changed since the approver opened the page, or while approving, they are asked to look again.
+- **Database:** two new columns on proposals, one check, and the sent-proposal guard now covers both; no existing row is rewritten. `down.sql` reverses it and refuses while any flagged approval exists. **Dependencies:** none new.
+
+## Merged in #445 (branch audit-ids-not-names, NO migration): ids instead of names in the remaining audit lines (docs/plans/audit-no-personal-values.md, Part B)
+
+**What changed for you.** A payroll override or variance explanation now records which finding (code, severity, payroll, employee) and your reason, not the finding's message with the employee's name and figures. A generated letter no longer records who it was addressed to; guarantors released on exit and new referral partners are recorded by id; a change of sales lead owner shows user ids. Old lines are unchanged. Explain-back: docs/plans/audit-no-personal-values-explain-back.md.
+
+## Merged in #444 (branch audit-mask-personal-values, NO migration): personal details are masked before an audit line is written (docs/plans/audit-no-personal-values.md, Part A)
+
+**What changed for you.** New audit lines no longer hold account numbers in full (last four only), or anyone's email, phone, address or personal name under the usual field names; the line says which of them changed. This covers whole records handed to the log, such as a vendor or the HR policy. The audit-alert recipients line records counts and the "everyone" switch, not addresses. Next of kin and guarantor lines carry the record's id. Still to do (Part B): employee names inside payroll override and variance lines, the recipient of a generated letter, CRM owner and partner names, and guarantors released on exit. Old lines are unchanged. Explain-back: docs/plans/audit-no-personal-values-explain-back.md.
 
 ## Branch self-approval-guard (not yet merged, migration `20270226090000_own_entry_guard`): nobody approves what they entered (plan docs/plans/self-approval-guard.md)
 
@@ -23,7 +65,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **The employee's data copy** shows the sole approver's reason on movements, exits and leave. When a person's data is erased, the written reason is cleared; the flag stays.
 - **Database:** new empty columns and one check on each of seven tables; no existing row is rewritten. `down.sql` removes them and refuses while any flagged approval exists. **Dependencies:** none new.
 
-## Branch audit-names-phones-plan (not yet merged, DOCUMENTATION ONLY, nothing built): keeping names, contact details and account numbers out of the audit log (docs/plans/audit-no-personal-values.md)
+## Merged in #443 (branch audit-names-phones-plan, DOCUMENTATION ONLY): keeping names, contact details and account numbers out of the audit log (docs/plans/audit-no-personal-values.md)
 
 **What changed for you.** Nothing in the product yet. A sweep of every audit write found that the log still stores full bank account numbers of vendors and company accounts, names and phone numbers of next of kin, guarantors and contact people, employee names inside payroll override lines, and, correcting what was said after #437, email addresses inside whole records such as every HR policy save. The plan proposes masking personal fields inside the one function that writes the log, and replacing a few name-bearing lines with ids. Five questions wait for your answers and a go. No code, migration or database was touched.
 

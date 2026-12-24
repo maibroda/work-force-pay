@@ -37,7 +37,7 @@ function invoke(c: Conn, tool: string, args: string[], extraDocker: string[] = [
 
 export function sql(c: Conn, database: string, statement: string): string {
   const { cmd, args, env } = invoke(c, "psql", ["-d", database, "-At", "-v", "ON_ERROR_STOP=1", "-c", statement]);
-  return execFileSync(cmd, args, { env, encoding: "utf8" }).trim();
+  return execFileSync(cmd, args, { env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 
 /** Writes a custom-format dump of the database to `file`. */

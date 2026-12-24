@@ -13,7 +13,8 @@
  * A company's keys are made on first use. Once any of its keys is DESTROYED (the company's exit), new ones are not made and old values stay shut.
  */
 import { randomUUID, randomBytes } from "node:crypto";
-import { FieldCryptoError, hashField, last4Of, openField, readField, sealField, type FieldBinding, type HashKind } from "@/lib/field-crypto";
+import { dataKeyBinding, unwrapDataKey } from "@/lib/data-key-check";
+import { FieldCryptoError, hashField, last4Of, readField, sealField, type HashKind } from "@/lib/field-crypto";
 import { db } from "./_base";
 
 export class FieldKeyError extends Error {
@@ -47,13 +48,9 @@ export function currentMasterVersion(): number {
   return v;
 }
 
-/** Where a wrapped key is bound: its own row, so it cannot be moved to another row or company. */
-const wrapBinding = (orgId: string, rowId: string, column: "wrappedEnc" | "wrappedMac"): FieldBinding => ({ orgId, table: "OrganizationDataKey", column, rowId });
-
 function unwrap(orgId: string, row: { id: string; wrappedEnc: string; wrappedMac: string }): { enc: Buffer; mac: Buffer } {
   try {
-    const open = (stored: string, column: "wrappedEnc" | "wrappedMac") => Buffer.from(openField(stored, (v) => masterKey(v), wrapBinding(orgId, row.id, column)), "base64");
-    return { enc: open(row.wrappedEnc, "wrappedEnc"), mac: open(row.wrappedMac, "wrappedMac") };
+    return unwrapDataKey(orgId, row, (v) => masterKey(v));
   } catch (e) {
     if (e instanceof FieldKeyError) throw e;
     throw new FieldKeyError("A company's data key could not be unwrapped: the master key is not the one it was wrapped with, or the stored key was changed.");
@@ -67,7 +64,7 @@ async function make(orgId: string): Promise<void> {
   const master = { version: masterVersion, enc: masterKey(masterVersion) }; // checked before anything is written
   const last = await db.organizationDataKey.findFirst({ where: { organizationId: orgId }, orderBy: { version: "desc" }, select: { version: true } });
   const id = randomUUID(); // the row id is made first: the wrapped keys are bound to it
-  const wrap = (raw: Buffer, column: "wrappedEnc" | "wrappedMac") => sealField(raw.toString("base64"), master, wrapBinding(orgId, id, column));
+  const wrap = (raw: Buffer, column: "wrappedEnc" | "wrappedMac") => sealField(raw.toString("base64"), master, dataKeyBinding(orgId, id, column));
   try {
     await db.organizationDataKey.create({ data: { id, organizationId: orgId, version: (last?.version ?? 0) + 1, wrappedEnc: wrap(randomBytes(32), "wrappedEnc"), wrappedMac: wrap(randomBytes(32), "wrappedMac"), createdBy: "system" } });
   } catch (e) {

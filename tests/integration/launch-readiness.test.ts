@@ -8,12 +8,13 @@ import { sendEmail } from "@/lib/email";
 import { enableBureau, onboardClient } from "@/server/services/bureau";
 import { confirmLaunchCheck, launchChecklist, launchProgress, sendTestEmail, withdrawLaunchCheck } from "@/server/services/launch-readiness";
 import { recordJob } from "@/server/services/job-runs";
+import { clearKeyCache, dataKeys } from "@/server/services/field-keys";
 import { createMinimumWageRule, proposeRelease, publishRelease, verifyRelease } from "@/server/services/rule-library";
 import { isolatedOrg, uid } from "../helpers";
 
 const mail = vi.mocked(sendEmail);
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
-const GOOD_ENV = { RESEND_API_KEY: "re_x", EMAIL_FROM: "ThreeRoots <payroll@threeroots.ng>", APP_URL: "https://app.threeroots.ng", AUTH_SECRET: "k3Jd9sLq2PzX7vBn4RtYw8UeA1oCmF6h", CRON_SECRET: "k3Jd9sLq2PzX7vBn4RtYw8UeA1oCmF6h" };
+const GOOD_ENV = { RESEND_API_KEY: "re_x", EMAIL_FROM: "ThreeRoots <payroll@threeroots.ng>", APP_URL: "https://app.threeroots.ng", AUTH_SECRET: "k3Jd9sLq2PzX7vBn4RtYw8UeA1oCmF6h", FIELD_MASTER_KEY_V1: Buffer.from("synthetic-launch-check-key-01234").toString("base64"), CRON_SECRET: "k3Jd9sLq2PzX7vBn4RtYw8UeA1oCmF6h" };
 
 async function person(orgId: string, role: Ctx["role"], label: string): Promise<Ctx> {
   const u = await db.user.create({ data: { organizationId: orgId, email: `${label}.${uid()}${uid()}@ready.test`.toLowerCase(), name: `${label} ${role}`, role, passwordHash: "x" } });
@@ -126,6 +127,27 @@ describe("what the app can see for itself", () => {
     expect((await item(w, "APP_URL", { ...GOOD_ENV, APP_URL: "http://localhost:3000" })).status).toBe("TODO");
     expect((await item(w, "SECRETS", { ...GOOD_ENV, CRON_SECRET: undefined })).status).toBe("TODO");
     expect((await item(w, "SECRETS")).status).toBe("DONE");
+    expect((await item(w, "FIELD_KEY", {})).status).toBe("TODO");
+    expect((await item(w, "FIELD_KEY")).status).toBe("DONE");
+  });
+
+  it("does not call the key done when it does not open what a company has already sealed", async () => {
+    const w = await world();
+    const was = process.env.FIELD_MASTER_KEY_V1;
+    process.env.FIELD_MASTER_KEY_V1 = GOOD_ENV.FIELD_MASTER_KEY_V1;
+    clearKeyCache();
+    try {
+      await dataKeys(w.client.id); // the client's key, made under the key the server holds
+    } finally {
+      process.env.FIELD_MASTER_KEY_V1 = was;
+      clearKeyCache();
+    }
+    const right = await item(w, "FIELD_KEY");
+    expect(right.status).toBe("DONE");
+    expect(right.evidence.join(" ")).toMatch(/opens all 1 company key/);
+    const wrong = await item(w, "FIELD_KEY", { ...GOOD_ENV, FIELD_MASTER_KEY_V1: Buffer.from("another-synthetic-key-0123456789").toString("base64") });
+    expect(wrong.status).toBe("TODO");
+    expect(wrong.evidence.join(" ")).toMatch(/opens 0 of 1 company key/);
   });
 
   it("sees the scheduler once a job has been called, and a failing one", async () => {
@@ -166,7 +188,7 @@ describe("what the app can see for itself", () => {
     const w = await world();
     const p = await launchProgress(w.founder);
     expect(p.ready).toBe(false);
-    expect(p.total).toBe(11); // ten, plus the audit seal item added with the tamper-evident audit log
+    expect(p.total).toBe(12); // ten, plus the audit seal item (tamper-evident audit log) and the field-encryption key item
   });
 });
 
@@ -208,7 +230,7 @@ describe("what a person confirms", () => {
     await expect(launchChecklist(admin)).rejects.toThrow(/payroll bureau/);
     // a bureau member working inside a client still sees the bureau's list
     const inClient = { ...w.founder, orgId: w.client.id, homeOrgId: w.t.org.id };
-    expect((await launchChecklist(inClient, new Date(), GOOD_ENV)).total).toBe(11);
+    expect((await launchChecklist(inClient, new Date(), GOOD_ENV)).total).toBe(12);
   });
 });
 

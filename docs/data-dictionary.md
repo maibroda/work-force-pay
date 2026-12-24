@@ -508,6 +508,9 @@ The bureau's costs and targets: what delivering a client's payroll costs it, and
 | confirmedBy | String |  |  |
 | confirmedByUserId | String |  |  |
 | confirmedAt | DateTime |  |  |
+| changedByUserIds | String[] |  | Everyone who has changed a figure since the card was last confirmed, and after a confirmation, whose figures it confirmed. |
+| firstConfirmedByUserId | String |  | Where every pricing owner changed figures, the first of the two confirmations. Any change clears it. |
+| confirmedSingleHolder | Boolean |  | Confirmed by the only pricing owner there was, who had also changed the figures. |
 | updatedBy | String | yes |  |
 | updatedAt | DateTime |  |  |
 
@@ -578,6 +581,9 @@ An offer to a lead. What it says (the quote, with the rate card, scope and respo
 | approvedByUserId | String |  |  |
 | approvedAt | DateTime |  |  |
 | approvalNote | String |  |  |
+| pricedByUserIds | String[] |  | Accounts that made the proposal or changed its price or terms: none of them approves it below target. |
+| firstApprovedByUserId | String |  | Where every pricing owner set the price, the first of the two approvals. Saving the proposal clears it. |
+| approvedSingleHolder | Boolean |  | Approved by someone who set the price, because nobody else could; the written reason is in approvalNote. |
 | validUntil | DateTime |  |  |
 | sentAt | DateTime |  |  |
 | sentBy | String |  |  |

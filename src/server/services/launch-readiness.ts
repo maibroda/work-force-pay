@@ -5,6 +5,7 @@
  */
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import type { Ctx } from "@/lib/auth/context";
+import { checkDataKeys } from "@/lib/data-key-check";
 import { iso } from "@/lib/dates";
 import { sendEmail } from "@/lib/email";
 import {
@@ -12,6 +13,7 @@ import {
   checkEmail,
   checkRules,
   checkAuditSeal,
+  checkFieldKey,
   checkScheduler,
   checkSecrets,
   JOBS,
@@ -80,12 +82,14 @@ export async function launchChecklist(ctx: Ctx, now = new Date(), env: Record<st
   const bureau = await bureauFor(ctx);
   const today = new Date(`${iso(now)}T00:00:00Z`);
 
-  const [rules, runs, staff, clients, confirmations] = await Promise.all([
+  const [rules, runs, staff, clients, confirmations, dataKeys] = await Promise.all([
     ruleRows(bureau.id, today),
     Promise.all(JOBS.map((j) => db.jobRun.findFirst({ where: { name: j.name }, orderBy: { startedAt: "desc" } }))),
     staffTwoFactorStatus({ ...ctx, orgId: bureau.id, homeOrgId: undefined }),
     db.organization.findMany({ where: { bureauOrganizationId: bureau.id, engagement: { status: { not: "ENDED" } } }, select: { name: true, engagement: { select: { dpaReference: true, dpaSignedAt: true } } }, orderBy: { name: "asc" } }),
     db.launchCheck.findMany({ where: { bureauOrganizationId: bureau.id } }),
+    // the bureau's own and every client's, ended ones included: their sealed numbers are still held
+    db.organizationDataKey.findMany({ where: { organization: { OR: [{ id: bureau.id }, { bureauOrganizationId: bureau.id }] } } }),
   ]);
 
   const staffResult: CheckResult = staff.missing === 0
@@ -106,6 +110,7 @@ export async function launchChecklist(ctx: Ctx, now = new Date(), env: Record<st
     { key: "APP_URL", title: "The app's public address is set", ...checkAppUrl(env), how: "Set APP_URL to the https address clients will use.", manual: false },
     { key: "SECRETS", title: "The secrets are real", ...checkSecrets(env), how: "Generate long random values for AUTH_SECRET and CRON_SECRET; never reuse the example ones.", manual: false },
     { key: "AUDIT_SEAL", title: "The audit log is sealed against tampering", ...checkAuditSeal(env, jobRows, now), how: "Set AUDIT_SEAL_KEY (32+ random characters, kept off the database server and backed up separately: without it old seals cannot be checked) and call /api/cron/audit-seal every minute, /api/cron/audit-verify daily and /api/cron/audit-heads weekly. Keep the weekly chain-head emails.", manual: false },
+    { key: "FIELD_KEY", title: "The key that protects bank, tax and pension numbers is set", ...checkFieldKey(env, checkDataKeys(dataKeys, [], env)), how: "Set FIELD_MASTER_KEY_V1 to 32 random bytes in base64, keep it in a secrets manager with a second copy held offline, and never reuse the development key. docs/going-live.md says how.", manual: false },
     { key: "SCHEDULER", title: "A scheduler is calling the scheduled jobs", ...checkScheduler(jobRows, now), how: "Call each job's endpoint daily with “Authorization: Bearer <CRON_SECRET>”. docs/going-live.md has the lines for Vercel and for any server.", manual: false },
     { key: "STAFF_MFA", title: "Every member of staff has two-factor on", ...staffResult, how: "Each person turns it on under My security. A manager can bring the compulsory date forward on Bureau → Clients.", manual: false },
     { key: "CLIENT_TERMS", title: "Every client's signed data-processing terms are recorded", ...termsResult, manual: false },

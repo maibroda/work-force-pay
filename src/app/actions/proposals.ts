@@ -12,31 +12,30 @@ function withAddOns(v: V): V {
   return { ...Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("addon_"))), addOnCodes: codes };
 }
 
+const saved = (changed: boolean) => (changed ? "Saved. The rate card needs confirming again before anything is sent." : "Nothing changed.");
+
 export async function saveSettingAction(v: V) {
   return act("pricing.manage", async (ctx) => {
-    await pr.saveSetting(ctx, v as never);
-    return { message: "Saved. The rate card needs confirming again before anything is sent." };
+    return { message: saved(await pr.saveSetting(ctx, v as never)) };
   }, PATHS);
 }
 
 export async function savePackageAction(key: string, v: V) {
   return act("pricing.manage", async (ctx) => {
-    await pr.savePackage(ctx, key, v as never);
-    return { message: "Saved. The rate card needs confirming again before anything is sent." };
+    return { message: saved(await pr.savePackage(ctx, key, v as never)) };
   }, PATHS);
 }
 
 export async function saveAddOnAction(v: V) {
   return act("pricing.manage", async (ctx) => {
-    await pr.saveAddOn(ctx, v as never);
-    return { message: "Saved. The rate card needs confirming again before anything is sent." };
+    return { message: saved(await pr.saveAddOn(ctx, v as never)) };
   }, PATHS);
 }
 
-export async function confirmRateCardAction(v: V) {
+export async function confirmRateCardAction(seen: string, v: V) {
   return act("pricing.manage", async (ctx) => {
-    await pr.confirmRateCard(ctx, String(v.note ?? ""));
-    return { message: "Rate card confirmed." };
+    const r = await pr.confirmRateCard(ctx, String(v.note ?? ""), seen);
+    return { message: r.confirmed ? "Rate card confirmed." : "Your confirmation is recorded. The other pricing owner confirms next." };
   }, PATHS);
 }
 
@@ -54,10 +53,10 @@ export async function updateProposalAction(id: string, v: V) {
   }, PATHS);
 }
 
-export async function approveBelowMarginAction(id: string, reason?: string) {
+export async function approveBelowMarginAction(id: string, seenFee: number, reason?: string) {
   return act("pricing.manage", async (ctx) => {
-    await pr.approveBelowMargin(ctx, id, reason ?? "");
-    return { message: "Approved." };
+    const r = await pr.approveBelowMargin(ctx, id, reason ?? "", Number(seenFee));
+    return { message: r.approved ? "Approved." : "Your approval is recorded. The other pricing owner approves next." };
   }, PATHS);
 }
 

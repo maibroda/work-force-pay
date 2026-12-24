@@ -26,16 +26,26 @@ export default async function PricingPage() {
       />
       {c.confirmed ? (
         <p className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm">
-          Confirmed by {c.confirmed.by} on {fmtDate(c.confirmed.at)}. Changing any figure below takes the confirmation back.
+          Confirmed by {c.confirmed.by} on {fmtDate(c.confirmed.at)}. {c.confirmed.singleHolder && "They also changed the figures and were the only person who could confirm them. "}Changing any figure below takes the confirmation back.
         </p>
       ) : (
         <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm">
           <p>
             <b>These prices are placeholders until they are confirmed.</b> No proposal can be sent until whoever owns pricing has checked every figure and confirmed the rate card.
           </p>
-          {owner && (
+          {owner && c.own === "blocked" && <p className="mt-2">You changed these figures, so a different person confirms them.</p>}
+          {owner && c.own === "waiting" && <p className="mt-2">You have confirmed your part. The other pricing owner confirms next.</p>}
+          {owner && c.own !== "blocked" && c.own !== "waiting" && (
             <div className="mt-3">
-              <SmartForm columns={1} submitLabel="Confirm the rate card" resetOnSuccess action={confirmRateCardAction} fields={[{ name: "note", label: "What did you check?", type: "textarea", required: true, help: "For example: package prices against our costs and two competitors' quotes" }]} />
+              {c.own === "first" && <p className="mb-2">The other pricing owners changed figures too, so two of you confirm. Yours is the first.</p>}
+              {c.own === "second" && <p className="mb-2">Another pricing owner has confirmed. Yours completes it.</p>}
+              <SmartForm
+                columns={1}
+                submitLabel="Confirm the rate card"
+                resetOnSuccess
+                action={confirmRateCardAction.bind(null, c.version)}
+                fields={[{ name: "note", label: c.own === "reason" ? "Your own change: why? (20+ characters)" : "What did you check?", type: "textarea", required: true, help: "For example: package prices against our costs and two competitors' quotes" }]}
+              />
             </div>
           )}
         </div>

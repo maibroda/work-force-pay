@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkAppUrl, checkAuditSeal, checkEmail, checkRules, checkScheduler, checkSecrets, JOBS, MANUAL_CHECKS, RATE_POINTS, SCHEDULER_MAX_AGE_HOURS, summarise, type JobRunRow } from "@/lib/launch-readiness";
+import { TEST_FIELD_KEYS } from "../test-keys";
+import { checkAppUrl, checkAuditSeal, checkEmail, checkFieldKey, checkRules, checkScheduler, checkSecrets, JOBS, MANUAL_CHECKS, RATE_POINTS, SCHEDULER_MAX_AGE_HOURS, summarise, type JobRunRow } from "@/lib/launch-readiness";
 
 const now = new Date("2026-10-26T09:00:00Z");
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
@@ -131,5 +132,51 @@ describe("the audit seal", () => {
     const never = checkAuditSeal({ AUDIT_SEAL_KEY: KEY }, [run("audit-seal", 0.1)], now);
     expect(never.status).toBe("ATTENTION");
     expect(never.evidence.join()).toMatch(/daily check has never run/);
+  });
+});
+
+describe("the field-encryption key", () => {
+  const KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 37 + 11) % 256)).toString("base64");
+  const of = (env: Record<string, string>) => checkFieldKey(env);
+
+  it("is to do with no key, saying what stops working", () => {
+    const r = of({});
+    expect(r.status).toBe("TODO");
+    expect(r.evidence[0]).toMatch(/FIELD_MASTER_KEY_V1 is not set/);
+    expect(r.evidence[0]).toMatch(/cannot be saved or read/);
+  });
+  it("is to do when the key is not 32 bytes of base64", () => {
+    for (const bad of ["short", Buffer.alloc(16, 7).toString("base64"), Buffer.alloc(48, 7).toString("base64")]) {
+      const r = of({ FIELD_MASTER_KEY_V1: bad });
+      expect(r.status).toBe("TODO");
+      expect(r.evidence[0]).toMatch(/32 random bytes/);
+    }
+  });
+  it("refuses the example text and the test key that is published with the code", () => {
+    const example = of({ FIELD_MASTER_KEY_V1: "change-me-32-random-bytes-in-base64" });
+    expect(example.status).toBe("TODO");
+    expect(example.evidence[0]).toMatch(/placeholder or test key/);
+    const published = of({ FIELD_MASTER_KEY_V1: TEST_FIELD_KEYS.FIELD_MASTER_KEY_V1 });
+    expect(published.status).toBe("TODO");
+    expect(published.evidence[0]).toMatch(/placeholder or test key/);
+  });
+  it("looks for the version that new data is sealed with", () => {
+    const r = of({ FIELD_MASTER_KEY_V1: KEY, FIELD_MASTER_KEY_CURRENT: "2" });
+    expect(r.status).toBe("TODO");
+    expect(r.evidence[0]).toMatch(/FIELD_MASTER_KEY_V2 is not set/);
+    expect(of({ FIELD_MASTER_KEY_V2: KEY, FIELD_MASTER_KEY_CURRENT: "2" }).status).toBe("DONE");
+    for (const v of ["0", "one", "1.5", ""]) {
+      const bad = of({ FIELD_MASTER_KEY_V1: KEY, FIELD_MASTER_KEY_CURRENT: v });
+      expect(bad.status).toBe("TODO");
+      expect(bad.evidence[0]).toMatch(/FIELD_MASTER_KEY_CURRENT/);
+    }
+  });
+  it("is done with a real key, says what it cannot see, and never repeats the key", () => {
+    const r = of({ FIELD_MASTER_KEY_V1: KEY });
+    expect(r.status).toBe("DONE");
+    expect(r.evidence.join(" ")).toMatch(/version 1/);
+    expect(r.evidence.join(" ")).toMatch(/cannot tell whether a second copy is kept/);
+    for (const env of [{ FIELD_MASTER_KEY_V1: KEY }, { FIELD_MASTER_KEY_V1: KEY.slice(0, 20) }, { FIELD_MASTER_KEY_V1: TEST_FIELD_KEYS.FIELD_MASTER_KEY_V1 }])
+      expect(of(env).evidence.join(" ")).not.toContain(env.FIELD_MASTER_KEY_V1);
   });
 });

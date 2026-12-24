@@ -1,4 +1,6 @@
+import type { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
+import { maskAuditValues } from "@/lib/audit-mask";
 import { SECURITY_ACTIONS } from "@/lib/auth/login-guard";
 import { db, toJson, type Tx } from "./_base";
 
@@ -12,6 +14,11 @@ export interface AuditEntry {
 }
 
 export async function logAudit(ctx: Ctx, entry: AuditEntry, tx: Tx = db) {
+  // The log is append-only, so personal details are taken out HERE, before the row exists, whatever the caller passed (src/lib/audit-mask.ts).
+  const safe = maskAuditValues(
+    entry.oldValue === undefined ? undefined : toJson(entry.oldValue),
+    entry.newValue === undefined ? undefined : toJson(entry.newValue),
+  );
   await tx.auditLog.create({
     data: {
       organizationId: ctx.orgId,
@@ -20,8 +27,8 @@ export async function logAudit(ctx: Ctx, entry: AuditEntry, tx: Tx = db) {
       action: entry.action,
       entity: entry.entity,
       entityId: entry.entityId ?? null,
-      oldValue: entry.oldValue === undefined ? undefined : toJson(entry.oldValue),
-      newValue: entry.newValue === undefined ? undefined : toJson(entry.newValue),
+      oldValue: safe.oldValue as Prisma.InputJsonValue | undefined,
+      newValue: safe.newValue as Prisma.InputJsonValue | undefined,
       reason: entry.reason ?? null,
       // `bureau` is set when bureau staff did this while working in a client organization: the organization they work for
       metadata: toJson({ role: ctx.role, ip: ctx.ip ?? null, ...(ctx.homeOrgId ? { bureau: ctx.homeOrgId } : {}) }),

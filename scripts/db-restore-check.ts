@@ -6,7 +6,9 @@
  *
  * Exit 0: the backup restores, its ledger is no worse than live's, and its row counts match the live database.
  * Exit 3: it restores and checks out, but the live database has changed since (take a fresh backup to compare).
- * Exit 1: the restore failed, or the restored ledger has integrity findings that live does not.
+ * Exit 1: the restore failed, the field-encryption key here does not open the backup's sealed numbers, or the restored ledger has integrity findings that live does not.
+ *
+ * The key is read from this terminal's environment (or .env). To test the copy kept offline, set FIELD_MASTER_KEY_V<n> from that copy first (docs/going-live.md).
  *
  * Restoring for real after a disaster is a deliberate human act, done into an empty database:
  *   createdb <name> && pg_restore --no-owner -d <name> <file>
@@ -15,7 +17,8 @@ import "dotenv/config";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { parseUrl, restoreInto, sql, withDatabase } from "./_pg";
+import { checkDataKeys, DATA_KEYS_QUERY, describeKeyCheck, keyCheckPassed, sealedSampleQuery, type SealedSample, type StoredDataKey } from "../src/lib/data-key-check";
+import { parseUrl, restoreInto, sql, withDatabase, type Conn } from "./_pg";
 
 interface Summary {
   organization: string;
@@ -38,6 +41,18 @@ function check(url: string): Summary[] {
   return JSON.parse(r.stdout.replace(/^[^[]*/, "")) as Summary[];
 }
 
+/** Opens the restored copy's company keys, and a sample of what they seal, with the key in hand. */
+function keyOpens(c: Conn, database: string): boolean {
+  if (sql(c, database, `select to_regclass('"OrganizationDataKey"') is not null`) !== "t") {
+    console.log("Encryption key: this backup is from before numbers were sealed, so there is nothing to test.");
+    return true;
+  }
+  const rows = <T>(query: string) => JSON.parse(sql(c, database, `select coalesce(json_agg(t), '[]') from (${query}) t`)) as T[];
+  const result = checkDataKeys(rows<StoredDataKey>(DATA_KEYS_QUERY), rows<SealedSample>(sealedSampleQuery()), process.env);
+  for (const line of describeKeyCheck(result)) console.log(line);
+  return keyCheckPassed(result);
+}
+
 function main() {
   const file = process.argv[2];
   if (!file || !fs.existsSync(file)) throw new Error("Give the path of a backup file: npm run db:restore-check -- backups/<file>.dump");
@@ -53,7 +68,14 @@ function main() {
   try {
     console.log(`Restoring ${path.basename(file)} into scratch database "${scratch}"…`);
     restoreInto(c, file, scratch);
-    console.log("Restored. Checking the ledger in the restored copy…");
+    console.log("Restored. Testing the encryption key against the restored copy…");
+    if (!keyOpens(c, scratch)) {
+      // the ledger check reads sealed values, so it could only fail again, less clearly
+      console.log("\nRestore rehearsal FAILED: this key does not open the backup.");
+      exit = 1;
+      return;
+    }
+    console.log("Checking the ledger in the restored copy…");
     const restored = check(withDatabase(live, scratch));
     const current = check(live);
 
@@ -78,8 +100,8 @@ function main() {
   } finally {
     sql(c, "postgres", `DROP DATABASE IF EXISTS "${scratch}"`);
     console.log(`Scratch database "${scratch}" dropped.`);
+    process.exitCode = exit;
   }
-  process.exit(exit);
 }
 
 try {

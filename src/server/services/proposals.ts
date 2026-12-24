@@ -1,20 +1,24 @@
 /**
  * Pricing and proposals. The rate card (the bureau's costs, target margin, package prices and add-ons) is set by whoever owns pricing and must be
  * confirmed before any proposal goes out. A proposal attaches to a lead, is priced from the rate card, and shows what delivering it costs and the
- * lowest fee that still earns the target margin. One priced below that cannot be sent without a recorded approval and a reason. Once sent, what it
+ * lowest fee that still earns the target margin. One priced below that cannot be sent without a recorded approval and a reason, given by someone
+ * who did not set the price; where every pricing owner set it, two of them approve in turn; a sole owner may, with a fuller reason. The rate card itself is confirmed by someone who did not change its figures, on the same terms. Once sent, what it
  * says is frozen (the database holds it); a revised offer is a new proposal that supersedes the old.
  */
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { can } from "@/lib/auth/permissions";
 import { iso } from "@/lib/dates";
 import { num } from "@/lib/money";
+import { secondPerson, type OwnEntry } from "@/lib/second-person";
 import { addDays, effectiveStatus, findForbiddenClaims, PACKAGE_NAMES, PROPOSAL_PACKAGES, quote, STARTING_ADDONS, STARTING_CARD, STARTING_PACKAGES, TERMS, type AddOnTerms, type PackageTerms, type ProposalState, type Quote, type RateCard } from "@/lib/pricing";
 import { proposalPdf, type ProposalDoc } from "@/lib/proposal-pdf";
 import { assertCan, BusinessError, db, toJson } from "./_base";
 import { logAudit } from "./audit";
 import { crmAvailable, moveLead } from "./crm";
 import { nextNumber } from "./numbering";
+import { otherHolders } from "./second-person";
 
 async function requireBureau(ctx: Ctx, permission: "crm.view" | "crm.manage" | "pricing.manage") {
   assertCan(ctx, permission);
@@ -44,6 +48,46 @@ async function ensureRateCard(ctx: Ctx) {
   });
 }
 
+/** Takes the rate card for the rest of the transaction, so that two changes saved at once cannot lose each other's name. */
+async function lockCard(tx: Prisma.TransactionClient, orgId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "PricingSetting" WHERE "organizationId" = ${orgId} FOR UPDATE`;
+  return tx.pricingSetting.findUniqueOrThrow({ where: { organizationId: orgId } });
+}
+
+/** Does saving these values over what is stored change nothing? Figures are compared as numbers, wording without regard to how its lines end. A value not sent changes nothing. */
+function unchanged(old: object, next: Record<string, unknown>): boolean {
+  const plain = (x: unknown) => (typeof x === "string" ? x.replace(/\r\n/g, "\n") : x);
+  return Object.entries(next).every(([k, n]) => {
+    if (n === undefined) return true;
+    const o = (old as Record<string, unknown>)[k];
+    return typeof n === "number" ? num(o) === n : plain(o ?? "") === plain(n);
+  });
+}
+
+/**
+ * A changed figure takes the confirmation back and remembers who changed it. The list starts afresh at the first change after a confirmation and otherwise grows, so nobody's figures are
+ * forgotten before somebody else has checked them.
+ */
+const afterChange = (s: { confirmedAt: Date | null; changedByUserIds: string[] }, userId: string) => ({
+  confirmedAt: null, confirmedBy: null, confirmedByUserId: null, confirmedSingleHolder: false, firstConfirmedByUserId: null,
+  changedByUserIds: s.confirmedAt ? [userId] : [...new Set([...s.changedByUserIds, userId])],
+});
+
+/**
+ * Where a person stands towards a rate card or a price, given who had a hand in it (`didIt`) and who has given the first of two sign-offs. "no": they had none, so theirs is enough.
+ * "blocked": another owner who had none signs it off. "reason": there is no other owner. Where every other owner had a hand in it too, two sign off in turn: theirs is the "first", or the
+ * "second" that completes it, or they have given it and are "waiting".
+ */
+export type Standing = OwnEntry | "first" | "second" | "waiting";
+
+async function standing(ctx: Ctx, didIt: string[], first: string | null): Promise<Standing> {
+  if (!didIt.includes(ctx.userId)) return "no";
+  if ((await otherHolders(ctx, "pricing.manage", didIt)) > 0) return "blocked";
+  if ((await otherHolders(ctx, "pricing.manage")) === 0) return "reason";
+  if (!first) return "first";
+  return first === ctx.userId ? "waiting" : "second";
+}
+
 const cardOf = (s: { hourlyCost: unknown; softwareFixed: unknown; softwarePerEmployee: unknown; overheadPct: unknown; targetMarginPct: unknown; vatRatePct: unknown }): RateCard => ({
   hourlyCost: num(s.hourlyCost), softwareFixed: num(s.softwareFixed), softwarePerEmployee: num(s.softwarePerEmployee), overheadPct: num(s.overheadPct), targetMarginPct: num(s.targetMarginPct), vatRatePct: num(s.vatRatePct),
 });
@@ -71,7 +115,10 @@ export async function getRateCard(ctx: Ctx) {
   return {
     costs,
     setting: { ...(costs ? { hourlyCost: card.hourlyCost, softwareFixed: card.softwareFixed, softwarePerEmployee: card.softwarePerEmployee, overheadPct: card.overheadPct } : {}), targetMarginPct: card.targetMarginPct, vatRatePct: card.vatRatePct, validityDays: s.validityDays },
-    confirmed: s.confirmedAt ? { by: s.confirmedBy!, at: s.confirmedAt } : null,
+    confirmed: s.confirmedAt ? { by: s.confirmedBy!, at: s.confirmedAt, singleHolder: s.confirmedSingleHolder } : null,
+    own: costs ? await standing(ctx, s.changedByUserIds, s.firstConfirmedByUserId) : ("no" as const),
+    /** Handed back on confirming, so that only the figures that were seen are confirmed. */
+    version: s.updatedAt.toISOString(),
     packages: packages.map((p) => ({ ...pkgOf(p), id: p.id, active: p.active, hours: costs ? { base: num(p.baseHours), perEmployee: num(p.minutesPerEmployee) } : null })),
     addOns: addOns.map((a) => ({ ...addOnOf(a), id: a.id, active: a.active, hasHours: costs })),
   };
@@ -91,9 +138,13 @@ export async function saveSetting(ctx: Ctx, raw: z.input<typeof settingSchema>) 
   await requireBureau(ctx, "pricing.manage");
   await ensureRateCard(ctx);
   const v = settingSchema.parse(raw);
-  const old = await db.pricingSetting.findUniqueOrThrow({ where: { organizationId: ctx.orgId } });
-  await db.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { ...v, updatedBy: ctx.name, confirmedAt: null, confirmedBy: null, confirmedByUserId: null } });
-  await logAudit(ctx, { action: "PRICING_SETTING_SAVE", entity: "PricingSetting", entityId: old.id, oldValue: cardOf(old), newValue: v });
+  return db.$transaction(async (tx) => {
+    const old = await lockCard(tx, ctx.orgId);
+    if (unchanged(old, v)) return false;
+    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { ...v, updatedBy: ctx.name, ...afterChange(old, ctx.userId) } });
+    await logAudit(ctx, { action: "PRICING_SETTING_SAVE", entity: "PricingSetting", entityId: old.id, oldValue: cardOf(old), newValue: v }, tx);
+    return true;
+  });
 }
 
 export const packageSchema = z.object({
@@ -119,11 +170,14 @@ export async function savePackage(ctx: Ctx, key: string, raw: z.input<typeof pac
   const v = packageSchema.parse(raw);
   assertNoPromises("The scope", v.scope);
   assertNoPromises("The client's responsibilities", v.responsibilities);
-  const old = await db.pricingPackage.findUniqueOrThrow({ where: { organizationId_key: { organizationId: ctx.orgId, key } } });
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
+    const card = await lockCard(tx, ctx.orgId);
+    const old = await tx.pricingPackage.findUniqueOrThrow({ where: { organizationId_key: { organizationId: ctx.orgId, key } } });
+    if (unchanged(old, v)) return false;
     await tx.pricingPackage.update({ where: { id: old.id }, data: v });
-    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { confirmedAt: null, confirmedBy: null, confirmedByUserId: null } });
+    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: afterChange(card, ctx.userId) });
     await logAudit(ctx, { action: "PRICING_PACKAGE_SAVE", entity: "PricingPackage", entityId: old.id, oldValue: { perEmployeeRate: num(old.perEmployeeRate), monthlyMinimum: num(old.monthlyMinimum), onboardingFee: num(old.onboardingFee), active: old.active }, newValue: { key, perEmployeeRate: v.perEmployeeRate, monthlyMinimum: v.monthlyMinimum, onboardingFee: v.onboardingFee, active: v.active } }, tx);
+    return true;
   });
 }
 
@@ -144,23 +198,43 @@ export async function saveAddOn(ctx: Ctx, raw: z.input<typeof addOnSchema>) {
   await ensureRateCard(ctx);
   const v = addOnSchema.parse(raw);
   assertNoPromises("The add-on description", `${v.name} ${v.description ?? ""}`);
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
+    const card = await lockCard(tx, ctx.orgId);
+    const old = await tx.pricingAddOn.findUnique({ where: { organizationId_code: { organizationId: ctx.orgId, code: v.code } } });
+    if (old && unchanged(old, v)) return false;
     const a = await tx.pricingAddOn.upsert({ where: { organizationId_code: { organizationId: ctx.orgId, code: v.code } }, update: v, create: { organizationId: ctx.orgId, ...v } });
-    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { confirmedAt: null, confirmedBy: null, confirmedByUserId: null } });
+    await tx.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: afterChange(card, ctx.userId) });
     await logAudit(ctx, { action: "PRICING_ADDON_SAVE", entity: "PricingAddOn", entityId: a.id, newValue: { code: v.code, monthlyFee: v.monthlyFee, perEmployeeFee: v.perEmployeeFee, onboardingFee: v.onboardingFee, active: v.active } }, tx);
+    return true;
   });
 }
 
 /**
  * Whoever owns pricing says these figures are real. Editing any figure takes the confirmation back, and nothing can be sent while it is not
- * there, so a placeholder price can never reach a prospect.
+ * there, so a placeholder price can never reach a prospect. Whoever changed a figure does not confirm it (see standing above); `seen` is the version of the card they were looking at.
  */
-export async function confirmRateCard(ctx: Ctx, note: string) {
+export async function confirmRateCard(ctx: Ctx, note: string, seen?: string) {
   await requireBureau(ctx, "pricing.manage");
   await ensureRateCard(ctx);
   if (!note || note.trim().length < 10) throw new BusinessError("Say what you checked (at least 10 characters), so the confirmation means something.");
-  await db.pricingSetting.update({ where: { organizationId: ctx.orgId }, data: { confirmedAt: new Date(), confirmedBy: ctx.name, confirmedByUserId: ctx.userId } });
-  await logAudit(ctx, { action: "PRICING_CONFIRM", entity: "PricingSetting", entityId: ctx.orgId, reason: note.trim() });
+  const s = await db.pricingSetting.findUniqueOrThrow({ where: { organizationId: ctx.orgId } });
+  const stale = "The rate card changed since you looked at it. Open it again and check the figures.";
+  if (seen !== undefined && seen !== s.updatedAt.toISOString()) throw new BusinessError(stale);
+  const mine = await standing(ctx, s.changedByUserIds, s.firstConfirmedByUserId);
+  if (mine === "waiting") throw new BusinessError("You have already confirmed your part. The other pricing owner confirms next.");
+  const check = secondPerson({ samePerson: mine === "blocked" || mine === "reason", otherHolders: mine === "blocked" ? 1 : 0, reason: note, did: "changed these figures", does: "confirms them" });
+  if (!check.ok) throw new BusinessError(check.error);
+  const first = mine === "first";
+  const data = first
+    ? // the figures have not changed, so the version the other owner is looking at still stands
+      { firstConfirmedByUserId: ctx.userId, updatedAt: s.updatedAt }
+    : { confirmedAt: new Date(), confirmedBy: ctx.name, confirmedByUserId: ctx.userId, confirmedSingleHolder: check.singleHolder, firstConfirmedByUserId: mine === "second" ? s.firstConfirmedByUserId : null };
+  await db.$transaction(async (tx) => {
+    const written = await tx.pricingSetting.updateMany({ where: { organizationId: ctx.orgId, updatedAt: s.updatedAt, firstConfirmedByUserId: s.firstConfirmedByUserId }, data });
+    if (written.count !== 1) throw new BusinessError(stale);
+    await logAudit(ctx, { action: first ? "PRICING_CONFIRM_FIRST" : "PRICING_CONFIRM", entity: "PricingSetting", entityId: ctx.orgId, reason: note.trim(), newValue: { singleHolder: check.singleHolder } }, tx);
+  });
+  return { confirmed: !first };
 }
 
 // ─────────────────────────────── Proposals ───────────────────────────────
@@ -193,6 +267,11 @@ async function priceIt(orgId: string, v: ProposalInput): Promise<{ q: Quote; car
 const columns = (q: Quote) => ({ monthlyFee: q.monthlyFee, onboardingFee: q.onboardingFee, marginPct: q.marginPct, belowTarget: q.belowTarget, quote: toJson(q) });
 
 export async function createProposal(ctx: Ctx, leadId: string, raw: z.input<typeof proposalSchema>) {
+  return makeProposal(ctx, leadId, raw, []);
+}
+
+/** `carried` is who had already set this price, when a sent offer is revised: they still do not approve it. */
+async function makeProposal(ctx: Ctx, leadId: string, raw: z.input<typeof proposalSchema>, carried: string[]) {
   await requireBureau(ctx, "crm.manage");
   await ensureRateCard(ctx);
   const v = proposalSchema.parse(raw);
@@ -204,7 +283,7 @@ export async function createProposal(ctx: Ctx, leadId: string, raw: z.input<type
   return db.$transaction(async (tx) => {
     const number = await nextNumber(tx, ctx.orgId, "PROPOSAL");
     const p = await tx.proposal.create({
-      data: { organizationId: ctx.orgId, leadId, number, packageKey: v.packageKey, headcount: v.headcount, termMonths: v.termMonths, extraHours: v.extraHours, discountPct: v.discountPct, discountReason: v.discountPct > 0 ? v.discountReason : null, addOnCodes: v.addOnCodes, ...columns(q), createdBy: ctx.name, createdByUserId: ctx.userId },
+      data: { organizationId: ctx.orgId, leadId, number, packageKey: v.packageKey, headcount: v.headcount, termMonths: v.termMonths, extraHours: v.extraHours, discountPct: v.discountPct, discountReason: v.discountPct > 0 ? v.discountReason : null, addOnCodes: v.addOnCodes, ...columns(q), createdBy: ctx.name, createdByUserId: ctx.userId, pricedByUserIds: [...new Set([...carried, ctx.userId])] },
     });
     await logAudit(ctx, { action: "PROPOSAL_CREATE", entity: "Proposal", entityId: p.id, newValue: { number, lead: lead.number, package: v.packageKey, monthlyFee: q.monthlyFee, marginPct: q.marginPct, belowTarget: q.belowTarget } }, tx);
     return p;
@@ -225,23 +304,49 @@ export async function updateProposal(ctx: Ctx, id: string, raw: z.input<typeof p
   // the sales role's form has no field for extra delivery hours (a cost figure), so a missing value keeps what is there
   const v = proposalSchema.parse({ ...raw, extraHours: raw.extraHours ?? num(p.extraHours) });
   const { q } = await priceIt(ctx.orgId, v);
+  // whoever changes the price or the terms has set the price; saving the same again changes nobody's part in it
+  const codes = (c: string[]) => [...c].sort().join();
+  const changed =
+    v.packageKey !== p.packageKey || v.headcount !== p.headcount || v.termMonths !== p.termMonths || v.extraHours !== num(p.extraHours) || v.discountPct !== num(p.discountPct) ||
+    codes(v.addOnCodes) !== codes(p.addOnCodes) || q.monthlyFee !== num(p.monthlyFee) || q.onboardingFee !== num(p.onboardingFee);
   const u = await db.proposal.update({
     where: { id },
-    data: { packageKey: v.packageKey, headcount: v.headcount, termMonths: v.termMonths, extraHours: v.extraHours, discountPct: v.discountPct, discountReason: v.discountPct > 0 ? v.discountReason : null, addOnCodes: v.addOnCodes, ...columns(q), status: "DRAFT", approvedAt: null, approvedBy: null, approvedByUserId: null, approvalNote: null },
+    data: { packageKey: v.packageKey, headcount: v.headcount, termMonths: v.termMonths, extraHours: v.extraHours, discountPct: v.discountPct, discountReason: v.discountPct > 0 ? v.discountReason : null, addOnCodes: v.addOnCodes, ...columns(q), status: "DRAFT", approvedAt: null, approvedBy: null, approvedByUserId: null, approvalNote: null, approvedSingleHolder: false, firstApprovedByUserId: null, ...(changed && !p.pricedByUserIds.includes(ctx.userId) ? { pricedByUserIds: { push: ctx.userId } } : {}) },
   });
   await logAudit(ctx, { action: "PROPOSAL_UPDATE", entity: "Proposal", entityId: id, oldValue: { monthlyFee: num(p.monthlyFee), marginPct: num(p.marginPct) }, newValue: { number: p.number, monthlyFee: q.monthlyFee, marginPct: q.marginPct, belowTarget: q.belowTarget } });
   return u;
 }
 
-/** The owner of pricing accepts a price below the target margin, in writing. */
-export async function approveBelowMargin(ctx: Ctx, id: string, note: string) {
+/** Everyone who made the proposal or changed its price or terms. A proposal made before editors were recorded still knows its maker. */
+const setBy = (p: { createdByUserId: string; pricedByUserIds: string[] | null }) => [...new Set([p.createdByUserId, ...(p.pricedByUserIds ?? [])])];
+
+/**
+ * An owner of pricing accepts a price below the target margin, in writing: not one who set it (see standing above). Where every pricing owner set it, the first approval is recorded and the
+ * proposal stays a draft until a second owner approves. `seenFee` is the monthly fee the approver was looking at; a price that has changed since is not approved.
+ */
+export async function approveBelowMargin(ctx: Ctx, id: string, note: string, seenFee?: number) {
   await requireBureau(ctx, "pricing.manage");
   const p = await load(ctx, id);
   if (p.status !== "DRAFT") throw new BusinessError(p.status === "APPROVED" ? "This price is already approved." : "Only a draft needs approving.");
   if (!p.belowTarget) throw new BusinessError("This price meets the target margin, so it needs no approval.");
+  const stale = "The price has changed since you looked at it. Check it again before approving.";
+  if (seenFee !== undefined && seenFee !== num(p.monthlyFee)) throw new BusinessError(stale);
+  const mine = await standing(ctx, setBy(p), p.firstApprovedByUserId);
+  if (mine === "waiting") throw new BusinessError("You have already given your approval. The other pricing owner approves next.");
+  const verdict = secondPerson({ samePerson: mine === "blocked" || mine === "reason", otherHolders: mine === "blocked" ? 1 : 0, reason: note, did: "set this price", does: "approves it" });
+  if (!verdict.ok) throw new BusinessError(verdict.error);
   if (!note || note.trim().length < 10) throw new BusinessError("Say why this price is acceptable below the target margin (at least 10 characters).");
-  await db.proposal.update({ where: { id }, data: { status: "APPROVED", approvedAt: new Date(), approvedBy: ctx.name, approvedByUserId: ctx.userId, approvalNote: note.trim() } });
-  await logAudit(ctx, { action: "PROPOSAL_APPROVE_BELOW_MARGIN", entity: "Proposal", entityId: id, newValue: { number: p.number, marginPct: num(p.marginPct) }, reason: note });
+  const first = mine === "first";
+  const data = first
+    ? { firstApprovedByUserId: ctx.userId }
+    : { status: "APPROVED" as const, approvedAt: new Date(), approvedBy: ctx.name, approvedByUserId: ctx.userId, approvalNote: note.trim(), approvedSingleHolder: verdict.singleHolder, firstApprovedByUserId: mine === "second" ? p.firstApprovedByUserId : null };
+  await db.$transaction(async (tx) => {
+    // only the proposal as it was just read: an edit in between changes updatedAt, and the approval is refused
+    const { count } = await tx.proposal.updateMany({ where: { id, organizationId: ctx.orgId, status: "DRAFT", updatedAt: p.updatedAt }, data });
+    if (count !== 1) throw new BusinessError(stale);
+    await logAudit(ctx, { action: first ? "PROPOSAL_APPROVE_BELOW_MARGIN_FIRST" : "PROPOSAL_APPROVE_BELOW_MARGIN", entity: "Proposal", entityId: id, newValue: { number: p.number, marginPct: num(p.marginPct), singleHolder: verdict.singleHolder }, reason: note }, tx);
+  });
+  return { approved: !first };
 }
 
 export async function sendProposal(ctx: Ctx, id: string) {
@@ -287,7 +392,7 @@ export async function reviseProposal(ctx: Ctx, id: string) {
   await requireBureau(ctx, "crm.manage");
   const old = await load(ctx, id);
   if (old.status !== "SENT") throw new BusinessError("Only a sent proposal is revised; an unsent one can simply be edited.");
-  const fresh = await createProposal(ctx, old.leadId, { packageKey: old.packageKey as never, headcount: old.headcount, termMonths: old.termMonths, addOnCodes: old.addOnCodes, extraHours: num(old.extraHours), discountPct: num(old.discountPct), discountReason: old.discountReason ?? undefined });
+  const fresh = await makeProposal(ctx, old.leadId, { packageKey: old.packageKey as never, headcount: old.headcount, termMonths: old.termMonths, addOnCodes: old.addOnCodes, extraHours: num(old.extraHours), discountPct: num(old.discountPct), discountReason: old.discountReason ?? undefined }, setBy(old));
   await db.proposal.update({ where: { id }, data: { status: "SUPERSEDED", decidedAt: new Date(), decisionNote: `Replaced by ${fresh.number}` } });
   await logAudit(ctx, { action: "PROPOSAL_REVISE", entity: "Proposal", entityId: id, newValue: { number: old.number, replacedBy: fresh.number } });
   return fresh;
@@ -314,7 +419,7 @@ export async function getProposal(ctx: Ctx, id: string) {
   await requireBureau(ctx, "crm.view");
   const p = await load(ctx, id);
   const s = await db.pricingSetting.findUniqueOrThrow({ where: { organizationId: ctx.orgId } }).catch(() => null);
-  return { ...p, q: p.quote as unknown as Quote, state: effectiveStatus({ status: p.status as ProposalState, validUntil: p.validUntil }, today()), rateCardConfirmed: !!s?.confirmedAt };
+  return { ...p, q: p.quote as unknown as Quote, state: effectiveStatus({ status: p.status as ProposalState, validUntil: p.validUntil }, today()), rateCardConfirmed: !!s?.confirmedAt, own: await standing(ctx, setBy(p), p.firstApprovedByUserId) };
 }
 
 /** The proposal as a PDF. An unsent one is stamped as a draft. Every download is audited. */

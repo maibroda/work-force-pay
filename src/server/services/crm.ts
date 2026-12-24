@@ -75,7 +75,7 @@ export async function createPartner(ctx: Ctx, raw: z.input<typeof partnerSchema>
   const v = partnerSchema.parse(raw);
   if (await db.referralPartner.findFirst({ where: { organizationId: ctx.orgId, name: { equals: v.name, mode: "insensitive" } } })) throw new BusinessError("A referral partner with that name already exists.");
   const p = await db.referralPartner.create({ data: { organizationId: ctx.orgId, ...v } });
-  await logAudit(ctx, { action: "CRM_PARTNER_CREATE", entity: "ReferralPartner", entityId: p.id, newValue: { name: p.name, commissionPct: v.commissionPct, commissionMonths: v.commissionMonths } });
+  await logAudit(ctx, { action: "CRM_PARTNER_CREATE", entity: "ReferralPartner", entityId: p.id, newValue: { commissionPct: v.commissionPct, commissionMonths: v.commissionMonths } });
   return p;
 }
 
@@ -220,7 +220,7 @@ export async function updateLead(ctx: Ctx, id: string, raw: z.input<typeof leadS
     where: { id },
     data: { ...rest, partnerId: v.partnerId ?? null, source: v.partnerId ? "REFERRAL" : v.source, nextStepOn: nextStepOn ? new Date(`${nextStepOn}T00:00:00Z`) : null, ownerUserId: owner.id, ownerName: owner.name },
   });
-  await logAudit(ctx, { action: "CRM_LEAD_UPDATE", entity: "Lead", entityId: id, oldValue: { company: old.company, expectedMrr: num(old.expectedMrr), owner: old.ownerName }, newValue: { company: lead.company, expectedMrr: num(lead.expectedMrr), owner: lead.ownerName } });
+  await logAudit(ctx, { action: "CRM_LEAD_UPDATE", entity: "Lead", entityId: id, oldValue: { company: old.company, expectedMrr: num(old.expectedMrr), ownerUserId: old.ownerUserId }, newValue: { company: lead.company, expectedMrr: num(lead.expectedMrr), ownerUserId: lead.ownerUserId } });
   return lead;
 }
 

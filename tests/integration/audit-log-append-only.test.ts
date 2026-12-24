@@ -14,7 +14,7 @@ async function entry() {
 describe("the audit log is append-only", () => {
   it("accepts new entries", async () => {
     const { row } = await entry();
-    expect(row.newValue).toMatchObject({ accountNumber: "0123456789" });
+    expect(row.newValue).toMatchObject({ accountNumber: "****6789" }); // the audit write keeps the last four only
   });
 
   it("refuses to change an entry, through the application's client or anything else", async () => {
