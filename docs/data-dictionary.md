@@ -582,6 +582,7 @@ An offer to a lead. What it says (the quote, with the rate card, scope and respo
 | approvedAt | DateTime |  |  |
 | approvalNote | String |  |  |
 | pricedByUserIds | String[] |  | Accounts that made the proposal or changed its price or terms: none of them approves it below target. |
+| firstApprovedByUserId | String |  | Where every pricing owner set the price, the first of the two approvals. Saving the proposal clears it. |
 | approvedSingleHolder | Boolean |  | Approved by someone who set the price, because nobody else could; the written reason is in approvalNote. |
 | validUntil | DateTime |  |  |
 | sentAt | DateTime |  |  |

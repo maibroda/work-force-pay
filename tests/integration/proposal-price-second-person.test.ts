@@ -122,15 +122,6 @@ describe("when nobody else can approve", () => {
     expect(await stored(p.id)).toMatchObject({ approvedSingleHolder: true });
   });
 
-  it("does not leave two owners who both set the price stuck: either may approve, flagged", async () => {
-    const w = await world();
-    const partner = await w.partner();
-    const p = await createProposal(w.founder, w.lead.id, THIN);
-    await updateProposal(partner, p.id, CHEAPER);
-    await approveBelowMargin(w.founder, p.id, REASON);
-    expect(await stored(p.id)).toMatchObject({ approvedSingleHolder: true });
-  });
-
   it("drops the flag with the approval when the price changes", async () => {
     const w = await world();
     const p = await createProposal(w.founder, w.lead.id, THIN);
