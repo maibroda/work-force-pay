@@ -10,6 +10,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - A client's own people still see only Getting started.
 
 **What has not changed.** No permission, pay, approval or database change.
+
 ## Branch proposal-two-approvals (not yet merged, migration `20270301090000_proposal_two_approvals`): two approvals where both pricing owners set a price (plan docs/plans/proposal-price-two-approvals.md)
 
 **What changed for you.** Where every pricing owner had a hand in a below-target price, two of them now approve it, one after the other. Before, either could approve it alone with a reason although the other was there.
