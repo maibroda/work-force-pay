@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch manual-chapters (not yet merged, NO migration): the first chapters of the user manual (plan docs/plans/user-manual.md, first release)
+
+**What changed for you.**
+- The Help Centre gains the payroll journey in four chapters (preparing, checking, approving and locking, and after approval), a table of who may do what in a payroll, and a list of words. Getting started was already there. All are marked **Draft, not yet reviewed**.
+- The who-may-do-what table is made from the app's own permissions, so it cannot drift from them.
+- A client's own people still see only Getting started.
+
+**What has not changed.** No permission, pay, approval or database change.
+
 ## Branch proposal-two-approvals (not yet merged, migration `20270301090000_proposal_two_approvals`): two approvals where both pricing owners set a price (plan docs/plans/proposal-price-two-approvals.md)
 
 **What changed for you.** Where every pricing owner had a hand in a below-target price, two of them now approve it, one after the other. Before, either could approve it alone with a reason although the other was there.
