@@ -17,7 +17,7 @@ const PAYMENT_TONE: Record<PaymentState, "gray" | "blue" | "amber" | "green" | "
 type Run = { id: string; status: string; tieOutBy: string | null; tieOutAt: Date | null; prePaymentReconciledBy: string | null; prePaymentReconciledAt: Date | null };
 
 /** The payment state, and the three-way tie-out: payslips, ledger and bank payments, equal to the kobo. Shown once the payroll is locked. */
-export function TieOutPanel({ ctx, run, figures, paymentState, twoStage }: { ctx: Ctx; run: Run; figures: TieOutFigureSet; paymentState: PaymentState; twoStage: boolean }) {
+export function TieOutPanel({ ctx, run, figures, paymentState, twoStage, awaitingPayment }: { ctx: Ctx; run: Run; figures: TieOutFigureSet; paymentState: PaymentState; twoStage: boolean; awaitingPayment: string | null }) {
   const tied = runStatusRank(run.status) >= runStatusRank("RECONCILED");
   const canRecord = can(ctx.role, twoStage ? "payroll.reconcile" : "payment.manage") && !tied && isRunFrom(run.status, "LOCKED") && (!twoStage || run.prePaymentReconciledAt !== null);
   const canCertify = twoStage && can(ctx.role, "payroll.reconcile") && run.status === "LOCKED" && run.prePaymentReconciledAt === null;
@@ -84,6 +84,8 @@ export function TieOutPanel({ ctx, run, figures, paymentState, twoStage }: { ctx
           Tied out by <b>{run.tieOutBy}</b>
           {run.tieOutAt ? ` on ${fmtDate(run.tieOutAt)}` : ""}. This is not the comparison with the previous payroll, and not the matching of payments to the bank statement.
         </p>
+      ) : awaitingPayment ? (
+        <p className="mt-3 text-sm text-amber-800">{awaitingPayment}</p>
       ) : (
         canRecord && (
           <div className="mt-3">

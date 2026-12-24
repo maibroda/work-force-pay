@@ -320,8 +320,10 @@ describe("stage 2: reconciled after payment", () => {
     expect((await w.row()).status).toBe("PAID");
   }, 240_000);
 
-  it("is unchanged where payroll controls are off: one tie-out, from the batches, before or after payment", async () => {
+  it("is one tie-out, from the batches, where payroll controls are off: no certificate and no bank evidence, only every batch marked paid", async () => {
     const w = await world({ controls: false });
+    await expect(recordTieOut(w.post, w.run.id)).rejects.toThrow(/not marked paid/i);
+    for (const b of await db.paymentBatch.findMany({ where: { runId: w.run.id } })) await markBatchPaid(w.releaser, b.id);
     await recordTieOut(w.post, w.run.id);
     expect((await w.row()).status).toBe("RECONCILED");
   }, 120_000);

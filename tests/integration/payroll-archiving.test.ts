@@ -64,7 +64,9 @@ async function world(opts: { paid?: boolean; tiedOut?: boolean; controlsOn?: boo
   if (opts.controlsOn && (opts.paid || opts.tiedOut)) await certifyPrePayment(tier, run.id);
   if (opts.paid) for (const b of batches) await markBatchPaid(releaser, b.id);
   if (opts.tiedOut && opts.controlsOn) await loadStatements(tier, run.id);
-  if (opts.tiedOut) await recordTieOut(tier, run.id);
+  // a payroll Reconciled but unpaid can only be one tied out before 2026-12-24 (a tie-out now waits for payment), so that old data is built directly
+  if (opts.tiedOut && !opts.paid) await db.payrollRun.update({ where: { id: run.id }, data: { status: "RECONCILED", tieOutBy: tier.name, tieOutByUserId: tier.userId, tieOutAt: new Date() } });
+  else if (opts.tiedOut) await recordTieOut(tier, run.id);
   const accounting = await periodFor(db, t.org.id, day("2026-07-31"));
   const read = () => db.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
   const softClose = () => transitionPeriod(softCloser, accounting.id, "SOFT_CLOSE");

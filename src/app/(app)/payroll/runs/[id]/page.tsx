@@ -16,7 +16,7 @@ import { liveWaiverForRun } from "@/server/services/reconciliation-waiver";
 import { findingsForRun } from "@/server/services/reconciliation-findings";
 import { materialityThreshold, tieOutGap } from "@/lib/payroll/reconciliation-waiver";
 import { liveExceptionForRun, soleOperatorEligibility } from "@/server/services/sole-operator";
-import { paymentStateOfRun, tieOutFigures } from "@/server/services/payroll-tie-out";
+import { paymentStateOfRun, tieOutFigures, tieOutPaymentProblem } from "@/server/services/payroll-tie-out";
 import { twoStageApplies } from "@/server/services/prepayment-gate";
 import { mayReviewOwnPayroll } from "@/server/services/payroll-staff";
 import { PayslipDelivery } from "./payslip-delivery";
@@ -85,6 +85,8 @@ export default async function RunPage({
   const twoStage = posted ? await twoStageApplies(ctx.orgId, run) : false;
   const tieFigures = posted ? await tieOutFigures(ctx.orgId, id, undefined, { evidenced: twoStage }) : null;
   const payState = posted ? await paymentStateOfRun(ctx.orgId, id) : null;
+  // where the two stages apply, the figures themselves already say which payments are not proved paid
+  const awaitingPayment = posted && !twoStage ? await tieOutPaymentProblem(ctx.orgId, id) : null;
   const soleException = await liveExceptionForRun(ctx.orgId, id);
   const runWaiver = posted ? await liveWaiverForRun(ctx.orgId, id) : null;
   const runFindings = await findingsForRun(ctx.orgId, id);
@@ -305,7 +307,7 @@ export default async function RunPage({
           that accounting period, with a reason: it then goes back to the status it had. A correction after that is a separate payroll run, never an edit of this one.
         </p>
       )}
-      {tieFigures && payState && <TieOutPanel ctx={ctx} run={run} figures={tieFigures} paymentState={payState} twoStage={twoStage} />}
+      {tieFigures && payState && <TieOutPanel ctx={ctx} run={run} figures={tieFigures} paymentState={payState} twoStage={twoStage} awaitingPayment={awaitingPayment} />}
       {tieFigures && (
         <WaiverPanel
           ctx={ctx}

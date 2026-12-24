@@ -27,7 +27,7 @@ WorkforcePay does not pay anyone. It makes the lists your bank needs.
 5. Upload the file to your own bank and authorise the payment there.
 6. When the bank confirms, open [Payment batches](/payments/batches) and press **Mark paid**.
 7. Where your company requires a review, now prove the payment. Open [Salary payment reconciliation](/payments/reconciliation), choose the batch, paste your bank statement and press **Match**. Give each line the columns account_number, amount, reference and status, with PAID as the status. **Mark paid** alone is not proof.
-8. Then press **Record tie-out** on the run page. It is refused unless the payslips, the accounts and the payments agree to the kobo. Where your company requires a review, someone other than whoever pressed **Mark paid** does this.
+8. Then press **Record tie-out** on the run page. It waits until every payment is marked paid, and it is refused unless the payslips, the accounts and the payments agree to the kobo. A failed payment has to be tried again and paid first. A payroll with a rejected payment cannot be tied out. Where your company requires a review, someone other than whoever pressed **Mark paid** does this.
 
 Where your company does not require a payroll review, a tie-out is not proof of payment. Check your bank statement yourself.
 
@@ -49,7 +49,7 @@ On [Payroll periods](/payroll/periods), Finance or a company administrator press
 
 ## Practice companies
 
-In a demo company the names and numbers are invented, so the bank file, **Mark paid** and the remittances are refused.
+In a demo company the names and numbers are invented, so the bank file, **Mark paid** and the remittances are refused. A tie-out there does not wait for payment.
 
 ## Correcting a locked month
 
@@ -69,6 +69,7 @@ A locked payroll is never edited. Use [Supplementary payroll](/payroll/supplemen
 | "have not been reconciled before payment" | Someone independent must certify the payroll first. |
 | "someone else has to certify it before payment" | Ask a Finance or company administrator user who did not prepare, submit or approve it. |
 | "No bank payment file has been made for this payroll" | Download the file first, then certify. |
+| "not marked paid" | Mark every payment batch paid, after the bank confirms. Then record the tie-out. |
 | "no bank evidence yet" | Match the bank statement, then record the tie-out. |
 | "You released a payment on this payroll" | Someone else records the tie-out. |
 | "Create the payment batches for this payroll first." | Then make the bank file. |

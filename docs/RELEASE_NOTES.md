@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch tie-out-needs-payment (not yet merged, NO migration): a tie-out waits until the payroll is marked paid (docs/plans/tie-out-needs-payment.md)
+
+**What changed for you.** A payroll is no longer shown as Reconciled while any of its payments is not marked paid (outstanding, failed or rejected). The run page says how many, and offers **Record tie-out** once there are none.
+
+- **Who notices:** companies without payroll controls, and payrolls approved before the two-stage reconciliation. The two stages already ask for more (bank evidence).
+- **Mark paid is still not proof.** It records what a person says happened.
+- **A rejected payment cannot be tried again**, so a payroll that has one cannot be tied out.
+- **Unchanged:** payrolls already Reconciled stay as they are, and demo companies, which cannot mark a batch paid, tie out as before.
+
 ## Branch manual-chapters (not yet merged, NO migration): the first chapters of the user manual (plan docs/plans/user-manual.md, first release)
 
 **What changed for you.**

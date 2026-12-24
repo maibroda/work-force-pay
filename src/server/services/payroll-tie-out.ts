@@ -9,6 +9,9 @@
  * bank statement (`reconcileBatch`, payments.ts).
  *
  * The payment state is worked out from the payroll's payment batches every time; it is never stored.
+ *
+ * Since 2026-12-24 (founder; docs/plans/tie-out-needs-payment.md) a payroll is also not tied out until every payment that stands is marked paid. Demo companies, which can
+ * never mark a batch paid, are the exception.
  */
 import type { Ctx } from "@/lib/auth/context";
 import { koboToString, sumKobo, toKobo, type Kobo } from "@/lib/money-exact";
@@ -25,6 +28,7 @@ import { payrollReviewRequired } from "./payroll-controls";
 import { payrollControlStaff } from "./payroll-staff";
 import { assertMatchesApproval, openHoldsOf } from "./payment-integrity";
 import { twoStageApplies } from "./prepayment-gate";
+import { canMarkBatchesPaid } from "./demo-guard";
 
 const NOT_FOUND = "Payroll run not found.";
 const naira = (k: Kobo) => `₦${koboToString(k)}`;
@@ -118,8 +122,20 @@ export async function paymentStateOfRun(orgId: string, runId: string, client: Tx
 }
 
 /**
- * Records the tie-out and makes the payroll Reconciled, if the three figures are equal to the kobo. Otherwise records the attempt (with the three figures) in the audit
- * log, changes nothing else, and says what differs. A posted payroll (locked, or paid) can be tied out whether or not it has been paid: its payment state is separate.
+ * Why a payroll cannot be tied out YET because of its payments, or null when they are no obstacle. Counts the payments that stand (a failed one that was tried again is
+ * replaced by the new one), which is the same rule that moves a payroll to Paid; a batch keeps a Failed status after a retry, so batch statuses are not used. Marking a
+ * batch paid is what a person says happened, not proof from the bank (that is asked for where the two stages apply). No batches at all is reported by the figures.
+ */
+export async function tieOutPaymentProblem(orgId: string, runId: string, client: Tx | typeof db = db): Promise<string | null> {
+  if (!(await canMarkBatchesPaid(orgId, client))) return null;
+  const unpaid = await client.paymentTransaction.count({ where: { organizationId: orgId, batch: { runId }, retries: { none: {} }, status: { not: "PAID" } } });
+  if (!unpaid) return null;
+  return `${unpaid} payment${unpaid === 1 ? " of this payroll is" : "s of this payroll are"} not marked paid (outstanding, failed or rejected). A payroll is tied out only once every payment is paid.`;
+}
+
+/**
+ * Records the tie-out and makes the payroll Reconciled, if the three figures are equal to the kobo and every payment is marked paid. Otherwise records the attempt (with
+ * the three figures) in the audit log, changes nothing else, and says what stands in the way. The payroll must be posted (locked, or paid).
  */
 export async function recordTieOut(ctx: Ctx, runId: string) {
   assertCan(ctx, "payment.manage");
@@ -151,15 +167,19 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
   }
 
   const first = await tieOutFigures(ctx.orgId, runId, db, { evidenced: stage2 });
-  if (first.problems.length) {
+  // not one of the figures' problems: the certificate BEFORE payment reads those, and could then never be given. Where the two stages apply the bank evidence already asks more.
+  // No re-check inside the transaction: a paid payment is final, so what is paid here stays paid.
+  const unpaid = stage2 ? null : await tieOutPaymentProblem(ctx.orgId, runId);
+  const problems = unpaid ? [...first.problems, unpaid] : first.problems;
+  if (problems.length) {
     await logAudit(ctx, {
       action: "PAYROLL_TIEOUT_DIFFERENCE",
       entity: "PayrollRun",
       entityId: runId,
       newValue: { payslipsKobo: first.payslips, ledgerKobo: first.ledger, bankKobo: first.bank, differences: first.result.differences, missing: first.result.missing },
-      reason: first.problems.join(" "),
+      reason: problems.join(" "),
     });
-    throw new BusinessError(`This payroll cannot be tied out. ${first.problems.join(" ")}`);
+    throw new BusinessError(`This payroll cannot be tied out. ${problems.join(" ")}`);
   }
 
   await db.$transaction(async (tx) => {

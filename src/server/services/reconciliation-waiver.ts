@@ -25,7 +25,7 @@ import { isRunFrom, runStatusRank } from "@/lib/run-status";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { openCriticalFindings, assertNoOpenCriticalFindings } from "./reconciliation-findings";
-import { tieOutFigures } from "./payroll-tie-out";
+import { tieOutFigures, tieOutPaymentProblem } from "./payroll-tie-out";
 
 const NOT_FOUND = "Payroll run not found.";
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -44,6 +44,13 @@ export async function liveWaiverForRun(orgId: string, runId: string) {
 /** Every waiver ever asked for on the payroll, newest first. */
 export async function waiverHistory(orgId: string, runId: string) {
   return db.reconciliationWaiver.findMany({ where: { organizationId: orgId, runId }, include: { items: { orderBy: { id: "asc" } } }, orderBy: { requestedAt: "desc" } });
+}
+
+/** The figures agree, so there is no difference to waive: say what to do instead (a tie-out waits until the payroll is paid). */
+async function nothingToWaive(orgId: string, runId: string): Promise<BusinessError> {
+  const unpaid = await tieOutPaymentProblem(orgId, runId);
+  if (unpaid) return new BusinessError(`The figures agree, so there is nothing to waive. This payroll can be tied out once it is paid: ${unpaid}`);
+  return new BusinessError("This payroll can be tied out now: record the tie-out instead of a waiver.");
 }
 
 export type WaiverItemForm = { category: string; amount: string; note?: string };
@@ -69,7 +76,7 @@ export async function requestWaiver(ctx: Ctx, runId: string, form: WaiverRequest
 
   const figures = await waiverFigures(ctx.orgId, runId);
   if (figures.structural.length) throw new BusinessError(`${figures.structural.join(" ")} That is damaged data to correct, not a difference to waive.`);
-  if (!figures.problems.length) throw new BusinessError("This payroll can be tied out now: record the tie-out instead of a waiver.");
+  if (!figures.problems.length) throw await nothingToWaive(ctx.orgId, runId);
 
   const items = parseItems(form.items);
   const open = await openCriticalFindings(ctx.orgId, runId);
@@ -145,7 +152,7 @@ export async function approveWaiver(ctx: Ctx, waiverId: string, note: string) {
     (now.ledger === null ? null : koboToString(now.ledger)) === (w.ledgerTotal === null ? null : w.ledgerTotal.toFixed(2)) &&
     (now.bank === null ? null : koboToString(now.bank)) === (w.bankTotal === null ? null : w.bankTotal.toFixed(2));
   if (!same) throw new BusinessError("The figures have changed since the waiver was asked for: it has to be asked for again.");
-  if (!now.problems.length) throw new BusinessError("This payroll can be tied out now: record the tie-out instead of a waiver.");
+  if (!now.problems.length) throw await nothingToWaive(ctx.orgId, w.runId);
 
   const decidedAt = new Date();
   await db.$transaction(async (tx) => {
