@@ -16,3 +16,9 @@ export async function assertNotDemo(orgId: string, what: DemoBlocked, client: Tx
   const org = await client.organization.findUnique({ where: { id: orgId }, select: { isDemo: true } });
   if (org?.isDemo) throw new BusinessError(`This is a demo company, so ${what} is not available. Its numbers are invented, so they can never be paid or filed.`);
 }
+
+/** Whether this company's payment batches can ever be marked paid (a demo company's cannot). A payroll tie-out does not wait for payment where it cannot happen. */
+export async function canMarkBatchesPaid(orgId: string, client: Tx | typeof db = db): Promise<boolean> {
+  const org = await client.organization.findUnique({ where: { id: orgId }, select: { isDemo: true } });
+  return !org?.isDemo;
+}

@@ -6,6 +6,7 @@ import { createPaymentBatches, markBatchPaid } from "@/server/services/payments"
 import { listRunStatusEvents } from "@/server/services/run-status";
 import { milestonesFor } from "@/server/services/payroll-calendar";
 import { paymentStateOfRun, recordTieOut, tieOutFigures } from "@/server/services/payroll-tie-out";
+import { recordPaymentOutcome, retryPayment } from "@/server/services/payment-integrity";
 import { isolatedOrg } from "../helpers";
 
 /**
@@ -15,7 +16,7 @@ import { isolatedOrg } from "../helpers";
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
 
 /** Two people on two banks, so there are two payment batches; locked, posted to the ledger, batches generated. */
-async function world(opts: { batches?: boolean } = {}) {
+async function world(opts: { batches?: boolean; banks?: string[] } = {}) {
   const t = await isolatedOrg();
   const hr = t.ctx("HR_ADMIN", null, 1);
   const prep = t.ctx("PAYROLL_ADMIN", null, 1);
@@ -25,7 +26,7 @@ async function world(opts: { batches?: boolean } = {}) {
   const tier = t.ctx("FINANCE", null, 4);
   const period = await db.payrollPeriod.create({ data: { organizationId: t.org.id, name: "2026-07", year: 2026, month: 7, startDate: day("2026-07-01"), endDate: day("2026-07-31") } });
   const run = await db.payrollRun.create({ data: { organizationId: t.org.id, periodId: period.id, runNumber: 1, status: "CALCULATED", employeeCount: 2, calculatedBy: prep.name, preparedByUserIds: [prep.userId], taxRuleVersion: "test" } });
-  const banks = ["GTBank", "Access Bank"];
+  const banks = opts.banks ?? ["GTBank", "Access Bank"];
   const nets = [100000.55, 99999.45];
   for (let i = 0; i < 2; i++) {
     const e = await createEmployee(hr, { firstName: "Staff", lastName: `No${i + 1}`, employmentDate: "2025-01-01", categoryId: t.guardId });
@@ -74,6 +75,7 @@ describe("the three figures of a locked payroll", () => {
 describe("tying out a payroll", () => {
   it("makes it Reconciled when the three agree, and records who, when and the three figures", async () => {
     const w = await world();
+    for (const b of w.batches) await markBatchPaid(w.releaser, b.id);
     await recordTieOut(w.tier, w.run.id);
     const run = await db.payrollRun.findUniqueOrThrow({ where: { id: w.run.id } });
     expect(run.status).toBe("RECONCILED");
@@ -82,7 +84,7 @@ describe("tying out a payroll", () => {
     expect(run.tieOutAt).toBeInstanceOf(Date);
     expect([run.tieOutPayslipTotal?.toFixed(2), run.tieOutLedgerTotal?.toFixed(2), run.tieOutBankTotal?.toFixed(2)]).toEqual(["200000.00", "200000.00", "200000.00"]);
     const events = await listRunStatusEvents(w.locker, w.run.id);
-    expect(events.at(-1)).toMatchObject({ fromStatus: "LOCKED", toStatus: "RECONCILED", byUserId: w.tier.userId });
+    expect(events.at(-1)).toMatchObject({ fromStatus: "PAID", toStatus: "RECONCILED", byUserId: w.tier.userId });
     const audit = await db.auditLog.findFirst({ where: { organizationId: w.t.org.id, entityId: w.run.id, action: "PAYROLL_TIED_OUT" } });
     expect(audit).not.toBeNull();
   }, 120_000);
@@ -140,15 +142,19 @@ describe("tying out a payroll", () => {
 
   it("cannot be done twice", async () => {
     const w = await world();
+    for (const b of w.batches) await markBatchPaid(w.releaser, b.id);
     await recordTieOut(w.tier, w.run.id);
     await expect(recordTieOut(w.tier, w.run.id)).rejects.toThrow(/already/i);
   }, 120_000);
 });
 
+/** A payroll Reconciled before it was paid: not possible now, but payrolls tied out before 2026-12-24 can be like this, so it is built directly. */
+const reconciledUnpaid = (runId: string) => db.payrollRun.update({ where: { id: runId }, data: { status: "RECONCILED" } });
+
 describe("paying a payroll that is already Reconciled", () => {
   it("leaves it Reconciled (the payment state moves, the payroll's status does not go back to Paid)", async () => {
     const w = await world();
-    await recordTieOut(w.tier, w.run.id);
+    await reconciledUnpaid(w.run.id);
     for (const b of w.batches) await markBatchPaid(w.releaser, b.id);
     expect(await w.status()).toBe("RECONCILED");
     expect(await paymentStateOfRun(w.t.org.id, w.run.id)).toBe("PAID");
@@ -163,7 +169,7 @@ describe("paying a payroll that is already Reconciled", () => {
     const w = await world();
     const entry = { inputCutoff: "2026-07-20", draftDue: "2026-07-25", approvalDue: "2026-07-27", payDate: "2026-07-28", remittanceDue: "2026-08-10" };
     const payDone = async () => (await milestonesFor(w.t.org.id, w.run.periodId, entry, "2026-07-29")).find((m) => m.key === "payDate")!.done;
-    await recordTieOut(w.tier, w.run.id);
+    await reconciledUnpaid(w.run.id);
     expect(await payDone()).toBe(false); // reconciled, but nothing paid yet
     for (const b of w.batches) await markBatchPaid(w.releaser, b.id);
     expect(await payDone()).toBe(true); // reconciled and paid
@@ -193,5 +199,62 @@ describe("the payment state of a payroll", () => {
     const w = await world();
     const other = await isolatedOrg();
     await expect(paymentStateOfRun(other.org.id, w.run.id)).rejects.toThrow(/not found/i);
+  }, 120_000);
+});
+
+// The founder's decision of 2026-12-24 (docs/plans/tie-out-needs-payment.md, choice A): a payroll is not Reconciled while any of its payments is not marked paid.
+describe("a tie-out waits until the payroll is marked paid", () => {
+  const untouched = async (w: Awaited<ReturnType<typeof world>>) => {
+    const run = await db.payrollRun.findUniqueOrThrow({ where: { id: w.run.id } });
+    expect([run.tieOutAt, run.tieOutBy, run.tieOutBankTotal]).toEqual([null, null, null]);
+  };
+
+  it("is refused while no payment batch has been marked paid", async () => {
+    const w = await world();
+    await expect(recordTieOut(w.tier, w.run.id)).rejects.toThrow(/2 payments of this payroll are not marked paid/i);
+    expect(await w.status()).toBe("LOCKED");
+    await untouched(w);
+    const audit = await db.auditLog.findFirstOrThrow({ where: { organizationId: w.t.org.id, entityId: w.run.id, action: "PAYROLL_TIEOUT_DIFFERENCE" } });
+    expect(audit.reason).toMatch(/not marked paid/i);
+  }, 120_000);
+
+  it("is refused while one of the two batches is still unpaid", async () => {
+    const w = await world();
+    await markBatchPaid(w.releaser, w.batches[0].id);
+    await expect(recordTieOut(w.tier, w.run.id)).rejects.toThrow(/marked paid/i);
+    expect(await w.status()).toBe("LOCKED");
+    await untouched(w);
+  }, 120_000);
+
+  it("is not trapped by a failed payment that was tried again and then paid", async () => {
+    const w = await world({ banks: ["GTBank", "GTBank"] }); // one batch of two, so the old batch keeps a payment that still stands
+    const [first] = await db.paymentTransaction.findMany({ where: { batchId: w.batches[0].id }, orderBy: { amount: "desc" } });
+    await recordPaymentOutcome(w.tier, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await markBatchPaid(w.releaser, w.batches[0].id);
+    await expect(recordTieOut(w.tier, w.run.id)).rejects.toThrow(/1 payment of this payroll is not marked paid/i);
+    const retry = await retryPayment(w.tier, first.id);
+    await expect(recordTieOut(w.tier, w.run.id)).rejects.toThrow(/not marked paid/i);
+    await markBatchPaid(w.releaser, retry.batchId);
+    expect(await w.status()).toBe("PAID");
+    await recordTieOut(w.tier, w.run.id);
+    expect(await w.status()).toBe("RECONCILED");
+  }, 120_000);
+
+  it("is refused while a payment the bank rejected stands, although its batch was released", async () => {
+    const w = await world();
+    const txn = await db.paymentTransaction.findFirstOrThrow({ where: { batchId: w.batches[0].id } });
+    await recordPaymentOutcome(w.tier, txn.id, "REJECTED", { reason: "Bank refused: account name does not match" });
+    for (const b of w.batches.slice(1)) await markBatchPaid(w.releaser, b.id);
+    await expect(recordTieOut(w.tier, w.run.id)).rejects.toThrow(/1 payment of this payroll is not marked paid/i);
+    expect(await w.status()).toBe("LOCKED");
+    await untouched(w);
+  }, 120_000);
+
+  it("does not apply to a demo company, which can never mark a batch paid", async () => {
+    const w = await world();
+    await db.organization.update({ where: { id: w.t.org.id }, data: { isDemo: true } });
+    await expect(markBatchPaid(w.releaser, w.batches[0].id)).rejects.toThrow(/demo company/i);
+    await recordTieOut(w.tier, w.run.id);
+    expect(await w.status()).toBe("RECONCILED");
   }, 120_000);
 });

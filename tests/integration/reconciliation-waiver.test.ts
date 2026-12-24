@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createEmployee } from "@/server/services/employees";
 import { approveRun, lockRun, submitForApproval } from "@/server/services/payroll";
-import { createPaymentBatches } from "@/server/services/payments";
+import { createPaymentBatches, markBatchPaid } from "@/server/services/payments";
 import { recordTieOut } from "@/server/services/payroll-tie-out";
 import {
   approveWaiver,
@@ -61,9 +61,13 @@ async function world(opts: { batches?: boolean } = {}) {
     await db.paymentBatch.update({ where: { id: batches[0].id }, data: { totalAmount: { increment: naira } } });
   };
   const status = async () => (await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })).status;
+  /** Marks every batch paid: a tie-out waits for that (2026-12-24). */
+  const pay = async () => {
+    for (const b of batches) await markBatchPaid(releaser, b.id);
+  };
   const audit = (action: string) => db.auditLog.findMany({ where: { organizationId: t.org.id, action }, orderBy: { createdAt: "asc" } });
   const item = (category: string, amount: string, note = "") => ({ category, amount, note });
-  return { t, prep, approver, locker, releaser, tier, requester, waiverApprover, finder, period, run, batches, bankOut, status, audit, item };
+  return { t, prep, approver, locker, releaser, tier, requester, waiverApprover, finder, period, run, batches, bankOut, pay, status, audit, item };
 }
 
 const WHY = "The bank returned a salary; it will be re-paid and matched next week.";
@@ -100,8 +104,17 @@ describe("asking for a waiver", () => {
     await expect(requestWaiver(w.requester, w.run.id, { reason: WHY, investigation: "", items: [w.item("RETURNED_PAYMENT", "10.00")] })).rejects.toThrow(/can be tied out/i);
   }, 120_000);
 
+  it("says the tie-out waits for payment when the figures agree but nothing is marked paid, and says it can be done now once paid", async () => {
+    const w = await world();
+    const input = { reason: WHY, investigation: "", items: [w.item("RETURNED_PAYMENT", "10.00")] };
+    await expect(requestWaiver(w.requester, w.run.id, input)).rejects.toThrow(/can be tied out once it is paid.*not marked paid/i);
+    await w.pay();
+    await expect(requestWaiver(w.requester, w.run.id, input)).rejects.toThrow(/can be tied out now/i);
+  }, 120_000);
+
   it("is refused for a payroll that is not posted yet, and for one that is already reconciled", async () => {
     const w = await world();
+    await w.pay();
     await recordTieOut(w.tier, w.run.id);
     await expect(requestWaiver(w.requester, w.run.id, { reason: WHY, investigation: "", items: [w.item("RETURNED_PAYMENT", "10.00")] })).rejects.toThrow(/already been tied out|reconciled/i);
     const draft = await db.payrollRun.create({ data: { organizationId: w.t.org.id, periodId: w.period.id, runNumber: 2, type: "SUPPLEMENTARY", status: "CALCULATED", employeeCount: 0, taxRuleVersion: "test" } });
@@ -274,6 +287,7 @@ describe("after a waiver", () => {
     await requestWaiver(w.requester, w.run.id, { reason: WHY, investigation: "", items: [w.item("RETURNED_PAYMENT", "250.00", "Returned")] });
     await approveWaiver(w.waiverApprover, (await liveWaiverForRun(w.t.org.id, w.run.id))!.id, "");
     await w.bankOut(-250); // the returned payment is re-paid and matched: the bank now agrees
+    await w.pay();
     await recordTieOut(w.tier, w.run.id);
     expect(await w.status()).toBe("RECONCILED");
     expect(await liveWaiverForRun(w.t.org.id, w.run.id)).toBeNull();
@@ -296,6 +310,7 @@ describe("after a waiver", () => {
     expect(after).toMatchObject({ open: 1, overdue: 1 });
     expect((await waiverFollowUpTracking((await isolatedOrg()).org.id)).items).toEqual([]);
     await w.bankOut(-250);
+    await w.pay();
     await recordTieOut(w.tier, w.run.id);
     expect((await waiverFollowUpTracking(w.t.org.id)).open).toBe(0);
   }, 120_000);
@@ -317,9 +332,10 @@ describe("critical findings", () => {
 
   it("block the tie-out even when the three figures agree, until they are resolved", async () => {
     const w = await world();
+    await w.pay(); // paid before the finding is raised: an open finding also stops payments
     await raiseFinding(w.finder, w.run.id, "SUSPECTED_FRAUD", "A bank account was changed the day before the payment file", null);
     await expect(recordTieOut(w.tier, w.run.id)).rejects.toThrow(/critical finding/i);
-    expect(await w.status()).toBe("LOCKED");
+    expect(await w.status()).toBe("PAID"); // the refusal changed nothing
     const f = (await openCriticalFindings(w.t.org.id, w.run.id))[0];
     await resolveFinding(w.waiverApprover, f.id, "Checked with the employee and the bank: the change was genuine and authorised in writing.");
     await recordTieOut(w.tier, w.run.id);
