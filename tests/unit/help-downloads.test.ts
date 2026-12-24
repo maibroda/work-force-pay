@@ -126,9 +126,11 @@ describe("the download address", () => {
   const dir = path.join(root, "dist", "manual");
   fs.mkdirSync(dir, { recursive: true });
   const real = loadChapters();
-  const parts = real.map((c) => ({ slug: c.slug, audiences: c.audiences }));
+  // each file holds what the build puts in it: everything in the full manual, and in the client booklet only the chapters written for everyone or for clients
+  const parts = (chapters: Chapter[]) => chapters.map((c) => ({ slug: c.slug, audiences: c.audiences }));
+  const forClients = real.filter((c) => c.audiences.includes("all") || c.audiences.includes("client"));
   for (const f of ["manual-full", "manual-client"]) fs.writeFileSync(path.join(dir, `${f}.pdf`), "%PDF-test");
-  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ books: { "manual-full": book(parts, ["pdf"]), "manual-client": book(parts, ["pdf"]) } }));
+  fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify({ books: { "manual-full": book(parts(real), ["pdf"]), "manual-client": book(parts(forClients), ["pdf"]) } }));
 
   const before = process.env.HELP_CENTRE;
   beforeEach(() => {

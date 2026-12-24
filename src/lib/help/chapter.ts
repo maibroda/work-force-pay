@@ -1,4 +1,5 @@
 import { AUDIENCES, type Audience } from "./audiences";
+import { expandGenerated } from "./generated";
 
 /**
  * One chapter of the manual: a Markdown file with a short header (plan docs/plans/user-manual.md, section 4). Pure: no file or database access, so it is tested on its own.
@@ -99,6 +100,6 @@ export function parseChapter(source: string, fileName: string): Chapter {
     status,
     ...(reviewedBy ? { reviewedBy } : {}),
     ...(reviewedOn ? { reviewedOn } : {}),
-    body: m[2].trim(),
+    body: expandGenerated(m[2].trim(), fileName),
   };
 }

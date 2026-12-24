@@ -38,6 +38,13 @@ reviewedOn: 2026-12-20  (required when reviewed)
 - Pictures: only `![words](/manual/img/file.png)`, and the picture must exist. Every file in the folder must have an entry in the picture manifest (so nothing stray is left in it).
 - Company policies are described as the company's own policies, never as law.
 
+## Journey chapters and generated tables
+
+- A chapter of a journey has `journey: payroll` in its header. In it, **bold means a name on the screen** (a button, a heading, a menu entry), and a test fails if the words are not in the app's code, so a renamed button is caught. For emphasis, use plain words.
+- A table headed **If you see** quotes messages the app really shows, in quotation marks. A test fails if one is no longer in the code. Quote a part of the message that does not change (no names, months or counts).
+- A line holding only `{{payroll-roles}}` becomes the roles-and-rights table, made from the app's permissions (`src/lib/help/generated.ts`) each time the chapter is read. The page, the PDF and the Word file all show it, and it cannot be typed out of date.
+- What no test can tell: whether the sentences around those names still describe what the app does. That is what the founder's review is for.
+
 ## Switching the Help Centre on
 
 It is OFF unless the server setting `HELP_CENTRE` is exactly `on`. No database change is involved.
@@ -70,7 +77,7 @@ npm run manual:build -- --only manual-full  # one of them
 npm run manual:build -- --no-pdf            # Word only (no Chrome needed)
 ```
 
-- **What goes in each file.** `manual-full` has every chapter. Each booklet (`manual-payroll-officer`, `manual-client`, ...) has the chapters for everyone and the chapters that name that audience. The client booklet follows the same rule as the Help Centre, so a staff chapter cannot end up in it. A booklet with no chapters is not made. **While there is only one chapter, every booklet holds the same text.**
+- **What goes in each file.** `manual-full` has every chapter. Each booklet (`manual-payroll-officer`, `manual-client`, ...) has the chapters for everyone and the chapters that name that audience. The client booklet follows the same rule as the Help Centre, so a staff chapter cannot end up in it. A booklet with no chapters is not made.
 - **What differs from the app.** A link into the app keeps its words and loses the address (it would lead nowhere from a document). The draft band, or the reviewer's name, is on every chapter. Each file says the date and the commit it was built from.
 - **No database, no `.env`, no network.** Only the chapters and the pictures are read. The PDF needs the installed Chrome (`CHROMIUM_PATH` if it is somewhere unusual).
 - **Not committed.** `dist/manual/` is ignored by git: the files are built at a release and kept with it.
