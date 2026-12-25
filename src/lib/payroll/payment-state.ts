@@ -2,6 +2,7 @@ import type { PaymentStatus } from "@prisma/client";
 
 /**
  * Where the payment of a payroll stands. Worked out from the payroll's payment batches every time it is needed, never stored, so it cannot disagree with them.
+ * A batch holding a payment that was tried again is judged by the payments still standing in it (paymentStateOfRun).
  * It is separate from the payroll's own status: a payroll can be Reconciled (payslips, ledger and bank agree) while payment is still going out.
  *
  *   no batch                                  Unpaid

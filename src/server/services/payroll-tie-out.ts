@@ -15,6 +15,7 @@
  */
 import type { Ctx } from "@/lib/auth/context";
 import { koboToString, sumKobo, toKobo, type Kobo } from "@/lib/money-exact";
+import { batchStateOf, type TransactionState } from "@/lib/payroll/payment-outcome";
 import { derivePaymentState, type PaymentState } from "@/lib/payroll/payment-state";
 import { compareTieOut, type TieOutResult } from "@/lib/payroll/tie-out";
 import { isRunFrom, runStatusRank } from "@/lib/run-status";
@@ -113,11 +114,16 @@ export async function paymentStateOfRun(orgId: string, runId: string, client: Tx
   const run = await client.payrollRun.findFirst({ where: { id: runId, organizationId: orgId }, select: { id: true } });
   if (!run) throw new BusinessError(NOT_FOUND);
   const [batches, files] = await Promise.all([
-    client.paymentBatch.findMany({ where: { runId, organizationId: orgId }, select: { status: true, transactions: { select: { retries: { select: { id: true }, take: 1 } } } } }),
+    client.paymentBatch.findMany({ where: { runId, organizationId: orgId }, select: { status: true, transactions: { select: { status: true, retries: { select: { id: true }, take: 1 } } } } }),
     client.paymentFileExport.count({ where: { runId, organizationId: orgId } }),
   ]);
-  // a batch whose every payment was replaced by a retry no longer stands: the retry's batch speaks for it
-  const standing = batches.filter((b) => b.transactions.some((t) => t.retries.length === 0));
+  // Trying a payment again does not recalculate the old batch's status, so a batch that holds a replaced payment is judged by the payments still standing in it.
+  // One with none left drops out: the retry's batch speaks for it.
+  const standing = batches.flatMap((b) => {
+    const left = b.transactions.filter((t) => t.retries.length === 0);
+    if (!left.length) return [];
+    return [{ status: left.length === b.transactions.length ? b.status : batchStateOf(left.map((t) => t.status as TransactionState)) }];
+  });
   return derivePaymentState({ batches: standing, fileExported: files > 0 });
 }
 

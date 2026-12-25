@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch payment-state-after-retry (not yet merged, ONE migration `20270302090000_archiving_retried_payment`): a payroll paid by trying a payment again is Paid (docs/plans/payment-state-after-retry.md)
+
+**What changed for you.** A payroll whose failed payment was tried again and paid no longer reads **Payment failed**. It now reads Paid, its pay date ticks on the payroll calendar, and it is archived when its period is closed.
+
+- **Between trying again and the new payment being paid,** it reads Partly paid where other payments have been paid.
+- **This also fixes a period close that failed** with a database error where the retried payment had been alone in its batch.
+- **The batch list still shows the old batch as Failed:** that is what happened to it.
+- **The migration** changes only the database rule on archiving. No table, column or row changes. It has a `down.sql`.
+- **Periods already closed** are not revisited: a payroll left unarchived stays so unless its period is reopened and closed again.
+
 ## Branch tie-out-needs-payment (not yet merged, NO migration): a tie-out waits until the payroll is marked paid (docs/plans/tie-out-needs-payment.md)
 
 **What changed for you.** A payroll is no longer shown as Reconciled while any of its payments is not marked paid (outstanding, failed or rejected). The run page says how many, and offers **Record tie-out** once there are none.
