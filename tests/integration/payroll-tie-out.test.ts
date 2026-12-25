@@ -258,3 +258,56 @@ describe("a tie-out waits until the payroll is marked paid", () => {
     expect(await w.status()).toBe("RECONCILED");
   }, 120_000);
 });
+
+// docs/plans/payment-state-after-retry.md: the batch that held a failed payment keeps the status Failed after the payment is tried again.
+describe("the payment state after a failed payment is tried again", () => {
+  /** One batch of two: one payment fails and the rest of the batch is released. */
+  async function oneFailed() {
+    const w = await world({ banks: ["GTBank", "GTBank"] });
+    const [first] = await db.paymentTransaction.findMany({ where: { batchId: w.batches[0].id }, orderBy: { amount: "desc" } });
+    await recordPaymentOutcome(w.tier, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await markBatchPaid(w.releaser, w.batches[0].id);
+    return { ...w, failed: first };
+  }
+  /** The failed payment is tried again, in a batch of its own, and that one is paid. */
+  async function retriedAndPaid() {
+    const w = await oneFailed();
+    const retry = await retryPayment(w.tier, w.failed.id);
+    await markBatchPaid(w.releaser, retry.batchId);
+    return w;
+  }
+
+  it("still reads Failed while the failed payment has not been tried again", async () => {
+    const w = await oneFailed();
+    expect(await paymentStateOfRun(w.t.org.id, w.run.id)).toBe("FAILED");
+  }, 120_000);
+
+  it("reads Partly paid between trying again and the new payment being paid", async () => {
+    const w = await oneFailed();
+    await retryPayment(w.tier, w.failed.id);
+    expect(await paymentStateOfRun(w.t.org.id, w.run.id)).toBe("PARTIALLY_PAID");
+  }, 120_000);
+
+  it("still reads Failed while another failed payment of the same batch has not been tried again", async () => {
+    const w = await world({ banks: ["GTBank", "GTBank"] });
+    const both = await db.paymentTransaction.findMany({ where: { batchId: w.batches[0].id } });
+    for (const t of both) await recordPaymentOutcome(w.tier, t.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    const retry = await retryPayment(w.tier, both[0].id);
+    await markBatchPaid(w.releaser, retry.batchId);
+    expect(await paymentStateOfRun(w.t.org.id, w.run.id)).toBe("FAILED");
+  }, 120_000);
+
+  it("reads Paid once the new payment is paid", async () => {
+    const w = await retriedAndPaid();
+    expect(await w.status()).toBe("PAID"); // the payroll itself already knows
+    expect(await paymentStateOfRun(w.t.org.id, w.run.id)).toBe("PAID");
+  }, 120_000);
+
+  it("counts as paid on the payroll calendar once it is tied out", async () => {
+    const w = await retriedAndPaid();
+    await recordTieOut(w.tier, w.run.id);
+    const entry = { inputCutoff: "2026-07-20", draftDue: "2026-07-25", approvalDue: "2026-07-27", payDate: "2026-07-28", remittanceDue: "2026-08-10" };
+    const pay = (await milestonesFor(w.t.org.id, w.run.periodId, entry, "2026-07-29")).find((m) => m.key === "payDate")!;
+    expect(pay.done).toBe(true);
+  }, 120_000);
+});

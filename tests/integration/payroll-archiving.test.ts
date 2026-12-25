@@ -9,6 +9,7 @@ import { periodFor, transitionPeriod } from "@/server/services/periods";
 import { assertReadyToClose, evaluateClose, waiveCheck } from "@/server/services/period-close";
 import { approveWaiver, liveWaiverForRun, requestWaiver } from "@/server/services/reconciliation-waiver";
 import { raiseFinding, resolveFinding } from "@/server/services/reconciliation-findings";
+import { recordPaymentOutcome, retryPayment } from "@/server/services/payment-integrity";
 import { isolatedOrg } from "../helpers";
 
 /**
@@ -26,7 +27,7 @@ async function loadStatements(by: Parameters<typeof reconcileBatch>[0], runId: s
 }
 
 /** Two people, two banks, locked and posted to the ledger; July 2026. Optionally paid and tied out. */
-async function world(opts: { paid?: boolean; tiedOut?: boolean; controlsOn?: boolean } = {}) {
+async function world(opts: { paid?: boolean; tiedOut?: boolean; controlsOn?: boolean; banks?: string[] } = {}) {
   const t = await isolatedOrg();
   const hr = t.ctx("HR_ADMIN", null, 1);
   const prep = t.ctx("PAYROLL_ADMIN", null, 1);
@@ -41,7 +42,7 @@ async function world(opts: { paid?: boolean; tiedOut?: boolean; controlsOn?: boo
   const reopener = t.ctx("COMPANY_ADMIN", null, 9);
   const payPeriod = await db.payrollPeriod.create({ data: { organizationId: t.org.id, name: "2026-07", year: 2026, month: 7, startDate: day("2026-07-01"), endDate: day("2026-07-31") } });
   const run = await db.payrollRun.create({ data: { organizationId: t.org.id, periodId: payPeriod.id, runNumber: 1, status: "CALCULATED", employeeCount: 2, calculatedBy: prep.name, preparedByUserIds: [prep.userId], taxRuleVersion: "test" } });
-  const banks = ["GTBank", "Access Bank"];
+  const banks = opts.banks ?? ["GTBank", "Access Bank"];
   const nets = [100000.55, 99999.45];
   for (let i = 0; i < 2; i++) {
     const e = await createEmployee(hr, { firstName: "Staff", lastName: `No${i + 1}`, employmentDate: "2025-01-01", categoryId: t.guardId });
@@ -133,6 +134,35 @@ describe("closing a period archives the payrolls that qualify", () => {
     const periodAudit = await db.auditLog.findFirstOrThrow({ where: { organizationId: w.t.org.id, entityId: w.accounting.id, action: "PERIOD_CLOSE" } });
     expect(JSON.stringify(periodAudit.newValue)).toMatch(/payment is not complete.*not yet paid/i);
     expect((await db.accountingPeriod.findUniqueOrThrow({ where: { id: w.accounting.id } })).status).toBe("CLOSED");
+  }, 180_000);
+
+  // docs/plans/payment-state-after-retry.md
+  it("archives a reconciled payroll whose failed payment was tried again and paid", async () => {
+    const w = await world({ banks: ["GTBank", "GTBank"] }); // one batch of two, so the old batch keeps a payment that still stands
+    const [first] = await db.paymentTransaction.findMany({ where: { batchId: w.batches[0].id }, orderBy: { amount: "desc" } });
+    await recordPaymentOutcome(w.tier, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await markBatchPaid(w.releaser, w.batches[0].id);
+    const retry = await retryPayment(w.tier, first.id);
+    await markBatchPaid(w.releaser, retry.batchId);
+    await recordTieOut(w.tier, w.run.id);
+    await w.softClose();
+    await w.close();
+    const closed = await db.auditLog.findFirstOrThrow({ where: { organizationId: w.t.org.id, entityId: w.accounting.id, action: "PERIOD_CLOSE" } });
+    expect(JSON.stringify(closed.newValue)).not.toMatch(/payment is not complete/i);
+    expect((await w.read()).status).toBe("ARCHIVED");
+  }, 180_000);
+
+  it("closes the period and archives when the retried payment was alone in its batch", async () => {
+    const w = await world(); // two banks, so each payment is alone in its batch
+    const first = await db.paymentTransaction.findFirstOrThrow({ where: { batchId: w.batches[0].id } });
+    await recordPaymentOutcome(w.tier, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await markBatchPaid(w.releaser, w.batches[1].id);
+    const retry = await retryPayment(w.tier, first.id);
+    await markBatchPaid(w.releaser, retry.batchId);
+    await recordTieOut(w.tier, w.run.id);
+    await w.softClose();
+    await w.close();
+    expect((await w.read()).status).toBe("ARCHIVED");
   }, 180_000);
 
   it("does not touch another company's payroll", async () => {
@@ -285,6 +315,33 @@ describe("the database rules on archiving, on their own", () => {
   it("refuse to archive a payroll whose payment is not complete", async () => {
     const w = await world({ tiedOut: true });
     await expect(db.payrollRun.update({ where: { id: w.run.id }, data: archiveFields(w) })).rejects.toThrow(/payment is complete/i);
+  }, 120_000);
+
+  /** Two people in one batch; the first payment fails. Marked Reconciled directly, so that only the database's payment rule is under test. */
+  async function sharedBatchOneFailed() {
+    const w = await world({ banks: ["GTBank", "GTBank"] });
+    const [first, second] = await db.paymentTransaction.findMany({ where: { batchId: w.batches[0].id }, orderBy: { amount: "desc" } });
+    await recordPaymentOutcome(w.tier, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    const reconcile = () => db.payrollRun.update({ where: { id: w.run.id }, data: { status: "RECONCILED", tieOutBy: w.tier.name, tieOutByUserId: w.tier.userId, tieOutAt: new Date() } });
+    const archive = () => db.payrollRun.update({ where: { id: w.run.id }, data: archiveFields(w) });
+    return { ...w, first, second, reconcile, archive };
+  }
+
+  it("refuse to archive while the payment that replaced a failed one is not yet paid", async () => {
+    const w = await sharedBatchOneFailed();
+    await markBatchPaid(w.releaser, w.batches[0].id);
+    await retryPayment(w.tier, w.first.id);
+    await w.reconcile();
+    await expect(w.archive()).rejects.toThrow(/payment is complete/i);
+  }, 120_000);
+
+  it("refuse to archive while a rejected payment stands beside a replaced one in the same batch", async () => {
+    const w = await sharedBatchOneFailed();
+    await recordPaymentOutcome(w.tier, w.second.id, "REJECTED", { reason: "Bank refused: account name does not match" });
+    const retry = await retryPayment(w.tier, w.first.id);
+    await markBatchPaid(w.releaser, retry.batchId);
+    await w.reconcile();
+    await expect(w.archive()).rejects.toThrow(/payment is complete/i);
   }, 120_000);
 
   it("refuse to archive a payroll with a critical finding open, or one that is not posted", async () => {

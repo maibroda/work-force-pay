@@ -8,7 +8,7 @@
  *   - it is posted (approved and locked, or later) and not archived or superseded;
  *   - no critical finding is open against it;
  *   - it is Reconciled (payslips, ledger and bank agree to the kobo), OR a waiver for it has been approved by a second person (a waiver is an exception: it never makes it Reconciled);
- *   - its payment has been processed: every payment batch is paid (a payroll with no batch, or a batch not yet paid, is not).
+ *   - its payment has been processed: every payment that has not been replaced by a retry is paid (a payroll with no batch is not). The database asks the same (20270302090000).
  *
  * The same rules decide the period-close check. For a company that has the payroll controls switched on, a posted payroll that is neither Reconciled nor waived stops the period
  * closing, and nothing can close over it (it is a HARD check: the one-person waiver of a pending item must not become a way round the independent waiver). For other companies the
