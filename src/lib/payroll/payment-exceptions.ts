@@ -6,13 +6,14 @@
  */
 import type { PayableLine } from "./payment-fingerprint";
 
-export const PAYMENT_EXCEPTION_CATEGORIES = ["DUPLICATE_EMPLOYEE", "SHARED_ACCOUNT", "NO_BANK_DETAILS"] as const;
+export const PAYMENT_EXCEPTION_CATEGORIES = ["DUPLICATE_EMPLOYEE", "SHARED_ACCOUNT", "NO_BANK_DETAILS", "REPLACED_PAYMENT_PAID"] as const;
 export type PaymentExceptionCategory = (typeof PAYMENT_EXCEPTION_CATEGORIES)[number];
 
 export const PAYMENT_EXCEPTION_LABEL: Record<PaymentExceptionCategory, string> = {
   DUPLICATE_EMPLOYEE: "The same employee would be paid twice",
   SHARED_ACCOUNT: "One account number is used by different employees",
   NO_BANK_DETAILS: "A person has no usable bank details",
+  REPLACED_PAYMENT_PAID: "A payment that was tried again was reported paid after all, so the person may be paid twice",
 };
 
 export const MIN_HOLD_REASON = 10;

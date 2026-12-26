@@ -205,6 +205,13 @@ describe("approving a waiver", () => {
     return { ...w, waiver: (await liveWaiverForRun(w.t.org.id, w.run.id))! };
   }
 
+  it("is not approved while the payroll has an open payment hold", async () => {
+    const w = await requested();
+    await db.paymentException.create({ data: { organizationId: w.t.org.id, runId: w.run.id, key: "REPLACED_PAYMENT_PAID:test", category: "REPLACED_PAYMENT_PAID", severity: "CRITICAL", detail: {}, raisedBy: "x", raisedByUserId: "x" } });
+    await expect(approveWaiver(w.waiverApprover, w.waiver.id, "")).rejects.toThrow(/payment hold/i);
+    expect((await liveWaiverForRun(w.t.org.id, w.run.id))?.status).toBe("REQUESTED");
+  }, 120_000);
+
   it("is done by a different person: the decision, who and when are recorded, a follow-up is set, and it is audited", async () => {
     const w = await requested();
     await approveWaiver(w.waiverApprover, w.waiver.id, "Agreed to the bank advice.");

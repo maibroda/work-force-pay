@@ -70,9 +70,9 @@ async function world(opts: { controls?: boolean; batches?: boolean; fingerprint?
   const row = () => db.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
   const audit = (action: string) => db.auditLog.findMany({ where: { organizationId: t.org.id, action, entityId: run.id }, orderBy: { createdAt: "asc" } });
   const txns = () => db.paymentTransaction.findMany({ where: { batch: { runId: run.id } }, orderBy: { amount: "asc" } });
-  /** A bank statement for one batch: every payment, matched on account and amount, with the bank's own reference, paid. */
+  /** A bank statement for one batch: every payment not since tried again (a replaced one did not arrive), matched on account and amount, with the bank's own reference, paid. */
   const statement = async (batchId: string, tag = "REF") => {
-    const list = await db.paymentTransaction.findMany({ where: { batchId } });
+    const list = await db.paymentTransaction.findMany({ where: { batchId, retries: { none: {} } } });
     return ["account_number,amount,reference,status", ...list.map((x, n) => `${x.accountNumber},${x.amount.toFixed(2)},${tag}-${batchId.slice(-4)}-${n},PAID`)].join("\n");
   };
   const releaseAll = async () => {

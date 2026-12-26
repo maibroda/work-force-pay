@@ -26,7 +26,7 @@ export default async function BatchesPage() {
       />
       {holds.length > 0 && (
         <Section title="Payment holds">
-          <p className="mb-2 text-sm text-muted-foreground">No batch can be made or released for these payrolls until each hold is released. Someone who did not prepare, submit or release the payroll writes why it is fine.</p>
+          <p className="mb-2 text-sm text-muted-foreground">Until each hold is released, no batch can be made or released for these payrolls, no bank payment file is made, and they cannot be tied out. Someone who did not prepare, submit or release the payroll writes why it is fine.</p>
           <ul className="space-y-2">
             {holds.map((h) => (
               <li key={h.id} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-sm">

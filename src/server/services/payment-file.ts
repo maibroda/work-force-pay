@@ -17,6 +17,7 @@ import { buildPaymentRows, type PaymentLine } from "@/lib/payment-file";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { assertNotDemo } from "./demo-guard";
+import { assertNoHold, openHoldsOf } from "./payment-integrity";
 import { defaultPayingBank, payingBankForFile } from "./paying-banks";
 import { isRunFrom } from "@/lib/run-status";
 
@@ -124,8 +125,12 @@ export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { paying
   const narration = narrationFor(run.period.name, run.type === "SUPPLEMENTARY", using?.layout?.narrationMax ?? null);
   const description = "text" in narration ? narration.text : (narrationFor(run.period.name, run.type === "SUPPLEMENTARY", null) as { text: string }).text; // no limit always gives the full text
   const built = buildPaymentRows(lines, banks as BankEntry[], description, using?.lookup);
+  // an open payment hold stops money going out, by file as well as by releasing a batch
+  const held = (await openHoldsOf(db, ctx.orgId, runId)).length > 0;
   const allPaid = run.status === "PAID" || (standing.length > 0 && notListed.paid === standing.length);
-  const closedReason = allPaid
+  const closedReason = held
+    ? "This payroll has a payment hold, so no payment file is made until it has been released on the Payment batches page."
+    : allPaid
     ? "This payroll has already been marked paid, so a payment file is not made again."
     : waiting.length === 0
       ? "Nothing on this payroll is waiting to be paid. Failed and refused payments are not listed: a failed one goes into a file once it has been tried again."
@@ -173,6 +178,7 @@ const safeName = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/
 export async function exportPaymentFile(ctx: Ctx, runId: string, opts: { leaveOutProblems?: boolean; payingBankId?: string | null } = {}) {
   assertCan(ctx, "payment.manage");
   await assertNotDemo(ctx.orgId, "a bank payment file");
+  await assertNoHold(ctx, (await loadRun(ctx, runId)).id, "release");
   const p = await paymentFilePreview(ctx, runId, { payingBankId: opts.payingBankId });
   if (p.blockers.length) throw new BusinessError(p.blockers[0]);
   if (p.closedReason) throw new BusinessError(p.closedReason);

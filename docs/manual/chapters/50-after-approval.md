@@ -39,6 +39,12 @@ The file uses the account details held when the payroll was calculated, so chang
 
 Releasing a hold does not correct anyone's record. A person with no bank details gets a batch of their own, shown as UNKNOWN BANK. Do not mark that batch paid until they have really been paid another way. Where your company requires a review, a payment with no account number cannot be matched to a statement, so correct bank details before you calculate.
 
+### A payment that was tried again and then shows as paid
+
+If a failed payment was tried again and the bank later shows the **first** one as paid, record it: the app keeps what the bank says. It then puts a hold on the payroll, because the person may be paid twice. While the hold is open, no batch is released, no bank file is made, and the payroll cannot be tied out or waived.
+
+Before you press **Release hold**, check your bank statement for both payments. If the new one has not been sent yet, do not send it at your bank without confirming that the first one really arrived or came back. If both were paid, write how the extra pay will be recovered.
+
 ## Statutory remittances
 
 Press **Generate remittances** on the locked run. Once the payroll is paid or tied out, that button is gone: press **Generate** beside the run under [Statutory remittance](/payments/remittance) instead. The schedules are on the same page; when you have paid one, press **Mark remitted** and give the reference.
@@ -65,6 +71,8 @@ A locked payroll is never edited. Use [Supplementary payroll](/payroll/supplemen
 | "Payment batches already exist for this payroll run." | Open Payment batches. |
 | "has a payment hold" | See Payment holds above. |
 | "so someone else has to release this hold" | Ask someone who did not prepare, submit or release the payroll. |
+| "open payment hold" | Release each hold on Payment batches, then tie out or waive. |
+| "This payment has changed since you opened it" | Open the page again: the payment was recorded as paid, or already tried again. |
 | "This is a demo company" | Practice companies cannot pay or file anything. |
 | "have not been reconciled before payment" | Someone independent must certify the payroll first. |
 | "someone else has to certify it before payment" | Ask a Finance or company administrator user who did not prepare, submit or approve it. |
