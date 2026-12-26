@@ -22,7 +22,7 @@ WorkforcePay does not pay anyone. It makes the lists your bank needs.
 
 1. Lock the payroll (see [Approving and locking](/help/approving-a-payroll)).
 2. Press **Create payment batches**: one batch for each bank that people are paid into.
-3. Open **Bank payment file**, choose the paying bank and press **Download file**. Check the bank codes against your bank's upload guide before the first file you send.
+3. Open **Bank payment file**, choose the paying bank and press **Download file**. Check the bank codes against your bank's upload guide before the first file you send. The file lists only payments still waiting to be paid: none that is paid, failed or refused. One you have sent but not yet marked paid is listed again, so mark it before you make another file.
 4. Where your company requires a payroll review, Finance or a company administrator who did not prepare, submit or approve the payroll now presses **Certify reconciled before payment**. No batch can be marked paid until then.
 5. Upload the file to your own bank and authorise the payment there.
 6. When the bank confirms, open [Payment batches](/payments/batches) and press **Mark paid**.
@@ -74,5 +74,6 @@ A locked payroll is never edited. Use [Supplementary payroll](/payroll/supplemen
 | "You released a payment on this payroll" | Someone else records the tie-out. |
 | "Create the payment batches for this payroll first." | Then make the bank file. |
 | "has already been marked paid, so a payment file is not made again" | No new file is made for a paid payroll. |
+| "Nothing on this payroll is waiting to be paid" | Every payment left is failed or refused. Try a failed one again, then make the file. |
 | "Supplementary payroll is only for locked periods" | The month is still open: recalculate it instead. |
 | "There are no approved, unprocessed adjustments for this period." | Enter and approve the arrears, earning or deduction first. |

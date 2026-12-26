@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch bank-file-waiting-only (not yet merged, NO migration): a bank file lists only payments still to be paid
+
+**What changed for you.** A new bank payment file no longer lists anyone already marked paid, or a payment that failed, was refused, or was replaced by trying it again.
+
+- **Before,** a file could list a person twice after **Try again**, and could list people already paid where another payment had failed.
+- **A new file can now be made after one batch is paid,** for what is still waiting. Before, it was refused.
+- **The screen says** how many payments are not listed, and warns where a file was made before.
+- **Still your check:** a payment sent to the bank but not yet marked paid is listed again. Files already downloaded are not changed.
+
 ## Branch payment-state-after-retry (not yet merged, ONE migration `20270302090000_archiving_retried_payment`): a payroll paid by trying a payment again is Paid (docs/plans/payment-state-after-retry.md)
 
 **What changed for you.** A payroll whose failed payment was tried again and paid no longer reads **Payment failed**. It now reads Paid, its pay date ticks on the payroll calendar, and it is archived when its period is closed.
