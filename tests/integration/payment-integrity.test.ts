@@ -3,7 +3,9 @@ import { db } from "@/lib/db";
 import { createEmployee } from "@/server/services/employees";
 import { approveRun, lockRun, submitForApproval } from "@/server/services/payroll";
 import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
-import { listPaymentExceptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
+import { applyOutcome, listPaymentExceptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
+import { exportPaymentFile, paymentFilePreview } from "@/server/services/payment-file";
+import { recordTieOut } from "@/server/services/payroll-tie-out";
 import { isolatedOrg } from "../helpers";
 
 /**
@@ -407,5 +409,120 @@ describe("a bank statement gives each payment its outcome, in whole kobo", () =>
     await expect(reconcileBatch(w.other, b.id, "account_number,amount,status\n0123456701,100000.55,maybe")).rejects.toThrow(/status "maybe"/i);
     const [t] = await txns(w);
     expect(t).toMatchObject({ reconciled: false, status: "PENDING" });
+  }, 120_000);
+});
+
+// Founder decision 2026-12-26 (option B2): a payment that was tried again and is then reported paid after all is recorded, because that is what the bank says, and it holds the
+// payroll's payments until someone independent writes why. The person may have been paid twice.
+describe("a payment that was tried again and is then reported paid", () => {
+  async function failedOnce() {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    const [batch] = await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await markBatchPaid(w.releaser, batch.id);
+    return { ...w, batch, first };
+  }
+  async function retried() {
+    const w = await failedOnce();
+    const retry = await retryPayment(w.other, w.first.id);
+    const paidLate = () => recordPaymentOutcome(w.other, w.first.id, "PAID", { reason: "Bank confirmed late, reference on file", evidence: "LATE-REF-9" });
+    const holds = () => db.paymentException.findMany({ where: { runId: w.run.id } });
+    const status = async (id: string) => (await db.paymentTransaction.findUniqueOrThrow({ where: { id } })).status;
+    return { ...w, retry, paidLate, holds, status };
+  }
+
+  it("is recorded and holds the payroll, when marked by hand: ids only, and audited", async () => {
+    const w = await retried();
+    await w.paidLate();
+    expect(await w.status(w.first.id)).toBe("PAID");
+    const holds = await w.holds();
+    expect(holds).toHaveLength(1);
+    expect(holds[0]).toMatchObject({ category: "REPLACED_PAYMENT_PAID", severity: "CRITICAL", status: "OPEN", key: `REPLACED_PAYMENT_PAID:${w.first.id}`, raisedByUserId: w.other.userId });
+    expect(holds[0].detail).toEqual({ employeeIds: [w.first.employeeId], recordIds: [w.first.recordId], transactionIds: [w.first.id, w.retry.id] });
+    expect(await db.auditLog.count({ where: { organizationId: w.t.org.id, action: "PAYMENT_HOLD_RAISED", entityId: w.run.id } })).toBe(1);
+  }, 120_000);
+
+  it("is recorded and holds the payroll, when a bank statement says so", async () => {
+    const w = await retried();
+    const csv = ["account_number,amount,reference,status", `${w.first.accountNumber},${w.first.amount.toFixed(2)},STM-9,PAID`].join("\n");
+    await reconcileBatch(w.other, w.batch.id, csv);
+    expect(await w.status(w.first.id)).toBe("PAID");
+    expect((await w.holds()).map((h) => h.category)).toEqual(["REPLACED_PAYMENT_PAID"]);
+  }, 120_000);
+
+  it("stops the new payment being released until someone who did not release the payroll writes why", async () => {
+    const w = await retried();
+    await w.paidLate();
+    await expect(markBatchPaid(w.releaser, w.retry.batchId)).rejects.toThrow(/payment hold/i);
+    expect(await w.status(w.retry.id)).toBe("PENDING");
+    const [hold] = await w.holds();
+    await expect(resolvePaymentException(w.releaser, hold.id, "The bank reversed the first transfer.")).rejects.toThrow(/someone else/i);
+    await resolvePaymentException(w.locker, hold.id, "The bank reversed the first transfer.");
+    await markBatchPaid(w.releaser, w.retry.batchId);
+    expect(await w.status(w.retry.id)).toBe("PAID");
+  }, 120_000);
+
+  it("stops a bank payment file, which would list the new payment", async () => {
+    const w = await retried();
+    await w.paidLate();
+    expect((await paymentFilePreview(w.releaser, w.run.id)).closedReason).toMatch(/payment hold/i);
+    await expect(exportPaymentFile(w.releaser, w.run.id)).rejects.toThrow(/payment hold/i);
+    expect(await db.paymentFileExport.count({ where: { runId: w.run.id } })).toBe(0);
+  }, 120_000);
+
+  it("is raised after the new payment was paid as well, and the payroll is not tied out until the hold is released", async () => {
+    const w = await retried();
+    await markBatchPaid(w.releaser, w.retry.batchId);
+    await w.paidLate();
+    const [hold] = await w.holds();
+    expect(hold).toMatchObject({ category: "REPLACED_PAYMENT_PAID", status: "OPEN" });
+    await expect(recordTieOut(w.other, w.run.id)).rejects.toThrow(/payment hold/i);
+    expect((await w.row()).status).toBe("PAID");
+    await resolvePaymentException(w.locker, hold.id, "Paid twice: to be recovered from next month's pay.");
+    await recordTieOut(w.other, w.run.id);
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 120_000);
+
+  it("is raised once: a later confirmation of the same payment does not open a released hold again", async () => {
+    const w = await retried();
+    await recordPaymentOutcome(w.other, w.first.id, "PAID", { reason: "Bank phoned: it did go through" });
+    const [hold] = await w.holds();
+    await resolvePaymentException(w.locker, hold.id, "The bank reversed the second transfer.");
+    await w.paidLate();
+    expect((await w.holds()).map((h) => h.status)).toEqual(["RESOLVED"]);
+  }, 120_000);
+
+  it("is not raised for a late payment that was never tried again", async () => {
+    const w = await failedOnce();
+    await recordPaymentOutcome(w.other, w.first.id, "PAID", { reason: "Bank confirmed late, reference on file", evidence: "LATE-REF-9" });
+    expect(await db.paymentException.count({ where: { runId: w.run.id } })).toBe(0);
+    expect((await w.row()).status).toBe("PAID");
+  }, 120_000);
+
+  it("cannot be tried again while it is being recorded as paid at the same moment", async () => {
+    const w = await failedOnce();
+    let finish!: () => void;
+    let written!: () => void;
+    const hold = new Promise<void>((r) => (finish = r));
+    const isWritten = new Promise<void>((r) => (written = r));
+    const paying = db.$transaction(
+      async (tx) => {
+        await applyOutcome(tx, w.other, w.first.id, "PAID", { source: "MANUAL", evidence: "LATE-REF-9", reason: "Bank confirmed late" });
+        written();
+        await hold;
+      },
+      { timeout: 60_000 },
+    );
+    await isWritten;
+    const again = retryPayment(w.other, w.first.id).then(
+      () => "tried again",
+      (e: Error) => e.message,
+    );
+    await new Promise((r) => setTimeout(r, 1500)); // time for the retry to reach the payment that is being written
+    finish();
+    await paying;
+    expect(await again).toMatch(/changed|only a failed/i);
+    expect(await db.paymentTransaction.count({ where: { retryOfId: w.first.id } })).toBe(0);
   }, 120_000);
 });

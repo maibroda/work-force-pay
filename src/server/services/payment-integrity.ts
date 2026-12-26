@@ -4,7 +4,8 @@
  *  - The approved FINGERPRINT: what was approved to be paid, taken at approval, checked at lock, when batches are made and when they are released.
  *  - The payment HOLD: duplicates and missing bank details raise exceptions that stop batches and release until someone who did not prepare or release the payroll writes why.
  *  - Per-payment OUTCOMES: PAID, FAILED or REJECTED with their evidence; a batch and then the payroll are Paid only when nothing is outstanding, failed or rejected. A failed payment
- *    can be tried again as a NEW payment; the failed one stays as it was and no longer counts once it has been replaced.
+ *    can be tried again as a NEW payment; the failed one stays as it was and no longer counts once it has been replaced. If a replaced payment is then reported paid after all, it is
+ *    recorded as paid and HOLDS the payroll, because the person may be paid twice.
  *
  * Nothing here moves money or changes pay. Detail rows hold ids only: never an account number, a name or an amount.
  */
@@ -124,6 +125,12 @@ export async function assertNoHold(ctx: Ctx, runId: string, step: "batches" | "r
   throw new BusinessError(holdMessage(open.map((e) => e.category)));
 }
 
+/** Refuses to sign a payroll off (tie-out, or a waiver of it) while it has an open payment hold. */
+export async function assertNoHoldForSignOff(orgId: string, runId: string, what: "tied out" | "waived", client: Client = db) {
+  const open = await openHoldsOf(client, orgId, runId);
+  if (open.length) throw new BusinessError(`This payroll has ${open.length} open payment hold${open.length === 1 ? "" : "s"}, so it cannot be ${what} yet. Release each on the Payment batches page first.`);
+}
+
 /**
  * Looks for duplicates and missing bank details, raises each new problem once, and refuses while any is open. Runs for EVERY payroll when its batches are made, whether or not it
  * has a fingerprint. A problem that was raised and resolved is never raised again.
@@ -152,6 +159,21 @@ export async function listPaymentExceptions(ctx: Ctx, runId: string) {
 export async function listOpenHolds(ctx: Ctx) {
   assertCan(ctx, "payment.manage");
   return db.paymentException.findMany({ where: { organizationId: ctx.orgId, status: "OPEN", severity: "CRITICAL" }, include: { run: { select: { runNumber: true, period: { select: { name: true } } } } }, orderBy: [{ runId: "asc" }, { key: "asc" }] });
+}
+
+/**
+ * A payment that had been replaced by trying it again is now reported paid. The record follows the bank, and the payroll is held until someone independent writes why.
+ * Raised once for each such payment, in the same transaction as the outcome.
+ */
+async function holdIfReplaced(tx: Tx, ctx: Ctx, t: { id: string; employeeId: string; recordId: string; runId: string }) {
+  const again = await tx.paymentTransaction.findMany({ where: { organizationId: ctx.orgId, retryOfId: t.id }, select: { id: true } });
+  if (!again.length) return;
+  const category: PaymentExceptionCategory = "REPLACED_PAYMENT_PAID";
+  const made = await tx.paymentException.createMany({
+    data: [{ organizationId: ctx.orgId, runId: t.runId, key: `${category}:${t.id}`, category, severity: "CRITICAL", detail: { employeeIds: [t.employeeId], recordIds: [t.recordId], transactionIds: [t.id, ...again.map((a) => a.id)] }, raisedBy: ctx.name, raisedByUserId: ctx.userId }],
+    skipDuplicates: true,
+  });
+  if (made.count) await logAudit(ctx, { action: "PAYMENT_HOLD_RAISED", entity: "PayrollRun", entityId: t.runId, newValue: { raised: made.count, categories: [category] } }, tx);
 }
 
 /** Releases a hold with a written reason. Not by anyone who prepared, submitted or approved the payroll, or who released one of its batches. */
@@ -198,7 +220,7 @@ export async function applyOutcome(
   outcome: PaymentOutcome,
   opts: { source: OutcomeSource; evidence?: string; reason?: string },
 ) {
-  const t = await tx.paymentTransaction.findFirst({ where: { id: txnId, organizationId: ctx.orgId }, select: { id: true, status: true, batchId: true, batch: { select: { runId: true } } } });
+  const t = await tx.paymentTransaction.findFirst({ where: { id: txnId, organizationId: ctx.orgId }, select: { id: true, status: true, batchId: true, employeeId: true, recordId: true, batch: { select: { runId: true } } } });
   if (!t) throw new BusinessError("Payment not found.");
   const from = t.status as TransactionState;
   // a payment that is already paid (its batch was released) can be CONFIRMED by a bank statement line or by the bank's own reference: that adds evidence and changes nothing else
@@ -217,6 +239,8 @@ export async function applyOutcome(
   await tx.paymentOutcomeEvent.create({
     data: { organizationId: ctx.orgId, transactionId: t.id, outcome, source: opts.source, evidence, reason: (opts.reason ?? "").trim(), byUserId: ctx.userId, by: ctx.name },
   });
+  // read after the payment was written, which locks it: a retry made at the same moment is either seen here or refused
+  if (outcome === "PAID") await holdIfReplaced(tx, ctx, { id: t.id, employeeId: t.employeeId, recordId: t.recordId, runId: t.batch.runId });
   if (!confirm) {
     await settleBatch(tx, t.batchId);
     if (outcome === "PAID") await settleRun(tx, ctx, t.batch.runId);
@@ -244,6 +268,9 @@ export async function retryPayment(ctx: Ctx, transactionId: string) {
   if (!isRunFrom(t.batch.run.status, "LOCKED")) throw new BusinessError("Payments can only be tried again for a locked payroll.");
   await assertNoHold(ctx, t.batch.runId, "release");
   return db.$transaction(async (tx) => {
+    // the checks above were read before this transaction. Writing the failed payment locks it, so one being recorded as paid right now is waited for and then refused
+    const still = await tx.paymentTransaction.updateMany({ where: { id: t.id, organizationId: ctx.orgId, status: "FAILED" }, data: { status: "FAILED" } });
+    if (still.count !== 1 || (await tx.paymentTransaction.count({ where: { retryOfId: t.id } }))) throw new BusinessError("This payment has changed since you opened it: only a failed payment that has not been tried again can be tried again. Open it again.");
     const batchNumber = await nextNumber(tx, ctx.orgId, "PAYMENT_BATCH");
     const b = await tx.paymentBatch.create({ data: { organizationId: ctx.orgId, runId: t.batch.runId, batchNumber, bankName: t.batch.bankName, totalAmount: t.amount, count: 1, createdBy: ctx.name } });
     const created = await tx.paymentTransaction.create({

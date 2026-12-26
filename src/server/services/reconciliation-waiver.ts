@@ -25,6 +25,7 @@ import { isRunFrom, runStatusRank } from "@/lib/run-status";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { openCriticalFindings, assertNoOpenCriticalFindings } from "./reconciliation-findings";
+import { assertNoHoldForSignOff } from "./payment-integrity";
 import { tieOutFigures, tieOutPaymentProblem } from "./payroll-tie-out";
 
 const NOT_FOUND = "Payroll run not found.";
@@ -143,6 +144,7 @@ export async function approveWaiver(ctx: Ctx, waiverId: string, note: string) {
   if (w.requestedByUserId === ctx.userId) throw new BusinessError("You asked for it, so someone else has to approve or reject it.");
   if (w.run.preparedByUserIds.includes(ctx.userId) || w.run.submittedByUserId === ctx.userId) throw new BusinessError("You prepared or submitted this payroll, so someone else has to decide on its waiver.");
   await assertNoOpenCriticalFindings(ctx.orgId, w.runId);
+  await assertNoHoldForSignOff(ctx.orgId, w.runId, "waived");
   if (runStatusRank(w.run.status) >= runStatusRank("RECONCILED")) throw new BusinessError("This payroll has already been tied out, so there is nothing to waive.");
 
   // the real figures now must still be the ones the waiver was asked for against

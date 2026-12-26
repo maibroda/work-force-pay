@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch replaced-payment-hold (not yet merged, ONE migration `20270303090000_replaced_payment_hold`): a retried payment later reported paid holds the payroll
+
+**What changed for you.** If a payment that was tried again is then reported paid after all (by hand or by bank statement), it is recorded as paid and the payroll gets a payment hold: the person may be paid twice.
+
+- **While the hold is open** no batch is released, no bank file is made, and the payroll cannot be tied out or waived.
+- **To release it,** someone who did not prepare, submit or release the payroll writes why, on Payment batches.
+- **Try again** is refused if the payment is being recorded as paid at the same moment.
+- **Still your check:** the hold does not cancel the new payment, and does not recover money already sent.
+- **Database:** one more kind of hold is allowed. No table or row changes. The migration has to reach a database together with the code.
+
 ## Branch bank-file-waiting-only (not yet merged, NO migration): a bank file lists only payments still to be paid
 
 **What changed for you.** A new bank payment file no longer lists anyone already marked paid, or a payment that failed, was refused, or was replaced by trying it again.

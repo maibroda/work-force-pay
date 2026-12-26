@@ -27,7 +27,7 @@ import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
 import { completeWaiverFollowUps } from "./reconciliation-follow-up";
 import { payrollReviewRequired } from "./payroll-controls";
 import { payrollControlStaff } from "./payroll-staff";
-import { assertMatchesApproval, openHoldsOf } from "./payment-integrity";
+import { assertMatchesApproval, assertNoHoldForSignOff, openHoldsOf } from "./payment-integrity";
 import { twoStageApplies } from "./prepayment-gate";
 import { canMarkBatchesPaid } from "./demo-guard";
 
@@ -157,6 +157,8 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
 
   // an open critical finding (suspected fraud, a duplicate payment...) blocks reconciliation, even when the three figures agree
   await assertNoOpenCriticalFindings(ctx.orgId, runId);
+  // an open payment hold (a person who may have been paid twice) is looked at before the payroll is signed off
+  await assertNoHoldForSignOff(ctx.orgId, runId, "tied out");
   if (stage2 && !run.prePaymentReconciledAt)
     throw new BusinessError("This payroll was never certified as reconciled before payment, so it cannot be reconciled after payment. Someone independent has to certify the figures before payment first.");
 
@@ -191,6 +193,7 @@ export async function recordTieOut(ctx: Ctx, runId: string) {
   await db.$transaction(async (tx) => {
     // read again inside the transaction, so what is recorded is what was found equal at the moment of recording
     await assertNoOpenCriticalFindings(ctx.orgId, runId, tx);
+    await assertNoHoldForSignOff(ctx.orgId, runId, "tied out", tx);
     const f = await tieOutFigures(ctx.orgId, runId, tx, { evidenced: stage2 });
     if (f.problems.length || f.ledger === null || f.bank === null) throw new BusinessError(`The figures changed while the payroll was being tied out. ${f.problems.join(" ")}`.trim());
     const moved = await tx.payrollRun.updateMany({
