@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { addDays, d, iso } from "@/lib/dates";
-import { leaveEligibility } from "@/lib/leave";
 import { num, round2 } from "@/lib/money";
 import type { Ctx } from "@/lib/auth/context";
 import {
@@ -16,7 +15,8 @@ import {
 } from "@/server/services/leave";
 import { closePeriod, listJournals, postRunToGl, saveMapping } from "@/server/services/accounting";
 import { createPeriod } from "@/server/services/payroll";
-import { ctxFor, periodFor } from "../helpers";
+import { createEmployee } from "@/server/services/employees";
+import { ctxFor, isolatedOrg, periodFor, uid } from "../helpers";
 
 const asEmployee = (e: { id: string; firstName: string; lastName: string }, orgId: string): Ctx => ({
   userId: e.id,
@@ -27,27 +27,43 @@ const asEmployee = (e: { id: string; firstName: string; lastName: string }, orgI
   employeeId: e.id,
 });
 
-/** A Monday well after any leave the seed created. */
+/** A Monday some weeks ahead. */
 function farMonday() {
   let x = addDays(d(iso(new Date())), 45);
   while (x.getUTCDay() !== 1) x = addDays(x, 1);
   return x;
 }
 
-async function viGuards(orgId: string) {
+/**
+ * A company of its own for the tests that book leave on real dates. They used the seeded company, where other tests lock
+ * payroll months: from 2026-12-26 these dates reached March 2027, which business-lines.test.ts locks.
+ */
+async function ownCompany() {
+  const t = await isolatedOrg();
+  const sup = t.ctx("SUPERVISOR");
+  const hr = t.ctx("HR_ADMIN");
+  const admin = t.ctx("COMPANY_ADMIN");
+  const organizationId = t.org.id;
+  await db.user.create({ data: { id: sup.userId, organizationId, email: sup.email, name: sup.name, passwordHash: "x", role: "SUPERVISOR" } }); // a site's supervisor must be a real user
+  await db.leavePolicy.create({ data: { organizationId, annualDays: 10, eligibilityMonths: 12, workingDaysPerWeek: 5 } });
+  const client = await db.client.create({ data: { organizationId, code: `C${uid()}`, name: "Alpha Bank" } });
+  const contract = await db.contract.create({ data: { organizationId, clientId: client.id, contractNumber: `K${uid()}`, name: "Alpha guarding", startDate: d("2026-01-01") } });
+  const site = (name: string, supervisorId: string | null) =>
+    db.beat.create({ data: { organizationId, clientId: client.id, contractId: contract.id, code: `B${uid()}`, name, supervisorId } });
+  const supervised = await site("Supervised site", sup.userId);
+  const unsupervised = await site("Site with no supervisor", null);
   const today = d(iso(new Date()));
-  const vi = await db.beat.findFirstOrThrow({
-    where: { organizationId: orgId, name: "Victoria Island Branch" },
-  });
-  const deps = await db.deployment.findMany({
-    where: { organizationId: orgId, beatId: vi.id, status: "ACTIVE" },
-    include: { employee: true, beat: true },
-  });
-  const all = deps.map((x) => x.employee).filter((e) => e.status === "ACTIVE" && e.currentBeatId === vi.id);
+  const guard = async (lastName: string, daysEmployed: number, beatId: string) => {
+    const e = await createEmployee(hr, { firstName: "Leave", lastName, employmentDate: iso(addDays(today, -daysEmployed)), categoryId: t.guardId } as never);
+    return db.employee.update({ where: { id: e.id }, data: { currentBeatId: beatId } });
+  };
   return {
-    vi,
-    due: all.filter((e) => leaveEligibility(e.employmentDate, today, 12).cycle),
-    notDue: all.filter((e) => !leaveEligibility(e.employmentDate, today, 12).cycle),
+    sup,
+    hr,
+    admin,
+    due: [await guard("Due", 400, supervised.id)], // more than 12 months employed
+    newbie: await guard("New", 30, supervised.id),
+    stranger: await guard("Stranger", 400, unsupervised.id),
   };
 }
 
@@ -61,11 +77,7 @@ describe("annual leave", () => {
   });
 
   it("a guard whose leave is not yet due cannot apply", async () => {
-    const hr = await ctxFor("HR_ADMIN");
-    const today = d(iso(new Date()));
-    const newbie = (
-      await db.employee.findMany({ where: { organizationId: hr.orgId, status: "ACTIVE" } })
-    ).find((e) => !leaveEligibility(e.employmentDate, today, 12).cycle)!;
+    const { hr, newbie } = await ownCompany();
     expect(newbie).toBeTruthy();
     const start = farMonday();
     await expect(
@@ -76,8 +88,7 @@ describe("annual leave", () => {
   });
 
   it("guard applies, supervisor approves, days land in the work register as paid leave, then can be cancelled", async () => {
-    const sup = await ctxFor("SUPERVISOR");
-    const { due } = await viGuards(sup.orgId);
+    const { sup, due } = await ownCompany();
     const clean = (
       await Promise.all(
         due.map(async (e) =>
@@ -147,14 +158,7 @@ describe("annual leave", () => {
   });
 
   it("a supervisor only sees and decides leave for guards on their own beats", async () => {
-    const sup = await ctxFor("SUPERVISOR");
-    const hr = await ctxFor("HR_ADMIN");
-    const { due } = await viGuards(sup.orgId);
-    const stranger = (
-      await db.employee.findMany({
-        where: { organizationId: sup.orgId, status: "ACTIVE", currentBeat: { supervisorId: null } },
-      })
-    ).find((e) => leaveEligibility(e.employmentDate, d(iso(new Date())), 12).cycle)!;
+    const { sup, hr, admin, due, stranger } = await ownCompany();
     expect(stranger).toBeTruthy();
     const start = addDays(farMonday(), 14);
     const r = await applyForLeave(hr, {
@@ -166,7 +170,7 @@ describe("annual leave", () => {
     const visible = await listLeave(sup);
     expect(visible.find((x) => x.id === r.id)).toBeUndefined();
     // HR can decide it instead
-    const ok = await decideLeave(await ctxFor("COMPANY_ADMIN"), r.id, "APPROVED");
+    const ok = await decideLeave(admin, r.id, "APPROVED");
     expect(ok.request.status).toBe("APPROVED");
     await cancelLeave(hr, r.id);
     expect(due.length).toBeGreaterThan(0);
