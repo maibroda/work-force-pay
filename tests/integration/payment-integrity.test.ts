@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createEmployee } from "@/server/services/employees";
+import { approveChange, requestChange } from "@/server/services/change-requests";
 import { approveRun, lockRun, submitForApproval } from "@/server/services/payroll";
 import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
-import { applyOutcome, listPaymentExceptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
+import { applyOutcome, listPaymentExceptions, payAgainOptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
 import { exportPaymentFile, paymentFilePreview } from "@/server/services/payment-file";
 import { recordTieOut } from "@/server/services/payroll-tie-out";
 import { isolatedOrg } from "../helpers";
@@ -524,5 +525,121 @@ describe("a payment that was tried again and is then reported paid", () => {
     await paying;
     expect(await again).toMatch(/changed|only a failed/i);
     expect(await db.paymentTransaction.count({ where: { retryOfId: w.first.id } })).toBe(0);
+  }, 120_000);
+});
+
+/** docs/plans/rejected-payment-closeout.md: the bank refused the payment because the details were wrong. Invented data only. */
+describe("a payment the bank rejected can be paid again once the bank details are corrected", () => {
+  const CORRECTED = { bankName: "Access Bank", accountNumber: "0999000111", accountName: "STAFF NO ONE" };
+
+  async function rejected() {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    // the employee's own record holds what the payroll was calculated with
+    const [employee] = w.employees;
+    await db.employee.update({ where: { id: employee.id }, data: { bankName: "GTBank", accountNumber: "0123456700", accountName: "STAFF NO1" } });
+    const [batch] = await released(w);
+    const [first] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "REJECTED", { reason: "Bank refused: account name does not match" });
+    await markBatchPaid(w.releaser, batch.id);
+    const request = (by = w.t.ctx("HR_ADMIN", null, 2)) => requestChange(by, employee.id, "BANK", CORRECTED, "The bank refused the old account");
+    const approve = (id: string) => approveChange(w.t.ctx("HR_ADMIN", null, 3), id);
+    const corrected = async () => approve((await request()).id);
+    return { ...w, employee, batch, first, request, approve, corrected };
+  }
+  const paymentsOf = (w: { run: { id: string } }) => db.paymentTransaction.count({ where: { batch: { runId: w.run.id } } });
+
+  it("makes a new payment of the same amount to the corrected account, and leaves the rejected one as it was", async () => {
+    const w = await rejected();
+    await w.corrected();
+    const again = await retryPayment(w.other, w.first.id);
+    expect(again).toMatchObject({ retryOfId: w.first.id, status: "PENDING", bankName: CORRECTED.bankName, accountNumber: CORRECTED.accountNumber, accountName: CORRECTED.accountName });
+    expect(Number(again.amount)).toBe(Number(w.first.amount));
+    expect(await db.paymentTransaction.findUniqueOrThrow({ where: { id: w.first.id } })).toMatchObject({ status: "REJECTED", accountNumber: "0123456700" });
+    // the locked payroll itself is not touched
+    expect(await db.payrollRecord.findUniqueOrThrow({ where: { id: w.records[0].id } })).toMatchObject({ accountNumber: "0123456700" });
+  }, 120_000);
+
+  it("lists the corrected account in the bank file", async () => {
+    const w = await rejected();
+    await w.corrected();
+    await retryPayment(w.other, w.first.id);
+    const rows = JSON.stringify((await paymentFilePreview(w.releaser, w.run.id)).rows);
+    expect(rows).toContain(CORRECTED.accountNumber);
+    expect(rows).not.toContain("0123456700");
+  }, 120_000);
+
+  it("leaves the payroll Paid once the new payment is paid, so it can be tied out", async () => {
+    const w = await rejected();
+    await w.corrected();
+    const again = await retryPayment(w.other, w.first.id);
+    await markBatchPaid(w.releaser, again.batchId);
+    expect((await w.row()).status).toBe("PAID");
+    await recordTieOut(w.other, w.run.id);
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 120_000);
+
+  it("is refused until a second person has approved the new details, even if they were typed straight onto the record", async () => {
+    const w = await rejected();
+    await expect(retryPayment(w.other, w.first.id)).rejects.toThrow(/approved/i);
+    await db.employee.update({ where: { id: w.employee.id }, data: CORRECTED });
+    await expect(retryPayment(w.other, w.first.id)).rejects.toThrow(/approved/i);
+    await db.employee.update({ where: { id: w.employee.id }, data: { bankName: "GTBank", accountNumber: "0123456700", accountName: "STAFF NO1" } });
+    const request = await w.request();
+    await expect(retryPayment(w.other, w.first.id)).rejects.toThrow(/approved/i);
+    expect(await paymentsOf(w)).toBe(2);
+    await w.approve(request.id);
+    await retryPayment(w.other, w.first.id);
+    expect(await paymentsOf(w)).toBe(3);
+  }, 120_000);
+
+  it("is refused to the person who asked for the change", async () => {
+    const w = await rejected();
+    await w.approve((await w.request(w.locker)).id);
+    await expect(retryPayment(w.locker, w.first.id)).rejects.toThrow(/you asked for/i);
+    expect(await paymentsOf(w)).toBe(2);
+    await retryPayment(w.other, w.first.id);
+    expect(await paymentsOf(w)).toBe(3);
+  }, 120_000);
+
+  it("is audited with the change that allowed it, and no account number", async () => {
+    const w = await rejected();
+    const request = await w.request();
+    await w.approve(request.id);
+    const again = await retryPayment(w.other, w.first.id);
+    const a = await db.auditLog.findFirstOrThrow({ where: { organizationId: w.t.org.id, action: "PAYMENT_RETRY", entityId: again.id } });
+    expect(a.userId).toBe(w.other.userId);
+    expect(a.newValue).toMatchObject({ retryOf: w.first.id, after: "REJECTED", changeRequestId: request.id });
+    expect(JSON.stringify(a.newValue)).not.toMatch(/0999000111|0123456700/);
+  }, 120_000);
+
+  it("is not open to another company, and waits while the payroll has a payment hold", async () => {
+    const w = await rejected();
+    await w.corrected();
+    const elsewhere = await isolatedOrg();
+    await expect(retryPayment(elsewhere.ctx("FINANCE"), w.first.id)).rejects.toThrow(/not found/i);
+    expect(await payAgainOptions(elsewhere.ctx("FINANCE"), [w.first.id])).toEqual({});
+    await db.paymentException.create({ data: { organizationId: w.t.org.id, runId: w.run.id, key: "SHARED_ACCOUNT:test", category: "SHARED_ACCOUNT", severity: "CRITICAL", raisedBy: "Test", raisedByUserId: "test" } });
+    await expect(retryPayment(w.other, w.first.id)).rejects.toThrow(/payment hold/i);
+    expect(await paymentsOf(w)).toBe(2);
+  }, 120_000);
+
+  it("needs a fresh correction if the new payment is rejected as well", async () => {
+    const w = await rejected();
+    await w.corrected();
+    const again = await retryPayment(w.other, w.first.id);
+    await recordPaymentOutcome(w.other, again.id, "REJECTED", { reason: "Bank refused: account is closed" });
+    await expect(retryPayment(w.other, again.id)).rejects.toThrow(/approved/i);
+    const second = await requestChange(w.t.ctx("HR_ADMIN", null, 2), w.employee.id, "BANK", { ...CORRECTED, accountNumber: "0999000222" }, "The second account was closed");
+    await w.approve(second.id);
+    expect(await retryPayment(w.other, again.id)).toMatchObject({ retryOfId: again.id, accountNumber: "0999000222" });
+  }, 120_000);
+
+  it("tells the screen which rejected payment can be paid again, to which account, or why not", async () => {
+    const w = await rejected();
+    expect((await payAgainOptions(w.other, [w.first.id]))[w.first.id]).toMatchObject({ problem: expect.stringMatching(/approved/i) });
+    await w.corrected();
+    expect((await payAgainOptions(w.other, [w.first.id]))[w.first.id]).toEqual({ accountLast4: "0111" });
+    await retryPayment(w.other, w.first.id);
+    expect(await payAgainOptions(w.other, [w.first.id])).toEqual({});
   }, 120_000);
 });

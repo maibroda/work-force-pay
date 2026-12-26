@@ -4,6 +4,7 @@ import { can } from "@/lib/auth/permissions";
 import { ActionButton } from "@/components/action-button";
 import { recordPaymentOutcomeAction, retryPaymentAction } from "@/app/actions/payroll";
 import { recordSensitiveAccess } from "@/server/services/sensitive-access";
+import { payAgainOptions } from "@/server/services/payment-integrity";
 import { naira } from "@/lib/money";
 import { fullName } from "@/lib/utils";
 import { FilterBar, FilterField, PageHeader, Section, Empty } from "@/components/page";
@@ -21,6 +22,7 @@ export default async function TransactionsPage({
   const sp = await searchParams;
   const [batches, txns] = await Promise.all([listBatches(ctx), listTransactions(ctx, sp.batchId)]);
   if (txns.length) await recordSensitiveAccess(ctx, { kind: "PAYMENTS", ref: "transactions", count: txns.length });
+  const rejected = manage ? await payAgainOptions(ctx, txns.filter((t) => t.status === "REJECTED").map((t) => t.id)) : {};
   return (
     <>
       <PageHeader title="Payment transactions" />
@@ -91,6 +93,16 @@ export default async function TransactionsPage({
                           </ActionButton>
                         </>
                       )}
+                      {(() => {
+                        const again = rejected[t.id];
+                        if (!again) return null;
+                        if ("problem" in again) return <p className="w-56 whitespace-normal text-xs text-muted-foreground">{again.problem}</p>;
+                        return (
+                          <ActionButton action={retryPaymentAction.bind(null, t.id)} variant="outline">
+                            Pay again to account ending {again.accountLast4}
+                          </ActionButton>
+                        );
+                      })()}
                       {t.retries.length > 0 && <Badge>Tried again</Badge>}
                     </div>
                   </TD>

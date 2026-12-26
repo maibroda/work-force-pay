@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fingerprintOf, fingerprintProblem, releaseProblem, type PayableLine } from "@/lib/payroll/payment-fingerprint";
 import { bankDetailProblem, holdReasonProblem, paymentExceptions, type CheckedLine } from "@/lib/payroll/payment-exceptions";
-import { batchStateOf, canRetry, confirmsPaid, outcomeAllowed, statementOutcome } from "@/lib/payroll/payment-outcome";
+import { batchStateOf, canRetry, confirmsPaid, outcomeAllowed, payAgainProblem, statementOutcome } from "@/lib/payroll/payment-outcome";
 import { asKobo } from "@/lib/money-exact";
 
 const line = (n: number, over: Partial<PayableLine> = {}): PayableLine => ({ recordId: `r${n}`, employeeId: `e${n}`, netKobo: asKobo(100_000 * n), bankName: "GTBank", accountKey: `key${n}`, ...over });
@@ -139,5 +139,25 @@ describe("confirming a payment that is already paid (payroll controls P6)", () =
     // a paid payment still cannot be changed to anything else
     expect(outcomeAllowed("PAID", "PAID")).toBe(false);
     expect(outcomeAllowed("PAID", "FAILED")).toBe(false);
+  });
+});
+
+describe("paying a rejected payment again", () => {
+  const old = { bankName: "GTBank", accountNumber: "0123456700", accountName: "STAFF NO1" };
+  const fixed = { bankName: "GTBank", accountNumber: "0999000111", accountName: "STAFF NO1" };
+  const ask = (over: Partial<Parameters<typeof payAgainProblem>[0]> = {}) => payAgainProblem({ rejected: old, current: fixed, approved: fixed, requesterIds: ["hr"], userId: "finance", ...over });
+
+  it("is allowed once the details differ and are the ones last approved", () => {
+    expect(ask()).toBeNull();
+    for (const changed of [{ ...old, bankName: "UBA" }, { ...old, accountName: "STAFF NUMBER ONE" }]) expect(ask({ current: changed, approved: changed })).toBeNull();
+  });
+  it("is refused with nothing approved, with the old details, or with details changed since the approval", () => {
+    expect(ask({ approved: null })).toMatch(/approved/);
+    expect(ask({ current: old, approved: old })).toMatch(/approved/);
+    expect(ask({ approved: { ...fixed, accountNumber: "0999000999" } })).toMatch(/approved/);
+  });
+  it("is refused to anyone who asked for a change to these details", () => {
+    expect(ask({ userId: "hr" })).toMatch(/you asked for/i);
+    expect(ask({ requesterIds: ["a", "finance"] })).toMatch(/you asked for/i);
   });
 });

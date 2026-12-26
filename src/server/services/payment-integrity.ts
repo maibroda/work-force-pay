@@ -6,6 +6,7 @@
  *  - Per-payment OUTCOMES: PAID, FAILED or REJECTED with their evidence; a batch and then the payroll are Paid only when nothing is outstanding, failed or rejected. A failed payment
  *    can be tried again as a NEW payment; the failed one stays as it was and no longer counts once it has been replaced. If a replaced payment is then reported paid after all, it is
  *    recorded as paid and HOLDS the payroll, because the person may be paid twice.
+ *    A REJECTED payment can be paid again only to bank details corrected through an approved change, by someone who did not ask for that change.
  *
  * Nothing here moves money or changes pay. Detail rows hold ids only: never an account number, a name or an amount.
  */
@@ -16,7 +17,7 @@ import { isRunFrom } from "@/lib/run-status";
 import { fingerprintOf, fingerprintProblem, releaseProblem, type Fingerprint, type PayableLine } from "@/lib/payroll/payment-fingerprint";
 import { holdReasonProblem, paymentExceptions, PAYMENT_EXCEPTION_LABEL, type CheckedLine, type PaymentExceptionCategory } from "@/lib/payroll/payment-exceptions";
 import { evidencedPaid } from "@/lib/payroll/prepayment";
-import { batchStateOf, canRetry, confirmsPaid, MIN_OUTCOME_REASON, outcomeAllowed, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
+import { batchStateOf, canRetry, confirmsPaid, MIN_OUTCOME_REASON, outcomeAllowed, payAgainProblem, type PaidTo, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { hashValue } from "./field-keys";
@@ -258,28 +259,73 @@ export async function recordPaymentOutcome(ctx: Ctx, transactionId: string, outc
   await db.$transaction((tx) => applyOutcome(tx, ctx, transactionId, outcome, { source: "MANUAL", evidence: opts.evidence, reason: opts.reason }));
 }
 
-/** Tries a failed payment again: a NEW payment in a NEW batch for that person only. The failed one stays as it was. A rejected payment cannot be tried again. */
+type Rejected = PaidTo & { employeeId: string; batch: { run: { createdAt: Date } } };
+
+/** For a REJECTED payment: where it could be paid again (the employee's current details, approved), or why it cannot yet. */
+async function correctedDetails(client: Client, ctx: Ctx, t: Rejected): Promise<{ problem: string } | { problem: null; to: PaidTo; changeRequestId: string }> {
+  const e = await client.employee.findFirst({ where: { id: t.employeeId, organizationId: ctx.orgId }, select: { bankName: true, accountNumber: true, accountName: true } });
+  if (!e) return { problem: "Employee not found." };
+  const changes = await client.employeeChangeRequest.findMany({
+    where: { organizationId: ctx.orgId, employeeId: t.employeeId, kind: "BANK", status: "APPROVED" },
+    select: { id: true, proposed: true, requestedByUserId: true, decidedAt: true },
+    orderBy: [{ decidedAt: "desc" }, { id: "desc" }],
+  });
+  const latest = changes[0];
+  // whoever asked for the change now on the record, or for any change approved since this payroll was started
+  const requesterIds = changes.filter((c, i) => i === 0 || (c.decidedAt && c.decidedAt >= t.batch.run.createdAt)).map((c) => c.requestedByUserId);
+  const problem = payAgainProblem({
+    rejected: { bankName: t.bankName, accountNumber: t.accountNumber, accountName: t.accountName },
+    current: e,
+    approved: latest ? (latest.proposed as PaidTo) : null,
+    requesterIds,
+    userId: ctx.userId,
+  });
+  if (problem !== null) return { problem };
+  // no problem means there is an approved change: payAgainProblem refuses without one
+  return { problem: null, to: e, changeRequestId: latest!.id };
+}
+
+/** What the payments screen shows beside each rejected payment not yet paid again: the account it would go to (last four digits), or why it cannot yet. */
+export async function payAgainOptions(ctx: Ctx, transactionIds: string[]): Promise<Record<string, { accountLast4: string } | { problem: string }>> {
+  assertCan(ctx, "payment.manage");
+  const list = await db.paymentTransaction.findMany({ where: { id: { in: transactionIds }, organizationId: ctx.orgId, status: "REJECTED", retries: { none: {} } }, include: { batch: { select: { run: { select: { createdAt: true } } } } } });
+  const out: Record<string, { accountLast4: string } | { problem: string }> = {};
+  for (const t of list) {
+    const found = await correctedDetails(db, ctx, t);
+    out[t.id] = found.problem === null ? { accountLast4: (found.to.accountNumber ?? "").slice(-4) } : { problem: found.problem };
+  }
+  return out;
+}
+
+/**
+ * Pays again: a NEW payment in a NEW batch for that person only; the old one stays as it was. A FAILED payment goes to the same account. A REJECTED one goes only to
+ * corrected, approved bank details. The locked payroll is not changed either way.
+ */
 export async function retryPayment(ctx: Ctx, transactionId: string) {
   assertCan(ctx, "payment.manage");
-  const t = await db.paymentTransaction.findFirst({ where: { id: transactionId, organizationId: ctx.orgId }, include: { batch: { include: { run: { select: { id: true, status: true } } } }, retries: { select: { id: true }, take: 1 } } });
+  const t = await db.paymentTransaction.findFirst({ where: { id: transactionId, organizationId: ctx.orgId }, include: { batch: { include: { run: { select: { id: true, status: true, createdAt: true } } } }, retries: { select: { id: true }, take: 1 } } });
   if (!t) throw new BusinessError("Payment not found.");
-  if (!canRetry(t.status as TransactionState)) throw new BusinessError("Only a failed payment can be tried again. A rejected one needs its bank details corrected first.");
+  const rejected = t.status === "REJECTED";
+  if (!rejected && !canRetry(t.status as TransactionState)) throw new BusinessError("Only a failed payment can be tried again, or a rejected one once its bank details have been corrected.");
   if (t.retries.length) throw new BusinessError("This payment has already been tried again.");
   if (!isRunFrom(t.batch.run.status, "LOCKED")) throw new BusinessError("Payments can only be tried again for a locked payroll.");
   await assertNoHold(ctx, t.batch.runId, "release");
   return db.$transaction(async (tx) => {
-    // the checks above were read before this transaction. Writing the failed payment locks it, so one being recorded as paid right now is waited for and then refused
-    const still = await tx.paymentTransaction.updateMany({ where: { id: t.id, organizationId: ctx.orgId, status: "FAILED" }, data: { status: "FAILED" } });
+    // the checks above were read before this transaction. Writing the old payment locks it, so one being recorded as paid (or paid again) right now is waited for and then refused
+    const still = await tx.paymentTransaction.updateMany({ where: { id: t.id, organizationId: ctx.orgId, status: t.status }, data: { status: t.status } });
     if (still.count !== 1 || (await tx.paymentTransaction.count({ where: { retryOfId: t.id } }))) throw new BusinessError("This payment has changed since you opened it: only a failed payment that has not been tried again can be tried again. Open it again.");
+    const fix = rejected ? await correctedDetails(tx, ctx, t) : null;
+    if (fix && fix.problem !== null) throw new BusinessError(fix.problem);
+    const to: PaidTo = fix && fix.problem === null ? fix.to : t;
     const batchNumber = await nextNumber(tx, ctx.orgId, "PAYMENT_BATCH");
-    const b = await tx.paymentBatch.create({ data: { organizationId: ctx.orgId, runId: t.batch.runId, batchNumber, bankName: t.batch.bankName, totalAmount: t.amount, count: 1, createdBy: ctx.name } });
+    const b = await tx.paymentBatch.create({ data: { organizationId: ctx.orgId, runId: t.batch.runId, batchNumber, bankName: fix ? to.bankName ?? "UNKNOWN BANK" : t.batch.bankName, totalAmount: t.amount, count: 1, createdBy: ctx.name } });
     const created = await tx.paymentTransaction.create({
       data: {
-        organizationId: ctx.orgId, batchId: b.id, recordId: t.recordId, employeeId: t.employeeId, amount: t.amount, bankName: t.bankName, accountNumber: t.accountNumber, accountName: t.accountName,
+        organizationId: ctx.orgId, batchId: b.id, recordId: t.recordId, employeeId: t.employeeId, amount: t.amount, bankName: to.bankName, accountNumber: to.accountNumber, accountName: to.accountName,
         payingBankId: t.payingBankId, retryOfId: t.id,
       },
     });
-    await logAudit(ctx, { action: "PAYMENT_RETRY", entity: "PaymentTransaction", entityId: created.id, newValue: { retryOf: t.id, batchId: b.id, runId: t.batch.runId } }, tx);
+    await logAudit(ctx, { action: "PAYMENT_RETRY", entity: "PaymentTransaction", entityId: created.id, newValue: { retryOf: t.id, batchId: b.id, runId: t.batch.runId, ...(fix && fix.problem === null ? { after: "REJECTED", changeRequestId: fix.changeRequestId } : {}) } }, tx);
     return created;
   });
 }
