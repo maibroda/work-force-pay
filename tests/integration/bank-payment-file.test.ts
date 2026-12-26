@@ -6,7 +6,7 @@ import { createEmployee } from "@/server/services/employees";
 import { previewEmployeeImport } from "@/server/services/employee-import";
 import { bankList, exportPaymentFile, listBankCodes, listExports, paymentFilePreview, saveBankCode } from "@/server/services/payment-file";
 import { createPaymentBatches, markBatchPaid } from "@/server/services/payments";
-import { listPaymentExceptions, resolvePaymentException } from "@/server/services/payment-integrity";
+import { listPaymentExceptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
 import { isolatedOrg } from "../helpers";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -191,4 +191,56 @@ describe("the bank list", () => {
     await saveBankCode(t.ctx("FINANCE", null, 1), { name: "Moniepoint MFB", code: "50515", aliases: "Moniepoint" } as never);
     expect((await previewEmployeeImport(hr, csv)).rows[0].warnings.join(" ")).not.toMatch(/bank list/);
   });
+});
+
+// Founder decision 2026-12-26: a file holds only the payments still waiting to be paid.
+describe("the bank payment file holds only what is still to be paid", () => {
+  const paymentsOf = (w: Awaited<ReturnType<typeof world>>) => db.paymentTransaction.findMany({ where: { batch: { runId: w.run.id } }, orderBy: { amount: "desc" } });
+  const checkerOf = (w: Awaited<ReturnType<typeof world>>) => w.t.ctx("FINANCE", null, 4);
+  const why = "Bank returned the transfer: timeout";
+
+  it("lists a payment that was tried again once, as the new payment", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456789", net: 100000 }]);
+    const [first] = await paymentsOf(w);
+    await recordPaymentOutcome(checkerOf(w), first.id, "FAILED", { reason: why });
+    const retry = await retryPayment(checkerOf(w), first.id);
+    const p = await paymentFilePreview(w.fin, w.run.id);
+    expect(p.rows.map((r) => r.transactionId)).toEqual([retry.id]);
+    expect(p.total).toBe(100000);
+    expect(p.notListed).toEqual({ paid: 0, failed: 0, rejected: 0 }); // the replaced payment is not reported as one still to be dealt with
+    expect((await exportPaymentFile(w.fin, w.run.id)).record.rowCount).toBe(1);
+  }, 120_000);
+
+  it("does not list someone already paid, and makes no file while the only other payment has failed", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456789", net: 100000 }, { bank: "GTBank", account: "2000000001", net: 90000 }]);
+    const [first] = await paymentsOf(w);
+    await recordPaymentOutcome(checkerOf(w), first.id, "FAILED", { reason: why });
+    await markBatchPaid(w.fin, w.batches[0].id);
+    const p = await paymentFilePreview(w.fin, w.run.id);
+    expect(p.rows).toEqual([]);
+    expect(p.notListed).toEqual({ paid: 1, failed: 1, rejected: 0 });
+    await expect(exportPaymentFile(w.fin, w.run.id)).rejects.toThrow(/nothing.*waiting to be paid/i);
+  }, 120_000);
+
+  it("leaves out failed and refused payments and lists the ones still waiting", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456789", net: 100000 }, { bank: "GTBank", account: "2000000001", net: 90000 }, { bank: "GTBank", account: "3000000002", net: 80000 }]);
+    const [first, second, third] = await paymentsOf(w);
+    await recordPaymentOutcome(checkerOf(w), first.id, "FAILED", { reason: why });
+    await recordPaymentOutcome(checkerOf(w), second.id, "REJECTED", { reason: "Bank refused: account name does not match" });
+    const p = await paymentFilePreview(w.fin, w.run.id);
+    expect(p.rows.map((r) => r.transactionId)).toEqual([third.id]);
+    expect(p.total).toBe(80000);
+    expect(p.notListed).toEqual({ paid: 0, failed: 1, rejected: 1 });
+  }, 120_000);
+
+  it("still makes a file for the batch not yet paid once another batch has been marked paid", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456789", net: 100000 }, { bank: "Access Bank", account: "2000000001", net: 90000 }]);
+    expect(w.batches).toHaveLength(2);
+    const [first, second] = await paymentsOf(w);
+    await markBatchPaid(w.fin, first.batchId);
+    const p = await paymentFilePreview(w.fin, w.run.id);
+    expect(p.rows.map((r) => r.transactionId)).toEqual([second.id]);
+    expect(p.notListed).toEqual({ paid: 1, failed: 0, rejected: 0 });
+    expect(Number((await exportPaymentFile(w.fin, w.run.id)).record.totalAmount)).toBe(90000);
+  }, 120_000);
 });

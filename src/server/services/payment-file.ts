@@ -3,6 +3,7 @@
  * The app only produces the file; it never moves money. Rows come from the payment batches of a locked payroll, so they are what was frozen
  * with the payroll, not whatever an employee's record says today. A person whose details cannot be used is listed, never guessed at, and the file is
  * only produced without them if that is chosen on purpose and recorded. Every file produced is recorded with a fingerprint.
+ * A file lists only the payments still waiting to be paid, so that nobody already paid is sent to the bank again.
  */
 import { createHash } from "node:crypto";
 import ExcelJS from "exceljs";
@@ -85,14 +86,20 @@ export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { paying
   assertCan(ctx, "payment.manage");
   const run = await loadRun(ctx, runId);
   if (!isRunFrom(run.status, "LOCKED")) throw new BusinessError("A bank payment file is made from a locked payroll.");
-  const allTxns = await db.paymentTransaction.findMany({ where: { batch: { runId }, organizationId: ctx.orgId }, include: { employee: { select: { employeeNumber: true, firstName: true, middleName: true, lastName: true } } }, orderBy: { employee: { employeeNumber: "asc" } } });
+  const allTxns = await db.paymentTransaction.findMany({ where: { batch: { runId }, organizationId: ctx.orgId }, include: { employee: { select: { employeeNumber: true, firstName: true, middleName: true, lastName: true } }, retries: { select: { id: true }, take: 1 } }, orderBy: { employee: { employeeNumber: "asc" } } });
   if (!allTxns.length) throw new BusinessError("Create the payment batches for this payroll first.");
+  // A file lists only what is still waiting. One already paid, failed, refused, or replaced by trying it again is never listed again: the bank could pay it twice.
+  // A failed payment comes back when it is tried again, which makes a new waiting payment.
+  const waiting = allTxns.filter((t) => t.status === "PENDING");
+  const standing = allTxns.filter((t) => !t.retries.length);
+  const standingIn = (status: "PAID" | "FAILED" | "REJECTED") => standing.filter((t) => t.status === status).length;
+  const notListed = { paid: standingIn("PAID"), failed: standingIn("FAILED"), rejected: standingIn("REJECTED") };
   // one payroll may be paid from several banks: each payment says which (fixed when the batches were made); an older one with none follows the default bank
   const payingNames = new Map((await db.payingBank.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, name: true, isDefault: true } })).map((b) => [b.id, b]));
   const defaultId = (await defaultPayingBank(ctx.orgId))?.id ?? null;
   const bankOf = (t: { payingBankId: string | null }) => t.payingBankId ?? defaultId;
   const groups = new Map<string | null, { count: number; amounts: number[] }>();
-  for (const t of allTxns) {
+  for (const t of waiting) {
     const g = groups.get(bankOf(t)) ?? { count: 0, amounts: [] };
     g.count += 1;
     g.amounts.push(num(t.amount));
@@ -101,7 +108,7 @@ export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { paying
   const split = [...groups.entries()]
     .map(([id, g]) => ({ payingBankId: id, name: id ? payingNames.get(id)?.name ?? "Unknown bank" : "No paying bank chosen", count: g.count, total: totalOf(g.amounts) }))
     .sort((a, b) => (a.payingBankId === null ? 1 : b.payingBankId === null ? -1 : a.name.localeCompare(b.name)));
-  const txns = opts.payingBankId ? allTxns.filter((t) => bankOf(t) === opts.payingBankId) : allTxns;
+  const txns = opts.payingBankId ? waiting.filter((t) => bankOf(t) === opts.payingBankId) : waiting;
   const lines: PaymentLine[] = txns.map((t) => ({
     transactionId: t.id,
     employeeNumber: t.employee.employeeNumber,
@@ -117,13 +124,18 @@ export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { paying
   const narration = narrationFor(run.period.name, run.type === "SUPPLEMENTARY", using?.layout?.narrationMax ?? null);
   const description = "text" in narration ? narration.text : (narrationFor(run.period.name, run.type === "SUPPLEMENTARY", null) as { text: string }).text; // no limit always gives the full text
   const built = buildPaymentRows(lines, banks as BankEntry[], description, using?.lookup);
-  const alreadyPaid = run.status === "PAID" || (await db.paymentBatch.count({ where: { runId, status: "PAID" } })) > 0;
+  const allPaid = run.status === "PAID" || (standing.length > 0 && notListed.paid === standing.length);
+  const closedReason = allPaid
+    ? "This payroll has already been marked paid, so a payment file is not made again."
+    : waiting.length === 0
+      ? "Nothing on this payroll is waiting to be paid. Failed and refused payments are not listed: a failed one goes into a file once it has been tried again."
+      : null;
   const blockers = [...(using?.blockers ?? [])];
   const layout = using?.layout ?? null;
   if ("problem" in narration) blockers.push(`${using!.bank.name}: ${narration.problem}`);
   if (layout?.maxRows && built.rows.length > layout.maxRows)
     blockers.push(`${using!.bank.name} accepts at most ${layout.maxRows} row${layout.maxRows === 1 ? "" : "s"} in one file; this one has ${built.rows.length}.`);
-  return { run, description, ...built, payable: txns.length, split, unplaced: groups.get(null)?.count ?? 0, alreadyPaid, payingBank: using && { id: using.bank.id, name: using.bank.name, codeSetVersion: using.codeSetVersion, layout, debitAccountNumber: using.bank.debitAccountNumber }, blockers };
+  return { run, description, ...built, payable: txns.length, split, unplaced: groups.get(null)?.count ?? 0, notListed, closedReason, payingBank: using && { id: using.bank.id, name: using.bank.name, codeSetVersion: using.codeSetVersion, layout, debitAccountNumber: using.bank.debitAccountNumber }, blockers };
 }
 
 type FileResult = { buffer: Buffer; contentType: string; extension: "xlsx" | "csv" };
@@ -163,7 +175,7 @@ export async function exportPaymentFile(ctx: Ctx, runId: string, opts: { leaveOu
   await assertNotDemo(ctx.orgId, "a bank payment file");
   const p = await paymentFilePreview(ctx, runId, { payingBankId: opts.payingBankId });
   if (p.blockers.length) throw new BusinessError(p.blockers[0]);
-  if (p.alreadyPaid) throw new BusinessError("This payroll has already been marked paid, so a payment file is not made again.");
+  if (p.closedReason) throw new BusinessError(p.closedReason);
   if (p.problems.length && !opts.leaveOutProblems)
     throw new BusinessError(`${p.problems.length} employee(s) cannot go in the file (${p.problems.slice(0, 3).map((x) => x.employeeNumber).join(", ")}${p.problems.length > 3 ? ", …" : ""}). Put their details right, or choose to leave them out and pay them separately.`);
   if (!p.rows.length) throw new BusinessError("There is nobody to pay in this file.");

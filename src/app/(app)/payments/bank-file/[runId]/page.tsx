@@ -55,7 +55,7 @@ export default async function BankFilePage({ params, searchParams }: { params: P
         </div>
       </Section>
       {p && p.split.length > 0 && (
-        <Section title="How this payroll is split between banks" description="Each person is paid from the bank fixed when the payment batches were made. Make one file per bank; together they pay everyone once. The general file above pays everyone in one list.">
+        <Section title="How this payroll is split between banks" description="Each person is paid from the bank fixed when the payment batches were made. Make one file per bank; together they list everyone still waiting to be paid, once. The general file above lists them all in one.">
           <Table>
             <THead>
               <TR>
@@ -84,10 +84,18 @@ export default async function BankFilePage({ params, searchParams }: { params: P
       {!p && <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">{why}</p>}
       {p && (
         <>
-          <Section title={`${p.run.period.name} — ${p.rows.length} payment(s), ${naira(p.total)}`} description={`Columns: ${(p.payingBank?.layout ?? GENERIC_LAYOUT).columns.map((c) => c.header).join(", ")}. Payment description: "${p.description}". Built from what was frozen with the locked payroll.`}>
+          <Section title={`${p.run.period.name} — ${p.rows.length} payment(s), ${naira(p.total)}`} description={`Columns: ${(p.payingBank?.layout ?? GENERIC_LAYOUT).columns.map((c) => c.header).join(", ")}. Payment description: "${p.description}". Built from what was frozen with the locked payroll. Only payments still waiting to be paid are listed.`}>
             {p.blockers.length > 0 && <p className="mb-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">{p.blockers.join(" ")}</p>}
-            {p.alreadyPaid ? (
-              <p className="text-sm text-muted-foreground">This payroll has been marked paid, so no new file is made.</p>
+            {p.notListed.paid + p.notListed.failed + p.notListed.rejected > 0 && (
+              <p className="mb-3 text-sm text-muted-foreground">
+                Not listed: {p.notListed.paid} already paid, {p.notListed.failed} failed, {p.notListed.rejected} refused by the bank.
+              </p>
+            )}
+            {!p.closedReason && p.rows.length > 0 && exports.length > 0 && (
+              <p className="mb-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">A file has already been made for this payroll. A payment you have sent to the bank is listed again until it is marked paid, so mark it first.</p>
+            )}
+            {p.closedReason ? (
+              <p className="text-sm text-muted-foreground">{p.closedReason}</p>
             ) : p.blockers.length > 0 ? null : (
               <div className="flex flex-wrap items-center gap-3">
                 {!p.problems.length && p.rows.length > 0 && (
