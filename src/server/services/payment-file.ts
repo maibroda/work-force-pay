@@ -133,7 +133,7 @@ export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { paying
     : allPaid
     ? "This payroll has already been marked paid, so a payment file is not made again."
     : waiting.length === 0
-      ? "Nothing on this payroll is waiting to be paid. Failed and refused payments are not listed: a failed one goes into a file once it has been tried again."
+      ? "Nothing on this payroll is waiting to be paid. Failed and refused payments are not listed: a failed one goes into a file once it has been tried again, a refused one once it has been paid again to corrected bank details."
       : null;
   const blockers = [...(using?.blockers ?? [])];
   const layout = using?.layout ?? null;

@@ -2,6 +2,16 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch rejected-payment-closeout (not yet merged, NO migration): a payment the bank rejected can be paid again
+
+**What changed for you.** After the bank rejects a payment, correct the employee's bank details through a change request, then press **Pay again** on Payment transactions. A new payment for the same amount goes to the corrected account, and the payroll can be tied out once it is paid. Before, the payroll stayed Locked for good.
+
+- **A second person must have approved the new details,** even where a company has switched change approval off.
+- **Whoever asked for the change cannot press Pay again.**
+- **The locked payroll and payslips are not changed.** The rejected payment stays on file.
+- **Still your check:** where a payroll review is required, the corrected payment is not certified again before release.
+- **Not covered:** details that were right and still rejected, and a person who has left.
+
 ## Branch replaced-payment-hold (not yet merged, ONE migration `20270303090000_replaced_payment_hold`): a retried payment later reported paid holds the payroll
 
 **What changed for you.** If a payment that was tried again is then reported paid after all (by hand or by bank statement), it is recorded as paid and the payroll gets a payment hold: the person may be paid twice.

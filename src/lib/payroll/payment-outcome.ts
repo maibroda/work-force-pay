@@ -2,7 +2,7 @@
  * Pure rules for what happened to each payment (payroll controls P5). No database here.
  *
  * PENDING is outstanding. A payment ends PAID, FAILED (the bank could not pay it; it can be tried again) or REJECTED (the bank refused it; the details need correcting, so it
- * cannot simply be retried). A batch, and then the payroll, is PAID only when nothing is outstanding, failed or rejected.
+ * cannot be tried again as it was: see payAgainProblem). A batch, and then the payroll, is PAID only when nothing is outstanding, failed or rejected.
  */
 export const PAYMENT_OUTCOMES = ["PAID", "FAILED", "REJECTED"] as const;
 export type PaymentOutcome = (typeof PAYMENT_OUTCOMES)[number];
@@ -29,8 +29,23 @@ export function batchStateOf(states: readonly TransactionState[]): BatchState {
   return "FAILED";
 }
 
-/** Whether a payment may be tried again: only a failed one (a rejected one needs its details corrected through the payroll first). */
+/** Whether a payment may be tried again AS IT WAS: only a failed one. */
 export const canRetry = (s: TransactionState): boolean => s === "FAILED";
+
+export type PaidTo = { bankName: string | null; accountNumber: string | null; accountName: string | null };
+const samePlace = (a: PaidTo, b: PaidTo) => a.bankName === b.bankName && a.accountNumber === b.accountNumber && a.accountName === b.accountName;
+
+/**
+ * Whether a payment the bank REJECTED may be paid again, to the employee's current bank details (docs/plans/rejected-payment-closeout.md). Null when it may, otherwise why not.
+ * The details must differ from the rejected ones and be exactly those of the last approved change (not typed straight onto the record), and whoever asked for a change
+ * to them may not be the one who pays.
+ */
+export function payAgainProblem(p: { rejected: PaidTo; current: PaidTo; approved: PaidTo | null; requesterIds: readonly string[]; userId: string }): string | null {
+  if (!p.approved || !samePlace(p.approved, p.current) || samePlace(p.current, p.rejected))
+    return "Only a failed payment can be tried again as it was. This one was rejected by the bank: it can be paid again once corrected bank details have been approved through a change request.";
+  if (p.requesterIds.includes(p.userId)) return "You asked for this change to the bank details, so someone else has to pay this again.";
+  return null;
+}
 
 /** Reads the optional status column of a bank statement line: PAID, FAILED, REJECTED (any case, also "SUCCESS", "SUCCESSFUL", "REJECT"). Nothing when blank. */
 export function statementOutcome(raw: string | undefined): PaymentOutcome | null | "UNKNOWN" {

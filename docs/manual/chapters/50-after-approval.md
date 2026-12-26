@@ -27,11 +27,23 @@ WorkforcePay does not pay anyone. It makes the lists your bank needs.
 5. Upload the file to your own bank and authorise the payment there.
 6. When the bank confirms, open [Payment batches](/payments/batches) and press **Mark paid**.
 7. Where your company requires a review, now prove the payment. Open [Salary payment reconciliation](/payments/reconciliation), choose the batch, paste your bank statement and press **Match**. Give each line the columns account_number, amount, reference and status, with PAID as the status. **Mark paid** alone is not proof.
-8. Then press **Record tie-out** on the run page. It waits until every payment is marked paid, and it is refused unless the payslips, the accounts and the payments agree to the kobo. A failed payment has to be tried again and paid first. A payroll with a rejected payment cannot be tied out. Where your company requires a review, someone other than whoever pressed **Mark paid** does this.
+8. Then press **Record tie-out** on the run page. It waits until every payment is marked paid, and it is refused unless the payslips, the accounts and the payments agree to the kobo. A failed payment has to be tried again and paid first. A rejected one has to be paid again to corrected bank details. Where your company requires a review, someone other than whoever pressed **Mark paid** does this.
 
 Where your company does not require a payroll review, a tie-out is not proof of payment. Check your bank statement yourself.
 
 The file uses the account details held when the payroll was calculated, so changing a person's record afterwards does not change it. If people cannot go in the file (for example, a missing account number), the page lists them. Download the file without them and pay them separately; who was left out is recorded. Put their records right before the next payroll.
+
+## A payment the bank rejected
+
+Mark it **Rejected** when the bank refused it because the details are wrong. It cannot be tried again as it was.
+
+1. On the employee's record, ask for the bank details to be changed (**Request a change**). A second person approves it.
+2. Open [Payment transactions](/payments/transactions) and press **Pay again** on the rejected payment. The button shows the last four digits of the account it will go to. Someone who did not ask for the change presses it.
+3. A new payment for the same amount is made in a new batch. Pay it like any other: bank file, **Mark paid**, statement.
+
+The rejected payment stays on the list. The locked payroll and its payslips keep the old account, because that is what was approved. Where your company requires a review, the corrected payment is not certified a second time before it is released: check the account yourself.
+
+If the details were right and the bank still refused, or the person has left, the app cannot yet record that they were paid another way.
 
 ## Payment holds
 
@@ -82,6 +94,8 @@ A locked payroll is never edited. Use [Supplementary payroll](/payroll/supplemen
 | "You released a payment on this payroll" | Someone else records the tie-out. |
 | "Create the payment batches for this payroll first." | Then make the bank file. |
 | "has already been marked paid, so a payment file is not made again" | No new file is made for a paid payroll. |
-| "Nothing on this payroll is waiting to be paid" | Every payment left is failed or refused. Try a failed one again, then make the file. |
+| "Nothing on this payroll is waiting to be paid" | Every payment left is failed or refused. Try a failed one again, or pay a rejected one again, then make the file. |
+| "can be paid again once corrected bank details have been approved" | Request the change on the employee's record and have it approved. |
+| "You asked for this change to the bank details" | Someone else presses **Pay again**. |
 | "Supplementary payroll is only for locked periods" | The month is still open: recalculate it instead. |
 | "There are no approved, unprocessed adjustments for this period." | Enter and approve the arrears, earning or deduction first. |
