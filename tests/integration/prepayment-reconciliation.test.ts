@@ -1,14 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/email", () => ({ sendEmail: vi.fn(async () => undefined) }));
+// for the screen action only: the signed-in person, without the session plumbing (as in action-problems.test.ts)
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
+const sess = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock("@/lib/auth/session", async (orig) => ({ ...(await orig<typeof import("@/lib/auth/session")>()), requireAction: async () => sess.ctx }));
 
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
 import { approveRun, lockRun, reviewRun, submitForApproval } from "@/server/services/payroll";
 import { createEmployee } from "@/server/services/employees";
 import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
-import { recordPaymentOutcome, retryPayment } from "@/server/services/payment-integrity";
+import { paymentConfirmOptions, recordPaymentOutcome, retryPayment } from "@/server/services/payment-integrity";
 import { certifyPrePayment, recordTieOut } from "@/server/services/payroll-tie-out";
+import { confirmPaymentAction } from "@/app/actions/payroll";
 import { approveWaiver, requestWaiver } from "@/server/services/reconciliation-waiver";
 import { isolatedOrg, uid } from "../helpers";
 
@@ -327,4 +333,91 @@ describe("stage 2: reconciled after payment", () => {
     await recordTieOut(w.post, w.run.id);
     expect((await w.row()).status).toBe("RECONCILED");
   }, 120_000);
+});
+
+// docs/plans/statement-upload-proof.md: a line with no status ticks a payment but proves nothing, so it must not stop a later statement from saying what happened.
+describe("a statement first pasted without a status column", () => {
+  /** What the upload screen's example showed: account, amount and reference, with no status. */
+  const withoutStatus = async (batchId: string) => {
+    const list = await db.paymentTransaction.findMany({ where: { batchId } });
+    return ["account_number,amount,reference", ...list.map((x, n) => `${x.accountNumber},${x.amount.toFixed(2)},TRF-${batchId.slice(-4)}-${n}`)].join("\n");
+  };
+  const released = async (w: W) => {
+    await certifyPrePayment(w.certifier, w.run.id);
+    await w.releaseAll();
+  };
+
+  it("does not stop the same payments being proved paid by a statement with the status, and the payroll reconciled", async () => {
+    const w = await world();
+    await released(w);
+    const batches = await db.paymentBatch.findMany({ where: { runId: w.run.id } });
+    for (const b of batches) expect(await reconcileBatch(w.post, b.id, await withoutStatus(b.id))).toMatchObject({ matched: 1, matchedWithoutStatus: 1 });
+    await expect(recordTieOut(w.post, w.run.id)).rejects.toThrow(/no bank evidence/i); // a line with no status is not proof
+
+    for (const b of batches) expect((await reconcileBatch(w.post, b.id, await w.statement(b.id))).matched).toBe(1);
+    await recordTieOut(w.post, w.run.id);
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 240_000);
+
+  it("does not stop a later statement saying that a payment failed", async () => {
+    const w = await world({ controls: false });
+    const [batch] = w.batches;
+    await reconcileBatch(w.post, batch.id, await withoutStatus(batch.id));
+    const [t] = await db.paymentTransaction.findMany({ where: { batchId: batch.id } });
+    const failed = `account_number,amount,reference,status\n${t.accountNumber},${t.amount.toFixed(2)},RET-1,FAILED`;
+    expect((await reconcileBatch(w.post, batch.id, failed)).matched).toBe(1);
+    expect((await db.paymentTransaction.findUniqueOrThrow({ where: { id: t.id } })).status).toBe("FAILED");
+  }, 120_000);
+
+  it("still does not match again a payment that a statement has already proved", async () => {
+    const w = await world();
+    await released(w);
+    const [batch] = await db.paymentBatch.findMany({ where: { runId: w.run.id } });
+    await reconcileBatch(w.post, batch.id, await w.statement(batch.id, "FIRST"));
+    expect((await reconcileBatch(w.post, batch.id, await w.statement(batch.id, "SECOND"))).matched).toBe(0);
+  }, 120_000);
+});
+
+describe("confirming a paid payment with the bank's own reference, from the screen", () => {
+  const released = async (w: W) => {
+    await certifyPrePayment(w.certifier, w.run.id);
+    await w.releaseAll();
+  };
+  const WHERE = "Seen on the bank's own portal";
+
+  it("proves each payment, so the payroll can be reconciled", async () => {
+    const w = await world();
+    await released(w);
+    sess.ctx = w.post;
+    for (const [n, t] of (await w.txns()).entries()) expect(await confirmPaymentAction(t.id, { evidence: `BANK-REF-${n}`, reason: WHERE })).toMatchObject({ ok: true });
+    await recordTieOut(w.post, w.run.id);
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 240_000);
+
+  it("needs the reference, and is refused to whoever released the payment", async () => {
+    const w = await world();
+    await released(w);
+    const [t] = await w.txns();
+    sess.ctx = w.post;
+    expect(await confirmPaymentAction(t.id, { evidence: "  ", reason: WHERE })).toMatchObject({ ok: false, error: expect.stringMatching(/reference/i) });
+    sess.ctx = w.releaser;
+    expect(await confirmPaymentAction(t.id, { evidence: "BANK-REF-1", reason: WHERE })).toMatchObject({ ok: false, error: expect.stringMatching(/released/i) });
+    expect((await db.paymentOutcomeEvent.findMany({ where: { transactionId: t.id } })).map((e) => e.source)).toEqual(["BATCH_RELEASE"]);
+  }, 120_000);
+
+  it("is offered only for a paid payment not yet proved, where a review is required, and not to whoever released it", async () => {
+    const w = await world();
+    const ids = (await w.txns()).map((t) => t.id);
+    expect(await paymentConfirmOptions(w.post, ids)).toEqual({}); // nothing paid yet
+    await released(w);
+    expect(await paymentConfirmOptions(w.post, ids)).toEqual(Object.fromEntries(ids.map((id) => [id, { problem: null }])));
+    for (const o of Object.values(await paymentConfirmOptions(w.releaser, ids))) expect(o.problem).toMatch(/you released/i);
+    await w.evidenceAll();
+    expect(await paymentConfirmOptions(w.post, ids)).toEqual({}); // proved
+
+    const off = await world({ controls: false });
+    await off.releaseAll();
+    expect(await paymentConfirmOptions(off.post, (await off.txns()).map((t) => t.id))).toEqual({});
+    expect(await paymentConfirmOptions(off.post, ids)).toEqual({}); // another company's payments
+  }, 240_000);
 });

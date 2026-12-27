@@ -26,7 +26,7 @@ WorkforcePay does not pay anyone. It makes the lists your bank needs.
 4. Where your company requires a payroll review, Finance or a company administrator who did not prepare, submit or approve the payroll now presses **Certify reconciled before payment**. No batch can be marked paid until then.
 5. Upload the file to your own bank and authorise the payment there.
 6. When the bank confirms, open [Payment batches](/payments/batches) and press **Mark paid**.
-7. Where your company requires a review, now prove the payment. Open [Salary payment reconciliation](/payments/reconciliation), choose the batch, paste your bank statement and press **Match**. Give each line the columns account_number, amount, reference and status, with PAID as the status. **Mark paid** alone is not proof.
+7. Where your company requires a review, now prove the payment. Open [Salary payment reconciliation](/payments/reconciliation), choose the batch, paste your bank statement and press **Match**. Give each line the columns account_number, amount, reference and status, with PAID as the status. **Mark paid** alone is not proof. A line with no status ticks the payment but does not prove it; paste it again with the status. Where a statement cannot match a payment (for example, it has no account number), someone who did not press **Mark paid** opens [Payment transactions](/payments/transactions) and uses **Confirm with bank reference**.
 8. Then press **Record tie-out** on the run page. It waits until every payment is marked paid, and it is refused unless the payslips, the accounts and the payments agree to the kobo. A failed payment has to be tried again and paid first. A rejected one has to be paid again to corrected bank details. Where your company requires a review, someone other than whoever pressed **Mark paid** does this.
 
 Where your company does not require a payroll review, a tie-out is not proof of payment. Check your bank statement yourself.
@@ -90,7 +90,7 @@ A locked payroll is never edited. Use [Supplementary payroll](/payroll/supplemen
 | "someone else has to certify it before payment" | Ask a Finance or company administrator user who did not prepare, submit or approve it. |
 | "No bank payment file has been made for this payroll" | Download the file first, then certify. |
 | "not marked paid" | Mark every payment batch paid, after the bank confirms. Then record the tie-out. |
-| "no bank evidence yet" | Match the bank statement, then record the tie-out. |
+| "no bank evidence yet" | Match the bank statement with PAID in the status column, or use **Confirm with bank reference** on Payment transactions. Then record the tie-out. |
 | "You released a payment on this payroll" | Someone else records the tie-out. |
 | "Create the payment batches for this payroll first." | Then make the bank file. |
 | "has already been marked paid, so a payment file is not made again" | No new file is made for a paid payroll. |

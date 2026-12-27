@@ -2,6 +2,14 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch statement-upload-proof (not yet merged, NO migration): a statement pasted without a status no longer blocks reconciliation
+
+**What changed for you.** The upload screen on Salary payment reconciliation now asks for the status column. A line with no status still ticks a payment, but you can paste it again with the status. Payment transactions has a new **Confirm with bank reference** button for a paid payment that is not yet proved.
+
+- **Where a payroll was stuck,** paste the statement again with the status column.
+- **The message after an upload** says how many lines had no status, and that they are not proof.
+- **Whoever marked the batch paid cannot confirm by hand;** someone else does, or load the statement.
+
 ## Branch rejected-payment-closeout (not yet merged, NO migration): a payment the bank rejected can be paid again
 
 **What changed for you.** After the bank rejects a payment, correct the employee's bank details through a change request, then press **Pay again** on Payment transactions. A new payment for the same amount goes to the corrected account, and the payroll can be tied out once it is paid. Before, the payroll stayed Locked for good.

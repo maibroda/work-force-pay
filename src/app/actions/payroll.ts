@@ -465,6 +465,17 @@ export async function recordPaymentOutcomeAction(id: string, outcome: "PAID" | "
     ["/payments", "/payroll"],
   );
 }
+/** Confirms a payment already marked paid with the bank's own reference, which is proof (docs/plans/statement-upload-proof.md). */
+export async function confirmPaymentAction(id: string, v: V) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      await integrity.confirmPaymentPaid(ctx, id, { reason: String(v.reason ?? ""), evidence: String(v.evidence ?? "") });
+      return { message: "Payment confirmed paid with the bank's reference." };
+    },
+    ["/payments", "/payroll"],
+  );
+}
 /** Tries a failed payment again as a new payment in a new batch. */
 export async function retryPaymentAction(id: string) {
   return act(
@@ -492,7 +503,9 @@ export async function reconcileAction(v: V) {
     async (ctx) => {
       const r = await pay.reconcileBatch(ctx, String(v.batchId), String(v.csv ?? ""));
       return {
-        message: `Matched ${r.matched}; ${r.unmatchedStatementLines.length} unmatched statement line(s); ${r.outstandingTransactions} outstanding.`,
+        message:
+          `Matched ${r.matched}; ${r.unmatchedStatementLines.length} unmatched statement line(s); ${r.outstandingTransactions} outstanding.` +
+          (r.matchedWithoutStatus ? ` ${r.matchedWithoutStatus} had no status, so they are not proof of payment.` : ""),
       };
     },
     ["/payments"],

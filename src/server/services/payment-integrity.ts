@@ -20,6 +20,7 @@ import { evidencedPaid } from "@/lib/payroll/prepayment";
 import { batchStateOf, canRetry, confirmsPaid, MIN_OUTCOME_REASON, outcomeAllowed, payAgainProblem, type PaidTo, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
+import { payrollReviewRequired } from "./payroll-controls";
 import { hashValue } from "./field-keys";
 import { nextNumber } from "./numbering";
 import { recordRunStatus } from "./run-status";
@@ -257,6 +258,37 @@ export async function recordPaymentOutcome(ctx: Ctx, transactionId: string, outc
   if ((opts.reason ?? "").trim().length < MIN_OUTCOME_REASON) throw new BusinessError("Write the reason for marking this payment by hand.");
   if (t.batch.paidByUserId && t.batch.paidByUserId === ctx.userId) throw new BusinessError("You released this batch, so someone else has to record this outcome.");
   await db.$transaction((tx) => applyOutcome(tx, ctx, transactionId, outcome, { source: "MANUAL", evidence: opts.evidence, reason: opts.reason }));
+}
+
+/** Confirms a payment ALREADY marked paid with the bank's own reference, which is proof. It never marks a waiting payment paid. */
+export async function confirmPaymentPaid(ctx: Ctx, transactionId: string, opts: { reason: string; evidence: string }) {
+  assertCan(ctx, "payment.manage");
+  const t = await db.paymentTransaction.findFirst({ where: { id: transactionId, organizationId: ctx.orgId }, select: { status: true } });
+  if (!t) throw new BusinessError("Payment not found.");
+  if (t.status !== "PAID") throw new BusinessError("Only a payment already marked paid can be confirmed with the bank's reference.");
+  await recordPaymentOutcome(ctx, transactionId, "PAID", opts);
+}
+
+/**
+ * What the payments screen offers to confirm with the bank's own reference (docs/plans/statement-upload-proof.md): paid payments not yet proved, on a payroll that has to be proved after
+ * payment. `problem` says why this person may not: the same rule recordPaymentOutcome applies.
+ */
+export async function paymentConfirmOptions(ctx: Ctx, transactionIds: string[]): Promise<Record<string, { problem: string | null }>> {
+  assertCan(ctx, "payment.manage");
+  const out: Record<string, { problem: string | null }> = {};
+  if (!(await payrollReviewRequired(ctx.orgId))) return out;
+  const list = await db.paymentTransaction.findMany({
+    where: { id: { in: transactionIds }, organizationId: ctx.orgId, status: "PAID", retries: { none: {} } },
+    include: {
+      batch: { select: { paidByUserId: true, run: { select: { approvedFingerprint: true } } } },
+      outcomeEvents: { select: { outcome: true, source: true, evidence: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+    },
+  });
+  for (const t of list) {
+    if (!t.batch.run.approvedFingerprint || evidencedPaid(t.outcomeEvents)) continue;
+    out[t.id] = { problem: t.batch.paidByUserId === ctx.userId ? "You released this batch, so someone else has to confirm it, or load the bank statement." : null };
+  }
+  return out;
 }
 
 type Rejected = PaidTo & { employeeId: string; batch: { run: { createdAt: Date } } };
