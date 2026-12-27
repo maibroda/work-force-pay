@@ -16,6 +16,7 @@ import { paymentConfirmOptions, recordPaymentOutcome, retryPayment } from "@/ser
 import { certifyPrePayment, recordTieOut } from "@/server/services/payroll-tie-out";
 import { confirmPaymentAction } from "@/app/actions/payroll";
 import { approveWaiver, requestWaiver } from "@/server/services/reconciliation-waiver";
+import { raiseFinding } from "@/server/services/reconciliation-findings";
 import { isolatedOrg, uid } from "../helpers";
 
 /**
@@ -420,4 +421,68 @@ describe("confirming a paid payment with the bank's own reference, from the scre
     expect(await paymentConfirmOptions(off.post, (await off.txns()).map((t) => t.id))).toEqual({});
     expect(await paymentConfirmOptions(off.post, ids)).toEqual({}); // another company's payments
   }, 240_000);
+});
+
+// docs/plans/mark-paid-gate.md: a payment may be marked paid only where its batch could be marked paid.
+describe("a payment is not marked paid before the payroll is certified", () => {
+  const stateOf = async (id: string) => (await db.paymentTransaction.findUniqueOrThrow({ where: { id } })).status;
+  const line = (t: { accountNumber: string | null; amount: { toFixed(n: number): string } }) => `account_number,amount,reference,status\n${t.accountNumber},${t.amount.toFixed(2)},STM-1,PAID`;
+
+  it("by hand", async () => {
+    const w = await world();
+    const [t] = await w.txns();
+    await expect(recordPaymentOutcome(w.post, t.id, "PAID", { reason: "Bank says it went", evidence: "REF-1" })).rejects.toThrow(/reconciled before payment/i);
+    expect(await stateOf(t.id)).toBe("PENDING");
+  }, 120_000);
+
+  it("by marking it failed and then paid late", async () => {
+    const w = await world();
+    const [t] = await w.txns();
+    await recordPaymentOutcome(w.post, t.id, "FAILED", { reason: "Bank returned it" });
+    await expect(recordPaymentOutcome(w.post, t.id, "PAID", { reason: "It went through after all" })).rejects.toThrow(/reconciled before payment/i);
+    expect(await stateOf(t.id)).toBe("FAILED");
+  }, 120_000);
+
+  it("by a bank statement line", async () => {
+    const w = await world();
+    const [t] = await w.txns();
+    await expect(reconcileBatch(w.post, t.batchId, line(t))).rejects.toThrow(/reconciled before payment/i);
+    expect(await stateOf(t.id)).toBe("PENDING");
+  }, 120_000);
+
+  it("leaves a whole statement unrecorded when one of its lines is refused", async () => {
+    const w = await world();
+    const [a, b] = await w.txns();
+    // the two payments are in different batches; one statement belongs to one batch
+    await db.paymentTransaction.update({ where: { id: b.id }, data: { batchId: a.batchId } });
+    const csv = `account_number,amount,reference,status\n${a.accountNumber},${a.amount.toFixed(2)},STM-1,FAILED\n${b.accountNumber},${b.amount.toFixed(2)},STM-2,PAID`;
+    await expect(reconcileBatch(w.post, a.batchId, csv)).rejects.toThrow(/reconciled before payment/i);
+    expect([await stateOf(a.id), await stateOf(b.id)]).toEqual(["PENDING", "PENDING"]);
+  }, 120_000);
+
+  it("nor while a critical finding is open", async () => {
+    const w = await world();
+    await certifyPrePayment(w.certifier, w.run.id);
+    await raiseFinding(w.certifier, w.run.id, "SUSPECTED_FRAUD", "A name does not match any employee.", null);
+    const [t] = await w.txns();
+    await expect(recordPaymentOutcome(w.post, t.id, "PAID", { reason: "Bank says it went", evidence: "REF-1" })).rejects.toThrow(/critical finding/i);
+    expect(await stateOf(t.id)).toBe("PENDING");
+  }, 120_000);
+
+  it("nor when the payments no longer add up to what was approved", async () => {
+    const w = await world();
+    await certifyPrePayment(w.certifier, w.run.id);
+    const [t] = await w.txns();
+    await db.paymentTransaction.update({ where: { id: t.id }, data: { amount: t.amount.plus(1) } });
+    await expect(recordPaymentOutcome(w.post, t.id, "PAID", { reason: "Bank says it went", evidence: "REF-1" })).rejects.toThrow(/approv/i);
+    expect(await stateOf(t.id)).toBe("PENDING");
+  }, 120_000);
+
+  it("and can be, by statement, once it is certified", async () => {
+    const w = await world();
+    await certifyPrePayment(w.certifier, w.run.id);
+    const [t] = await w.txns();
+    expect((await reconcileBatch(w.post, t.batchId, line(t))).matched).toBe(1);
+    expect(await stateOf(t.id)).toBe("PAID");
+  }, 120_000);
 });

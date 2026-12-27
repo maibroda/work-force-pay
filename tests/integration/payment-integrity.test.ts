@@ -464,6 +464,27 @@ describe("a payment that was tried again and is then reported paid", () => {
     expect((await w.holds()).map((h) => h.category)).toEqual(["REPLACED_PAYMENT_PAID"]);
   }, 120_000);
 
+  it("stops the new payment being marked paid by hand too, while the hold is open", async () => {
+    const w = await retried();
+    await w.paidLate();
+    await expect(recordPaymentOutcome(w.other, w.retry.id, "PAID", { reason: "Bank says it went through" })).rejects.toThrow(/payment hold/i);
+    expect(await w.status(w.retry.id)).toBe("PENDING");
+  }, 120_000);
+
+  it("still records a statement naming both the replaced payment and another waiting one, then holds the payroll", async () => {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    await released(w);
+    const [first, second] = await txns(w);
+    await recordPaymentOutcome(w.other, first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
+    await retryPayment(w.other, first.id);
+    const line = (t: typeof first, ref: string) => `${t.accountNumber},${t.amount.toFixed(2)},${ref},PAID`;
+    const res = await reconcileBatch(w.other, first.batchId, ["account_number,amount,reference,status", line(first, "STM-A"), line(second, "STM-B")].join("\n"));
+    expect(res.matched).toBe(2);
+    const after = await db.paymentTransaction.findMany({ where: { id: { in: [first.id, second.id] } }, select: { status: true } });
+    expect(after.map((t) => t.status)).toEqual(["PAID", "PAID"]);
+    expect(await db.paymentException.count({ where: { runId: w.run.id, status: "OPEN" } })).toBe(1);
+  }, 120_000);
+
   it("stops the new payment being released until someone who did not release the payroll writes why", async () => {
     const w = await retried();
     await w.paidLate();

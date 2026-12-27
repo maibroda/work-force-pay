@@ -23,7 +23,7 @@ WorkforcePay does not pay anyone. It makes the lists your bank needs.
 1. Lock the payroll (see [Approving and locking](/help/approving-a-payroll)).
 2. Press **Create payment batches**: one batch for each bank that people are paid into.
 3. Open **Bank payment file**, choose the paying bank and press **Download file**. Check the bank codes against your bank's upload guide before the first file you send. The file lists only payments still waiting to be paid: none that is paid, failed or refused. One you have sent but not yet marked paid is listed again, so mark it before you make another file.
-4. Where your company requires a payroll review, Finance or a company administrator who did not prepare, submit or approve the payroll now presses **Certify reconciled before payment**. No batch can be marked paid until then.
+4. Where your company requires a payroll review, Finance or a company administrator who did not prepare, submit or approve the payroll now presses **Certify reconciled before payment**. No batch can be marked paid until then, and no single payment can be recorded as paid, whether by **Paid late** or by a statement line.
 5. Upload the file to your own bank and authorise the payment there.
 6. When the bank confirms, open [Payment batches](/payments/batches) and press **Mark paid**.
 7. Where your company requires a review, now prove the payment. Open [Salary payment reconciliation](/payments/reconciliation), choose the batch, paste your bank statement and press **Match**. Give each line the columns account_number, amount, reference and status, with PAID as the status. **Mark paid** alone is not proof. A line with no status ticks the payment but does not prove it; paste it again with the status. Where a statement cannot match a payment (for example, it has no account number), someone who did not press **Mark paid** opens [Payment transactions](/payments/transactions) and uses **Confirm with bank reference**.
@@ -81,12 +81,12 @@ A locked payroll is never edited. Use [Supplementary payroll](/payroll/supplemen
 | "Already issued." | The message says who issued them and when. |
 | "Payments can only be generated from a locked payroll." | Lock it first. |
 | "Payment batches already exist for this payroll run." | Open Payment batches. |
-| "has a payment hold" | See Payment holds above. |
+| "has a payment hold" | See Payment holds above. A hold, like an open critical finding, also stops a payment being recorded as paid. |
 | "so someone else has to release this hold" | Ask someone who did not prepare, submit or release the payroll. |
 | "open payment hold" | Release each hold on Payment batches, then tie out or waive. |
 | "This payment has changed since you opened it" | Open the page again: the payment was recorded as paid, or already tried again. |
 | "This is a demo company" | Practice companies cannot pay or file anything. |
-| "have not been reconciled before payment" | Someone independent must certify the payroll first. |
+| "have not been reconciled before payment" | Someone independent must certify the payroll first. If you were uploading a statement, nothing on it was recorded: paste it again afterwards. |
 | "someone else has to certify it before payment" | Ask a Finance or company administrator user who did not prepare, submit or approve it. |
 | "No bank payment file has been made for this payroll" | Download the file first, then certify. |
 | "not marked paid" | Mark every payment batch paid, after the bank confirms. Then record the tie-out. |

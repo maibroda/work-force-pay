@@ -23,6 +23,8 @@ import { logAudit } from "./audit";
 import { payrollReviewRequired } from "./payroll-controls";
 import { hashValue } from "./field-keys";
 import { nextNumber } from "./numbering";
+import { assertPrePaymentCertified } from "./prepayment-gate";
+import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
 import { recordRunStatus } from "./run-status";
 
 type Client = Tx | typeof db;
@@ -202,6 +204,18 @@ export async function resolvePaymentException(ctx: Ctx, id: string, reason: stri
 
 // ─────────────────────────────── Outcomes ───────────────────────────────
 
+/**
+ * One payment may become PAID only where its batch could be marked paid (docs/plans/mark-paid-gate.md): no open payment hold, no open critical finding, certified where the payroll is reconciled
+ * before payment, and the payments still add up to what was approved. Ask BEFORE writing. Not asked for a replaced payment reported paid: that is recorded, and holds the payroll.
+ */
+export async function assertMayMarkPaid(ctx: Ctx, runId: string) {
+  const run = await db.payrollRun.findFirstOrThrow({ where: { id: runId, organizationId: ctx.orgId } });
+  await assertNoHold(ctx, runId, "release");
+  await assertNoOpenCriticalFindings(ctx.orgId, runId);
+  await assertPrePaymentCertified(ctx.orgId, run);
+  await assertBatchesMatchApproval(ctx, run);
+}
+
 /** Where an outcome came from: the bank statement, the release of a whole batch, or a person marking it by hand with a reason. */
 export type OutcomeSource = "BANK_STATEMENT" | "BATCH_RELEASE" | "MANUAL";
 
@@ -253,10 +267,11 @@ export async function applyOutcome(
 /** Marks one payment PAID, FAILED or REJECTED by hand: needs a written reason, and not from the person who released its batch. A bank statement goes through `reconcileBatch`. */
 export async function recordPaymentOutcome(ctx: Ctx, transactionId: string, outcome: PaymentOutcome, opts: { reason?: string; evidence?: string } = {}) {
   assertCan(ctx, "payment.manage");
-  const t = await db.paymentTransaction.findFirst({ where: { id: transactionId, organizationId: ctx.orgId }, select: { id: true, batch: { select: { paidByUserId: true } } } });
+  const t = await db.paymentTransaction.findFirst({ where: { id: transactionId, organizationId: ctx.orgId }, select: { id: true, status: true, batch: { select: { paidByUserId: true, runId: true } }, _count: { select: { retries: true } } } });
   if (!t) throw new BusinessError("Payment not found.");
   if ((opts.reason ?? "").trim().length < MIN_OUTCOME_REASON) throw new BusinessError("Write the reason for marking this payment by hand.");
   if (t.batch.paidByUserId && t.batch.paidByUserId === ctx.userId) throw new BusinessError("You released this batch, so someone else has to record this outcome.");
+  if (outcome === "PAID" && !t._count.retries && outcomeAllowed(t.status as TransactionState, outcome)) await assertMayMarkPaid(ctx, t.batch.runId);
   await db.$transaction((tx) => applyOutcome(tx, ctx, transactionId, outcome, { source: "MANUAL", evidence: opts.evidence, reason: opts.reason }));
 }
 
