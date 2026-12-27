@@ -2,7 +2,7 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch mark-paid-gate (not yet merged, NO migration): a payment is recorded as paid only where its batch could be marked paid
+## Merged in #459 (branch mark-paid-gate, NO migration): a payment is recorded as paid only where its batch could be marked paid
 
 **What changed for you.** Recording one payment as paid, with **Paid late** or a statement line, now needs what **Mark paid** needs: no open payment hold, no open critical finding, certification where your company requires a review, and payments that still add up to what was approved.
 
@@ -11,7 +11,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - A replaced payment reported paid is still recorded, and holds the payroll.
 - A payroll already marked paid this way before certification is not changed. It can be waived.
 
-## Branch statement-upload-proof (not yet merged, NO migration): a statement pasted without a status no longer blocks reconciliation
+## Merged in #458 (branch statement-upload-proof, NO migration): a statement pasted without a status no longer blocks reconciliation
 
 **What changed for you.** The upload screen on Salary payment reconciliation now asks for the status column. A line with no status still ticks a payment, but you can paste it again with the status. Payment transactions has a new **Confirm with bank reference** button for a paid payment that is not yet proved.
 
@@ -19,7 +19,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **The message after an upload** says how many lines had no status, and that they are not proof.
 - **Whoever marked the batch paid cannot confirm by hand;** someone else does, or load the statement.
 
-## Branch rejected-payment-closeout (not yet merged, NO migration): a payment the bank rejected can be paid again
+## Merged in #457 (branch rejected-payment-closeout, NO migration): a payment the bank rejected can be paid again
 
 **What changed for you.** After the bank rejects a payment, correct the employee's bank details through a change request, then press **Pay again** on Payment transactions. A new payment for the same amount goes to the corrected account, and the payroll can be tied out once it is paid. Before, the payroll stayed Locked for good.
 
@@ -29,7 +29,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Still your check:** where a payroll review is required, the corrected payment is not certified again before release.
 - **Not covered:** details that were right and still rejected, and a person who has left.
 
-## Branch replaced-payment-hold (not yet merged, ONE migration `20270303090000_replaced_payment_hold`): a retried payment later reported paid holds the payroll
+## Merged in #456 (branch replaced-payment-hold, ONE migration `20270303090000_replaced_payment_hold`): a retried payment later reported paid holds the payroll
 
 **What changed for you.** If a payment that was tried again is then reported paid after all (by hand or by bank statement), it is recorded as paid and the payroll gets a payment hold: the person may be paid twice.
 
@@ -39,7 +39,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Still your check:** the hold does not cancel the new payment, and does not recover money already sent.
 - **Database:** one more kind of hold is allowed. No table or row changes. The migration has to reach a database together with the code.
 
-## Branch bank-file-waiting-only (not yet merged, NO migration): a bank file lists only payments still to be paid
+## Merged in #455 (branch bank-file-waiting-only, NO migration): a bank file lists only payments still to be paid
 
 **What changed for you.** A new bank payment file no longer lists anyone already marked paid, or a payment that failed, was refused, or was replaced by trying it again.
 
@@ -48,7 +48,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **The screen says** how many payments are not listed, and warns where a file was made before.
 - **Still your check:** a payment sent to the bank but not yet marked paid is listed again. Files already downloaded are not changed.
 
-## Branch payment-state-after-retry (not yet merged, ONE migration `20270302090000_archiving_retried_payment`): a payroll paid by trying a payment again is Paid (docs/plans/payment-state-after-retry.md)
+## Merged in #453 (branch payment-state-after-retry, ONE migration `20270302090000_archiving_retried_payment`): a payroll paid by trying a payment again is Paid (docs/plans/payment-state-after-retry.md)
 
 **What changed for you.** A payroll whose failed payment was tried again and paid no longer reads **Payment failed**. It now reads Paid, its pay date ticks on the payroll calendar, and it is archived when its period is closed.
 
@@ -58,7 +58,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **The migration** changes only the database rule on archiving. No table, column or row changes. It has a `down.sql`.
 - **Periods already closed** are not revisited: a payroll left unarchived stays so unless its period is reopened and closed again.
 
-## Branch tie-out-needs-payment (not yet merged, NO migration): a tie-out waits until the payroll is marked paid (docs/plans/tie-out-needs-payment.md)
+## Merged in #452 (branch tie-out-needs-payment, NO migration): a tie-out waits until the payroll is marked paid (docs/plans/tie-out-needs-payment.md)
 
 **What changed for you.** A payroll is no longer shown as Reconciled while any of its payments is not marked paid (outstanding, failed or rejected). The run page says how many, and offers **Record tie-out** once there are none.
 
@@ -67,7 +67,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **A rejected payment cannot be tried again**, so a payroll that has one cannot be tied out.
 - **Unchanged:** payrolls already Reconciled stay as they are, and demo companies, which cannot mark a batch paid, tie out as before.
 
-## Branch manual-chapters (not yet merged, NO migration): the first chapters of the user manual (plan docs/plans/user-manual.md, first release)
+## Merged in #451 (branch manual-chapters, NO migration): the first chapters of the user manual (plan docs/plans/user-manual.md, first release)
 
 **What changed for you.**
 - The Help Centre gains the payroll journey in four chapters (preparing, checking, approving and locking, and after approval), a table of who may do what in a payroll, and a list of words. Getting started was already there. All are marked **Draft, not yet reviewed**.
@@ -76,7 +76,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **What has not changed.** No permission, pay, approval or database change.
 
-## Branch proposal-two-approvals (not yet merged, migration `20270301090000_proposal_two_approvals`): two approvals where both pricing owners set a price (plan docs/plans/proposal-price-two-approvals.md)
+## Merged in #450 (branch proposal-two-approvals, migration `20270301090000_proposal_two_approvals`): two approvals where both pricing owners set a price (plan docs/plans/proposal-price-two-approvals.md)
 
 **What changed for you.** Where every pricing owner had a hand in a below-target price, two of them now approve it, one after the other. Before, either could approve it alone with a reason although the other was there.
 
@@ -84,7 +84,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Unchanged:** an owner who did not set the price approves alone, and a sole owner approves with a reason of at least 20 characters, flagged.
 - **Database:** one new column on proposals; the check and the sent-proposal guard cover it. No existing row is rewritten.
 
-## Branch restore-key-check (not yet merged, NO migration): the restore check and the Launch Checklist prove that the encryption key opens what is stored (docs/plans/restore-proves-the-key.md)
+## Merged in #449 (branch restore-key-check, NO migration): the restore check and the Launch Checklist prove that the encryption key opens what is stored (docs/plans/restore-proves-the-key.md)
 
 **What changed for you.** `npm run db:restore-check` now opens every company's stored key, and a sample of the sealed bank, tax, pension and national ID numbers, in the restored copy. It fails if the key in hand does not open them, so a wrong offline copy shows up in a rehearsal and not after a disaster. The Launch Checklist's key item is no longer done when the server's key does not open the company keys already stored. Nothing opened is printed or kept. No migration, and nothing is written to any database.
 
@@ -119,7 +119,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **What changed for you.** New audit lines no longer hold account numbers in full (last four only), or anyone's email, phone, address or personal name under the usual field names; the line says which of them changed. This covers whole records handed to the log, such as a vendor or the HR policy. The audit-alert recipients line records counts and the "everyone" switch, not addresses. Next of kin and guarantor lines carry the record's id. Still to do (Part B): employee names inside payroll override and variance lines, the recipient of a generated letter, CRM owner and partner names, and guarantors released on exit. Old lines are unchanged. Explain-back: docs/plans/audit-no-personal-values-explain-back.md.
 
-## Branch self-approval-guard (not yet merged, migration `20270226090000_own_entry_guard`): nobody approves what they entered (plan docs/plans/self-approval-guard.md)
+## Merged in #441 (branch self-approval-guard, migration `20270226090000_own_entry_guard`): nobody approves what they entered (plan docs/plans/self-approval-guard.md)
 
 **What changed for you.** Overtime, deductions, other earnings, arrears, staff movements, staff exits and leave entered for somebody else are now approved by a different person from the one who entered them.
 
@@ -135,14 +135,14 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **What changed for you.** Nothing in the product yet. A sweep of every audit write found that the log still stores full bank account numbers of vendors and company accounts, names and phone numbers of next of kin, guarantors and contact people, employee names inside payroll override lines, and, correcting what was said after #437, email addresses inside whole records such as every HR policy save. The plan proposes masking personal fields inside the one function that writes the log, and replacing a few name-bearing lines with ids. Five questions wait for your answers and a go. No code, migration or database was touched.
 
-## Branch recheck-mismatch-replaced (not yet merged, NO migration): a relief on a guard's first posting day now clears the location exception
+## Merged in #440 (branch recheck-mismatch-replaced, NO migration): a relief on a guard's first posting day now clears the location exception
 
 **What changed for you.** When a movement takes effect on the same day the guard's posting started, the old posting is kept as a one-day history record. The step that re-checks location exceptions after a movement or a new posting could still read that history record, so a relief you had approved did not clear the exception, and a day recorded at the old site was not raised. It now ignores replaced postings, as attendance and payroll already do.
 
 - **Not repaired by this change:** a day already flagged wrongly stays flagged. Saving the same attendance for that day again re-works the flag; "Acknowledge" on the exception also closes it, with your note.
 - **Database:** no migration. **Dependencies:** none new.
 
-## Branch manual-download (not yet merged, NO migration): download the user manual from the Help Centre (plan docs/plans/user-manual.md, the founder's answer 5)
+## Merged in #442 (branch manual-download, NO migration): download the user manual from the Help Centre (plan docs/plans/user-manual.md, the founder's answer 5)
 
 **What changed for you.**
 - When the manual's files have been built where the app runs (`npm run manual:build`), the Help page offers them as PDF and Word, with the date and version.
@@ -151,11 +151,11 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **What has not changed.** No new permission and no database change. Downloads are not written to the audit log: the files hold the manual's text and invented demo pictures only.
 
-## Branch audit-alert-recipients-plan (not yet merged, DOCUMENTATION ONLY, nothing built): keeping the audit-alert recipients' email addresses out of the audit log (docs/plans/audit-alert-recipients-no-addresses.md)
+## Merged in #439 (branch audit-alert-recipients-plan, DOCUMENTATION ONLY, nothing built): keeping the audit-alert recipients' email addresses out of the audit log (docs/plans/audit-alert-recipients-no-addresses.md)
 
 **What changed for you.** Nothing in the product yet. The last audit entry that still stores email addresses is the one written when you change who is told about audit-log failures. Because that list is a security control, the plan keeps the entry clear that the list changed and in which direction (how many addresses before and after, how many added and removed, whether "everyone" is on) while dropping the addresses, and empties the guard test's exception list. It also reports a wider finding, not planned yet: next of kin, emergency contacts and guarantors have their full names and phone numbers written into the audit log. Five questions wait for your answers and a go. No code, migration or database was touched.
 
-## Branch sign-in-demo-accounts-plan (not yet merged, NO migration): the sign-in page no longer advertises the demo password
+## Merged in #438 (branch sign-in-demo-accounts-plan, NO migration): the sign-in page no longer advertises the demo password
 
 **What it was.** The sign-in page showed every visitor eight demo accounts and their password, and filled in the admin's address.
 
@@ -170,7 +170,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 **What changed for you.** Adding a user, inviting a client's user, removing someone's two-factor and the launch checklist's test email used to write the person's email address into the audit log, which cannot be edited and so could never be cleared when a person is erased. They now record the role and the names of the fields instead (for the test email, only whether email is live); the person is still identified by their user id, and the sender of the test email is still told where it went. A guard test reads every audit call in the code and fails if one carries an address again. Lines already written are untouched. One entry still stores addresses and waits for your decision: the audit-alert settings keep the outside recipients' addresses, because that line is the setting's before and after. No screen, permission or migration changed. Explain-back note: docs/plans/audit-no-user-email-explain-back.md.
 
 ## Merged in #435 (branch audit-no-user-email-plan, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
-## Branch manual-m3 (not yet merged, NO migration): the user manual as PDF and Word files, step M3 (plan docs/plans/user-manual.md)
+## Merged in #436 (branch manual-m3, NO migration): the user manual as PDF and Word files, step M3 (plan docs/plans/user-manual.md)
 
 **What changed for you.**
 - `npm run manual:build` writes the manual into `dist/manual`: the whole manual and one booklet per audience, each as a PDF and a Word file. They are made from the same chapters as the Help Centre, carry the same "Draft, not yet reviewed" band, and say the date and commit they were built from.
@@ -180,7 +180,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 **What has not changed.** Nothing in the app, except that the words of the draft band now live in one file shared with the Word writer. The Help Centre does not offer the files for download yet. There is still one chapter, so the booklets are identical apart from their titles.
 
-## Branch approval-inbox (not yet merged, NO migration): a bell for approvals waiting for you (plan docs/plans/approval-inbox.md)
+## Merged in #434 (branch approval-inbox, NO migration): a bell for approvals waiting for you (plan docs/plans/approval-inbox.md)
 
 **What changed for you.** A bell at the top of every page shows how many things are waiting for your decision, and lists them with a Review link. The number is checked every 30 seconds. The dashboard card "What needs you" now covers the same queues (payroll, finance, HR, operations, bureau and settings), not five.
 
@@ -195,7 +195,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 - **Safeguards:** only inside a bureau, one per bureau, created **switched OFF** with a random password nobody sees (you set your own through "forgot password" once it is switched on), refused until the bureau's staff two-factor day is in force, every create, switch-on and switch-off is audited with the operator and a reason (names of fields only, never the email or name), switching off ends every session and voids an unused reset link. It holds no payroll right.
 - **Not reachable from the web app** (a unit test keeps it so), and the add-a-user screen still cannot create a SUPER_ADMIN.
 - **Procedure:** `docs/ops/platform-administrator.md`. Explain-back note: `docs/plans/platform-admin-tool-explain-back.md`.
-## Branch manual-m2 (not yet merged, NO migration): the screenshot pipeline for the user manual, step M2 (plan docs/plans/user-manual.md, section 6)
+## Merged in #432 (branch manual-m2, NO migration): the screenshot pipeline for the user manual, step M2 (plan docs/plans/user-manual.md, section 6)
 
 **What changed for you.** Nothing you can see in the app. There is now a command, `npm run manual:shots`, that takes the manual's pictures by itself, and the first ten pictures are in `public/manual/img`. No chapter uses them yet (chapters come in step M4). The Help Centre is still OFF unless `HELP_CENTRE=on`.
 - **A scratch database of its own.** The pictures are taken of the invented demo company in a database called `workforcepay_manual` on the local Docker Postgres. The demo seed empties every table first, so the script **refuses to run** unless it is told, in `MANUAL_DATABASE_URL`, a database that is **on this machine** and whose name **ends in `_manual`**. It never reads `DATABASE_URL` or `TEST_DATABASE_URL`, and a connection string that tries to change the host (`?host=…`) is refused. So the development database, the test databases and the hosted database cannot be reached. There is no override, and a refusal never prints the password.
