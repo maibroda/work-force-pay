@@ -404,6 +404,18 @@ describe("a bank statement gives each payment its outcome, in whole kobo", () =>
     expect(t).toMatchObject({ reconciled: true, status: "PENDING" });
   }, 120_000);
 
+  it("gives a line with a status to the payment that can take it, when two share an account and amount and were both ticked", async () => {
+    const w = await world([{ bank: "GTBank", account: "0123456701", net: 50000 }, { bank: "GTBank", account: "0123456702", net: 50000 }]);
+    const [b] = await released(w);
+    // both on one account (one row at a time: a sealed number cannot be set on many rows at once)
+    const [one, two] = await db.paymentTransaction.findMany({ where: { batchId: b.id }, orderBy: { id: "asc" } });
+    for (const t of [one, two]) await db.paymentTransaction.update({ where: { id: t.id }, data: { accountNumber: "0123456701" } });
+    await reconcileBatch(w.other, b.id, "account_number,amount\n0123456701,50000.00\n0123456701,50000.00");
+    await recordPaymentOutcome(w.other, one.id, "REJECTED", { reason: "Bank refused the account" });
+    expect((await reconcileBatch(w.other, b.id, "account_number,amount,status\n0123456701,50000.00,PAID")).matched).toBe(1);
+    expect((await db.paymentTransaction.findUniqueOrThrow({ where: { id: two.id } })).status).toBe("PAID");
+  }, 120_000);
+
   it("refuses a status it does not understand, and changes nothing", async () => {
     const w = await world([{ bank: "GTBank", account: "0123456701", net: 100000.55 }]);
     const [b] = await released(w);

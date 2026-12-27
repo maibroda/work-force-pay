@@ -11,7 +11,7 @@ import { nextNumber } from "./numbering";
 import { EMPLOYER_COST_FIELDS, type EmployerCostField } from "./reports";
 import { isRunFrom } from "@/lib/run-status";
 import { toKobo } from "@/lib/money-exact";
-import { statementOutcome, outcomeAllowed, confirmsPaid, type TransactionState } from "@/lib/payroll/payment-outcome";
+import { statementOutcome, outcomeAllowed, confirmsPaid, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
 import { applyOutcome, assertBatchesMatchApproval, assertMatchesApproval, assertNoHold, isEvidenced, payableLinesOf, raiseHolds, settleBatch, settleRun } from "./payment-integrity";
 import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
 import { assertPrePaymentCertified } from "./prepayment-gate";
@@ -144,7 +144,7 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
   assertCan(ctx, "payment.manage");
   const b = await db.paymentBatch.findFirst({
     where: { id: batchId, organizationId: ctx.orgId },
-    include: { transactions: true },
+    include: { transactions: { orderBy: { id: "asc" } } },
   });
   if (!b) throw new BusinessError("Payment batch not found.");
   const lines = csv
@@ -171,14 +171,24 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
     }
     return { line, acct: cols[ai]?.trim(), kobo, reference: ri >= 0 ? (cols[ri] ?? "").trim() : "", outcome };
   });
-  const pending = [...b.transactions.filter((t) => !t.reconciled)];
+  // docs/plans/statement-upload-proof.md: a line WITHOUT a status only ticks, so it takes a payment not yet ticked. A line WITH a status says what happened, so it may take any
+  // payment that no statement has answered for yet, ticked or not; unticked ones first.
+  const answered = new Set(
+    (await db.paymentOutcomeEvent.findMany({ where: { organizationId: ctx.orgId, transactionId: { in: b.transactions.map((t) => t.id) }, source: "BANK_STATEMENT" }, select: { transactionId: true } })).map((e) => e.transactionId),
+  );
+  const unticked = b.transactions.filter((t) => !t.reconciled);
+  const tickedUnanswered = b.transactions.filter((t) => t.reconciled && !answered.has(t.id));
+  const used = new Set<string>();
+  const canTake = (t: (typeof b.transactions)[number], o: PaymentOutcome) => outcomeAllowed(t.status as TransactionState, o) || confirmsPaid(t.status as TransactionState, o);
   const unmatched: string[] = [];
   let matched = 0;
+  let matchedWithoutStatus = 0;
   await db.$transaction(async (tx) => {
     for (const r of rows) {
-      const idx = r.kobo === null ? -1 : pending.findIndex((t) => t.accountNumber === r.acct && toKobo(t.amount) === r.kobo);
-      const t = idx >= 0 ? pending[idx] : null;
-      if (!t || (r.outcome && !outcomeAllowed(t.status as TransactionState, r.outcome) && !confirmsPaid(t.status as TransactionState, r.outcome))) {
+      const pool = r.outcome ? [...unticked, ...tickedUnanswered] : unticked;
+      const t =
+        r.kobo === null ? undefined : pool.find((t) => !used.has(t.id) && t.accountNumber === r.acct && toKobo(t.amount) === r.kobo && (!r.outcome || canTake(t, r.outcome)));
+      if (!t) {
         unmatched.push(r.line);
         continue;
       }
@@ -186,17 +196,19 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
       // a statement line for a payment that is already paid (its batch was released) CONFIRMS it; if it was already confirmed another way it is only ticked as matched
       const alreadyConfirmed = r.outcome && confirmsPaid(t.status as TransactionState, r.outcome) && (await isEvidenced(tx, t.id));
       if (r.outcome && !alreadyConfirmed) await applyOutcome(tx, ctx, t.id, r.outcome, { source: "BANK_STATEMENT", evidence: r.reference });
-      pending.splice(idx, 1);
+      used.add(t.id);
       matched++;
+      if (!r.outcome) matchedWithoutStatus++;
     }
   });
+  const outstanding = unticked.filter((t) => !used.has(t.id)).length;
   await logAudit(ctx, {
     action: "BANK_RECONCILIATION",
     entity: "PaymentBatch",
     entityId: batchId,
-    newValue: { matched, unmatched: unmatched.length, outstanding: pending.length },
+    newValue: { matched, unmatched: unmatched.length, outstanding },
   });
-  return { matched, unmatchedStatementLines: unmatched, outstandingTransactions: pending.length };
+  return { matched, matchedWithoutStatus, unmatchedStatementLines: unmatched, outstandingTransactions: outstanding };
 }
 
 export async function listBatches(ctx: Ctx, runId?: string) {

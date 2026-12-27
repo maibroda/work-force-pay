@@ -2,9 +2,10 @@ import { requirePage } from "@/lib/auth/session";
 import { listBatches, listTransactions } from "@/server/services/payments";
 import { can } from "@/lib/auth/permissions";
 import { ActionButton } from "@/components/action-button";
-import { recordPaymentOutcomeAction, retryPaymentAction } from "@/app/actions/payroll";
+import { confirmPaymentAction, recordPaymentOutcomeAction, retryPaymentAction } from "@/app/actions/payroll";
 import { recordSensitiveAccess } from "@/server/services/sensitive-access";
-import { payAgainOptions } from "@/server/services/payment-integrity";
+import { payAgainOptions, paymentConfirmOptions } from "@/server/services/payment-integrity";
+import { SmartForm } from "@/components/smart-form";
 import { naira } from "@/lib/money";
 import { fullName } from "@/lib/utils";
 import { FilterBar, FilterField, PageHeader, Section, Empty } from "@/components/page";
@@ -23,6 +24,7 @@ export default async function TransactionsPage({
   const [batches, txns] = await Promise.all([listBatches(ctx), listTransactions(ctx, sp.batchId)]);
   if (txns.length) await recordSensitiveAccess(ctx, { kind: "PAYMENTS", ref: "transactions", count: txns.length });
   const rejected = manage ? await payAgainOptions(ctx, txns.filter((t) => t.status === "REJECTED").map((t) => t.id)) : {};
+  const unproved = manage ? await paymentConfirmOptions(ctx, txns.filter((t) => t.status === "PAID").map((t) => t.id)) : {};
   return (
     <>
       <PageHeader title="Payment transactions" />
@@ -101,6 +103,25 @@ export default async function TransactionsPage({
                           <ActionButton action={retryPaymentAction.bind(null, t.id)} variant="outline">
                             Pay again to account ending {again.accountLast4}
                           </ActionButton>
+                        );
+                      })()}
+                      {(() => {
+                        const confirm = unproved[t.id];
+                        if (!confirm) return null;
+                        if (confirm.problem) return <p className="w-56 whitespace-normal text-xs text-muted-foreground">{confirm.problem}</p>;
+                        return (
+                          <details className="w-64 whitespace-normal">
+                            <summary className="cursor-pointer text-xs underline">Confirm with bank reference</summary>
+                            <SmartForm
+                              columns={1}
+                              fields={[
+                                { name: "evidence", label: "Bank's reference", type: "text", required: true },
+                                { name: "reason", label: "Where you saw it", type: "text", required: true },
+                              ]}
+                              action={confirmPaymentAction.bind(null, t.id)}
+                              submitLabel="Confirm paid"
+                            />
+                          </details>
                         );
                       })()}
                       {t.retries.length > 0 && <Badge>Tried again</Badge>}

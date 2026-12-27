@@ -19,7 +19,7 @@ export default async function ReconciliationPage() {
     <>
       <PageHeader
         title="Salary payment reconciliation"
-        description="Match the bank statement to payment transactions on account number + amount. Unmatched lines and outstanding transactions are reported."
+        description="Match the bank statement to payment transactions on account number + amount. Give each line a status (PAID, FAILED or REJECTED): a line without one ticks the payment but does not prove it was paid. Unmatched lines and outstanding transactions are reported."
       />
       {can(ctx.role, "payment.manage") && batches.length > 0 && (
         <FormPanel title="Match a batch to a bank statement" open>
@@ -38,10 +38,10 @@ export default async function ReconciliationPage() {
               },
               {
                 name: "csv",
-                label: "Statement CSV (account_number,amount,reference)",
+                label: "Statement CSV (account_number,amount,reference,status)",
                 type: "textarea",
                 required: true,
-                placeholder: "account_number,amount,reference\n1234567890,82165.64,TRF-001",
+                placeholder: "account_number,amount,reference,status\n1234567890,82165.64,TRF-001,PAID",
               },
             ]}
             action={reconcileAction}
