@@ -2,6 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch mark-paid-gate (not yet merged, NO migration): a payment is recorded as paid only where its batch could be marked paid
+
+**What changed for you.** Recording one payment as paid, with **Paid late** or a statement line, now needs what **Mark paid** needs: no open payment hold, no open critical finding, certification where your company requires a review, and payments that still add up to what was approved.
+
+- A statement with a line that is refused records nothing. Sort out the reason shown and paste it again.
+- FAILED and REJECTED are recorded as before, and so is confirming a payment already paid.
+- A replaced payment reported paid is still recorded, and holds the payroll.
+- A payroll already marked paid this way before certification is not changed. It can be waived.
+
 ## Branch statement-upload-proof (not yet merged, NO migration): a statement pasted without a status no longer blocks reconciliation
 
 **What changed for you.** The upload screen on Salary payment reconciliation now asks for the status column. A line with no status still ticks a payment, but you can paste it again with the status. Payment transactions has a new **Confirm with bank reference** button for a paid payment that is not yet proved.

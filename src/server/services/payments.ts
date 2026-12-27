@@ -12,7 +12,7 @@ import { EMPLOYER_COST_FIELDS, type EmployerCostField } from "./reports";
 import { isRunFrom } from "@/lib/run-status";
 import { toKobo } from "@/lib/money-exact";
 import { statementOutcome, outcomeAllowed, confirmsPaid, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
-import { applyOutcome, assertBatchesMatchApproval, assertMatchesApproval, assertNoHold, isEvidenced, payableLinesOf, raiseHolds, settleBatch, settleRun } from "./payment-integrity";
+import { applyOutcome, assertBatchesMatchApproval, assertMatchesApproval, assertMayMarkPaid, assertNoHold, isEvidenced, payableLinesOf, raiseHolds, settleBatch, settleRun } from "./payment-integrity";
 import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
 import { assertPrePaymentCertified } from "./prepayment-gate";
 
@@ -144,7 +144,7 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
   assertCan(ctx, "payment.manage");
   const b = await db.paymentBatch.findFirst({
     where: { id: batchId, organizationId: ctx.orgId },
-    include: { transactions: { orderBy: { id: "asc" } } },
+    include: { transactions: { orderBy: { id: "asc" }, include: { _count: { select: { retries: true } } } } },
   });
   if (!b) throw new BusinessError("Payment batch not found.");
   const lines = csv
@@ -183,6 +183,7 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
   const unmatched: string[] = [];
   let matched = 0;
   let matchedWithoutStatus = 0;
+  let mayMarkPaid = false;
   await db.$transaction(async (tx) => {
     for (const r of rows) {
       const pool = r.outcome ? [...unticked, ...tickedUnanswered] : unticked;
@@ -191,6 +192,11 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
       if (!t) {
         unmatched.push(r.line);
         continue;
+      }
+      // a line that makes a payment newly PAID needs what marking its batch paid needs. Asked once, of the payroll as it stood before this upload; a refusal leaves the whole statement unrecorded
+      if (!mayMarkPaid && r.outcome === "PAID" && !t._count.retries && outcomeAllowed(t.status as TransactionState, r.outcome)) {
+        await assertMayMarkPaid(ctx, b.runId);
+        mayMarkPaid = true;
       }
       await tx.paymentTransaction.update({ where: { id: t.id }, data: { reconciled: true, reconciledAt: new Date() } });
       // a statement line for a payment that is already paid (its batch was released) CONFIRMS it; if it was already confirmed another way it is only ticked as matched
