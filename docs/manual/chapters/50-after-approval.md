@@ -43,7 +43,9 @@ Mark it **Rejected** when the bank refused it because the details are wrong. It 
 
 The rejected payment stays on the list. The locked payroll and its payslips keep the old account, because that is what was approved. Where your company requires a review, the corrected payment is not certified a second time before it is released: check the account yourself.
 
-If the details were right and the bank still refused, or the person has left, the app cannot yet record that they were paid another way.
+If the person has left, you can still do this: while their rejected payment is unpaid, a change to their bank details, and nothing else, can be asked for by someone who manages employees. The person themself and the client's HR contact cannot.
+
+If the details were right and the bank still refused, the app cannot yet record that the person was paid another way.
 
 ## Payment holds
 
