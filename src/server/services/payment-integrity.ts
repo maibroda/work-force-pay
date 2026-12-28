@@ -17,7 +17,7 @@ import { isRunFrom } from "@/lib/run-status";
 import { fingerprintOf, fingerprintProblem, releaseProblem, type Fingerprint, type PayableLine } from "@/lib/payroll/payment-fingerprint";
 import { holdReasonProblem, paymentExceptions, PAYMENT_EXCEPTION_LABEL, type CheckedLine, type PaymentExceptionCategory } from "@/lib/payroll/payment-exceptions";
 import { evidencedPaid } from "@/lib/payroll/prepayment";
-import { batchStateOf, canRetry, confirmsPaid, MIN_OUTCOME_REASON, outcomeAllowed, payAgainProblem, type PaidTo, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
+import { batchStateOf, canRetry, confirmsPaid, MIN_OUTCOME_REASON, outcomeAllowed, paidOutsideAllowed, payAgainProblem, type PaidTo, type PaymentOutcome, type TransactionState } from "@/lib/payroll/payment-outcome";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { payrollReviewRequired } from "./payroll-controls";
@@ -30,6 +30,10 @@ import { recordRunStatus } from "./run-status";
 
 type Client = Tx | typeof db;
 const NOT_FOUND_RUN = "Payroll run not found.";
+const OUTSIDE_BANK_WAITING = "A request to record this payment as paid outside the bank is waiting. Approve or decline it first.";
+
+/** Whether a request to record this payment as paid outside the bank is waiting: it may already have been paid that way, so it is not paid again. */
+const outsideBankWaiting = async (client: Client, transactionId: string) => (await client.paymentOutsideBankRequest.count({ where: { transactionId, status: "REQUESTED" } })) > 0;
 
 // ─────────────────────────────── The approved fingerprint ───────────────────────────────
 
@@ -235,14 +239,16 @@ export async function applyOutcome(
   ctx: Ctx,
   txnId: string,
   outcome: PaymentOutcome,
-  opts: { source: OutcomeSource; evidence?: string; reason?: string },
+  opts: { source: OutcomeSource; evidence?: string; reason?: string; outsideBank?: boolean },
 ) {
   const t = await tx.paymentTransaction.findFirst({ where: { id: txnId, organizationId: ctx.orgId }, select: { id: true, status: true, batchId: true, employeeId: true, recordId: true, batch: { select: { runId: true } } } });
   if (!t) throw new BusinessError("Payment not found.");
   const from = t.status as TransactionState;
   // a payment that is already paid (its batch was released) can be CONFIRMED by a bank statement line or by the bank's own reference: that adds evidence and changes nothing else
   const confirm = confirmsPaid(from, outcome);
-  if (!confirm && !outcomeAllowed(from, outcome)) throw new BusinessError(`A payment that is ${from.toLowerCase()} cannot be given the outcome ${outcome.toLowerCase()}.`);
+  // only the two-person step for a payment made outside the bank turns a rejected payment into a paid one (paid-outside-bank.ts)
+  const outside = !!opts.outsideBank && outcome === "PAID" && paidOutsideAllowed(from);
+  if (!confirm && !outside && !outcomeAllowed(from, outcome)) throw new BusinessError(`A payment that is ${from.toLowerCase()} cannot be given the outcome ${outcome.toLowerCase()}.`);
   const evidence = (opts.evidence ?? "").trim();
   if (confirm) {
     if (opts.source === "MANUAL" && !evidence) throw new BusinessError("Give the bank's own reference to confirm that this payment was paid.");
@@ -342,6 +348,10 @@ export async function payAgainOptions(ctx: Ctx, transactionIds: string[]): Promi
   const list = await db.paymentTransaction.findMany({ where: { id: { in: transactionIds }, organizationId: ctx.orgId, status: "REJECTED", retries: { none: {} } }, include: { batch: { select: { run: { select: { createdAt: true } } } } } });
   const out: Record<string, { accountLast4: string } | { problem: string }> = {};
   for (const t of list) {
+    if (await outsideBankWaiting(db, t.id)) {
+      out[t.id] = { problem: OUTSIDE_BANK_WAITING };
+      continue;
+    }
     const found = await correctedDetails(db, ctx, t);
     out[t.id] = found.problem === null ? { accountLast4: (found.to.accountNumber ?? "").slice(-4) } : { problem: found.problem };
   }
@@ -365,6 +375,8 @@ export async function retryPayment(ctx: Ctx, transactionId: string) {
     // the checks above were read before this transaction. Writing the old payment locks it, so one being recorded as paid (or paid again) right now is waited for and then refused
     const still = await tx.paymentTransaction.updateMany({ where: { id: t.id, organizationId: ctx.orgId, status: t.status }, data: { status: t.status } });
     if (still.count !== 1 || (await tx.paymentTransaction.count({ where: { retryOfId: t.id } }))) throw new BusinessError("This payment has changed since you opened it: only a failed payment that has not been tried again can be tried again. Open it again.");
+    // read after the lock, so a request made at the same moment is either seen here or refused
+    if (await outsideBankWaiting(tx, t.id)) throw new BusinessError(OUTSIDE_BANK_WAITING);
     const fix = rejected ? await correctedDetails(tx, ctx, t) : null;
     if (fix && fix.problem !== null) throw new BusinessError(fix.problem);
     const to: PaidTo = fix && fix.problem === null ? fix.to : t;

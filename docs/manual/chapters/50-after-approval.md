@@ -45,7 +45,15 @@ The rejected payment stays on the list. The locked payroll and its payslips keep
 
 If the person has left, you can still do this: while their rejected payment is unpaid, a change to their bank details, and nothing else, can be asked for by someone who manages employees. The person themself and the client's HR contact cannot.
 
-If the details were right and the bank still refused, the app cannot yet record that the person was paid another way.
+### Paid by cheque, cash or a separate transfer
+
+Where the details were right and the bank still refused, and you paid the person some other way, record it. It takes two people.
+
+1. On [Payment transactions](/payments/transactions), open **Paid outside the bank** on the rejected payment. Give the cheque, receipt or transfer reference and say why, then press **Send for approval**. This needs the right to manage payments.
+2. A different person who can approve payroll checks the proof and presses **Approve**, or **Decline** with a reason. Nobody does either for their own pay.
+3. On approval the payment reads **Paid** and the reference is its proof, so the payroll can be tied out.
+
+Approval needs what **Mark paid** needs: no open payment hold or critical finding, certification where your company requires a review, and payments that still add up to what was approved. It is refused in a demo company. While a request waits, **Pay again** is closed for that payment: it may already have been paid. Use this only for money the person is owed and has received; it does not cancel a payment.
 
 ## Payment holds
 
@@ -99,5 +107,6 @@ A locked payroll is never edited. Use [Supplementary payroll](/payroll/supplemen
 | "Nothing on this payroll is waiting to be paid" | Every payment left is failed or refused. Try a failed one again, or pay a rejected one again, then make the file. |
 | "can be paid again once corrected bank details have been approved" | Request the change on the employee's record and have it approved. |
 | "You asked for this change to the bank details" | Someone else presses **Pay again**. |
+| "A request to record this payment as paid outside the bank is waiting" | Someone who can approve payroll approves or declines it first. |
 | "Supplementary payroll is only for locked periods" | The month is still open: recalculate it instead. |
 | "There are no approved, unprocessed adjustments for this period." | Enter and approve the arrears, earning or deduction first. |

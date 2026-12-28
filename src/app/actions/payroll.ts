@@ -8,6 +8,7 @@ import * as issue from "@/server/services/payroll-issue";
 import * as controls from "@/server/services/payroll-controls";
 import * as pay from "@/server/services/payments";
 import * as integrity from "@/server/services/payment-integrity";
+import * as outsideBank from "@/server/services/paid-outside-bank";
 import * as tieOut from "@/server/services/payroll-tie-out";
 import * as soleOp from "@/server/services/sole-operator";
 import * as waivers from "@/server/services/reconciliation-waiver";
@@ -474,6 +475,37 @@ export async function confirmPaymentAction(id: string, v: V) {
       return { message: "Payment confirmed paid with the bank's reference." };
     },
     ["/payments", "/payroll"],
+  );
+}
+/** A rejected payment paid by cheque, cash or a separate transfer: one person asks, another approves (docs/plans/cancel-payment.md). */
+export async function requestPaidOutsideBankAction(id: string, v: V) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      await outsideBank.requestPaidOutsideBank(ctx, id, { reference: String(v.reference ?? ""), reason: String(v.reason ?? "") });
+      return { message: "Sent for approval. Someone else who can approve payroll has to approve it." };
+    },
+    ["/payments"],
+  );
+}
+export async function approvePaidOutsideBankAction(requestId: string) {
+  return act(
+    "payroll.approve",
+    async (ctx) => {
+      await outsideBank.approvePaidOutsideBank(ctx, requestId);
+      return { message: "Payment recorded as paid outside the bank." };
+    },
+    ["/payments", "/payroll"],
+  );
+}
+export async function declinePaidOutsideBankAction(requestId: string, note?: string) {
+  return act(
+    "payroll.approve",
+    async (ctx) => {
+      await outsideBank.declinePaidOutsideBank(ctx, requestId, note ?? "");
+      return { message: "Request declined." };
+    },
+    ["/payments"],
   );
 }
 /** Tries a failed payment again as a new payment in a new batch. */

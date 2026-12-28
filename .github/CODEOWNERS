@@ -91,6 +91,9 @@
 /src/app/actions/payment-file.ts           @maibroda @developeraideehem
 /src/app/api/payments/                     @maibroda @developeraideehem
 
+# a payment recorded as paid outside the bank (two people)
+/src/server/services/paid-outside-bank.ts  @maibroda @developeraideehem
+
 # ── Golden tests and the engine baseline ──
 /tests/golden/                             @maibroda @developeraideehem
 /tests/characterization/                   @maibroda @developeraideehem
