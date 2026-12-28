@@ -67,7 +67,7 @@ On [Payroll periods](/payroll/periods), Finance or a company administrator press
 
 ## Practice companies
 
-In a demo company the names and numbers are invented, so the bank file, **Mark paid** and the remittances are refused. A tie-out there does not wait for payment.
+In a demo company the names and numbers are invented, so the bank file, **Mark paid**, recording a payment as paid (**Paid late** or a statement line) and the remittances are refused. A tie-out there does not wait for payment.
 
 ## Correcting a locked month
 

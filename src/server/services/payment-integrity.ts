@@ -23,6 +23,7 @@ import { logAudit } from "./audit";
 import { payrollReviewRequired } from "./payroll-controls";
 import { hashValue } from "./field-keys";
 import { nextNumber } from "./numbering";
+import { assertNotDemo } from "./demo-guard";
 import { assertPrePaymentCertified } from "./prepayment-gate";
 import { assertNoOpenCriticalFindings } from "./reconciliation-findings";
 import { recordRunStatus } from "./run-status";
@@ -271,7 +272,10 @@ export async function recordPaymentOutcome(ctx: Ctx, transactionId: string, outc
   if (!t) throw new BusinessError("Payment not found.");
   if ((opts.reason ?? "").trim().length < MIN_OUTCOME_REASON) throw new BusinessError("Write the reason for marking this payment by hand.");
   if (t.batch.paidByUserId && t.batch.paidByUserId === ctx.userId) throw new BusinessError("You released this batch, so someone else has to record this outcome.");
-  if (outcome === "PAID" && !t._count.retries && outcomeAllowed(t.status as TransactionState, outcome)) await assertMayMarkPaid(ctx, t.batch.runId);
+  if (outcome === "PAID" && outcomeAllowed(t.status as TransactionState, outcome)) {
+    await assertNotDemo(ctx.orgId, "recording a payment as paid"); // as Mark paid; a replaced payment too
+    if (!t._count.retries) await assertMayMarkPaid(ctx, t.batch.runId);
+  }
   await db.$transaction((tx) => applyOutcome(tx, ctx, transactionId, outcome, { source: "MANUAL", evidence: opts.evidence, reason: opts.reason }));
 }
 
