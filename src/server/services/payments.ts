@@ -236,7 +236,8 @@ export async function listBatches(ctx: Ctx, runId?: string) {
 export async function listTransactions(ctx: Ctx, batchId?: string) {
   return db.paymentTransaction.findMany({
     where: { organizationId: ctx.orgId, ...(batchId ? { batchId } : {}) },
-    include: { employee: true, batch: true, retries: { select: { id: true }, take: 1 } },
+    // an approved outside-bank request marks a payment whose reference is a cheque, receipt or transfer number, not the bank's (paid-outside-bank.ts)
+    include: { employee: true, batch: true, retries: { select: { id: true }, take: 1 }, outsideBankRequests: { where: { status: "APPROVED" }, select: { id: true }, take: 1 } },
     orderBy: [{ batch: { batchNumber: "desc" } }, { employee: { employeeNumber: "asc" } }],
     take: 1000,
   });

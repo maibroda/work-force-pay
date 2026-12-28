@@ -72,6 +72,7 @@ export default async function TransactionsPage({
                 <TD className="font-mono text-xs">{t.bankReference ?? "—"}</TD>
                 <TD>
                   <StatusBadge status={t.status} />
+                  {t.outsideBankRequests.length > 0 && <Badge className="mt-1">Paid outside the bank</Badge>}
                 </TD>
                 <TD>{t.reconciled ? <Badge tone="green">Yes</Badge> : <Badge>No</Badge>}</TD>
                 {manage && (

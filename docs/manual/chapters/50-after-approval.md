@@ -51,7 +51,7 @@ Where the details were right and the bank still refused, and you paid the person
 
 1. On [Payment transactions](/payments/transactions), open **Paid outside the bank** on the rejected payment. Give the cheque, receipt or transfer reference and say why, then press **Send for approval**. This needs the right to manage payments.
 2. A different person who can approve payroll checks the proof and presses **Approve**, or **Decline** with a reason. Whoever prepared or submitted the payroll cannot approve, only decline. Nobody does either for their own pay.
-3. On approval the payment reads **Paid** and the reference is its proof, so the payroll can be tied out.
+3. On approval the payment reads **Paid**, labelled **Paid outside the bank**, and the reference is its proof, so the payroll can be tied out. The reference shown under **Bank ref.** is then your cheque, receipt or transfer number, not the bank's.
 
 Approval needs what **Mark paid** needs: no open payment hold or critical finding, certification where your company requires a review, and payments that still add up to what was approved. It is refused in a demo company. While a request waits, **Pay again** is closed for that payment: it may already have been paid. Use this only for money the person is owed and has received; it does not cancel a payment.
 
