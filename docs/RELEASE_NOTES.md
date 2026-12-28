@@ -4,7 +4,7 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 ## Branch paid-outside-bank (not yet merged, migration `20270304090000_payment_paid_outside_bank`): a rejected payment paid another way can be recorded
 
-**What changed for you.** Where the bank rejected a payment and you paid the person by cheque, cash or a separate transfer, one person can ask to record it and a different person who can approve payroll approves. The payment then reads Paid, with your reference as its proof, so the payroll can be tied out. While a request waits, **Pay again** is closed for that payment. It does not cancel a payment or change pay.
+**What changed for you.** Where the bank rejected a payment and you paid the person by cheque, cash or a separate transfer, one person can ask to record it and a different person who can approve payroll, and who did not prepare or submit that payroll, approves. The payment then reads Paid, with your reference as its proof, so the payroll can be tied out. While a request waits, **Pay again** is closed for that payment. It does not cancel a payment or change pay.
 
 **Migration.** One new table for the requests; no existing data is changed. Its undo script refuses once any request exists. Not applied to any real database until approved.
 

@@ -131,11 +131,14 @@ export default async function TransactionsPage({
                             <p>
                               Paid outside the bank, waiting for approval. Reference <span className="font-mono">{request.reference}</span>: {request.reason} (asked by {request.requestedBy})
                             </p>
+                            {request.canDecide && !request.canApprove && <p className="text-muted-foreground">You prepared or submitted this payroll, so someone else has to approve it.</p>}
                             {request.canDecide && (
                               <div className="flex flex-wrap gap-1">
-                                <ActionButton action={approvePaidOutsideBankAction.bind(null, request.id)} variant="outline">
-                                  Approve
-                                </ActionButton>
+                                {request.canApprove && (
+                                  <ActionButton action={approvePaidOutsideBankAction.bind(null, request.id)} variant="outline">
+                                    Approve
+                                  </ActionButton>
+                                )}
                                 <ActionButton action={declinePaidOutsideBankAction.bind(null, request.id)} reason reasonPlaceholder="Why it is declined" variant="outline">
                                   Decline
                                 </ActionButton>

@@ -1,6 +1,7 @@
 /**
  * Paid outside the bank (docs/plans/cancel-payment.md, part A). A payment the bank REJECTED, where the person is owed and was paid by cheque, cash or a separate transfer:
- * one person with the payment right asks, giving the reference and a reason; a DIFFERENT person who can approve payroll approves. Nobody does either for their own pay.
+ * one person with the payment right asks, giving the reference and a reason; a DIFFERENT person who can approve payroll approves. Nobody does either for their own pay, and whoever
+ * prepared or submitted the payroll does not approve (they may still decline, which records no payment).
  * Approval passes the same checks as Mark paid, and the reference becomes the payment's proof. While a request waits, the payment cannot be paid again.
  *
  * Nothing here moves money or changes pay. The audit log holds ids only: never the reference, the reason, a name, an account or an amount.
@@ -17,6 +18,9 @@ const NOT_FOUND = "Payment not found.";
 const NO_REQUEST = "Request not found.";
 const OWN_PAY = "This is your own pay, so someone else has to do it.";
 const DECIDED = "This request has already been decided.";
+
+/** One person does not do two steps on the same payroll: whoever made it up or sent it for approval does not also approve a payment of it recorded by hand. */
+const madeThePayroll = (run: { preparedByUserIds: string[]; submittedByUserId: string | null }, userId: string) => run.preparedByUserIds.includes(userId) || run.submittedByUserId === userId;
 
 /** Locks the payment row, so that a retry or another decision made at the same moment is waited for; then reads it. */
 async function lockPayment(tx: Tx, orgId: string, id: string) {
@@ -55,7 +59,7 @@ export async function requestPaidOutsideBank(ctx: Ctx, transactionId: string, in
 
 /** The request of this company, waiting, and not this person's own asking. */
 async function waitingRequest(ctx: Ctx, requestId: string) {
-  const r = await db.paymentOutsideBankRequest.findFirst({ where: { id: requestId, organizationId: ctx.orgId }, include: { transaction: { select: { batch: { select: { runId: true } } } } } });
+  const r = await db.paymentOutsideBankRequest.findFirst({ where: { id: requestId, organizationId: ctx.orgId }, include: { transaction: { select: { batch: { select: { runId: true, run: { select: { preparedByUserIds: true, submittedByUserId: true } } } } } } } });
   if (!r) throw new BusinessError(NO_REQUEST);
   if (r.status !== "REQUESTED") throw new BusinessError(DECIDED);
   if (r.requestedByUserId === ctx.userId) throw new BusinessError("You asked for it, so someone else has to approve or decline it.");
@@ -74,6 +78,7 @@ async function decide(tx: Tx, ctx: Ctx, requestId: string, data: { status: "APPR
 export async function approvePaidOutsideBank(ctx: Ctx, requestId: string) {
   assertCan(ctx, "payroll.approve");
   const r = await waitingRequest(ctx, requestId);
+  if (madeThePayroll(r.transaction.batch.run, ctx.userId)) throw new BusinessError("You prepared or submitted this payroll, so someone else has to approve this payment.");
   // the same checks as Mark paid, asked before anything is written
   await assertNotDemo(ctx.orgId, "recording a payment as paid");
   await assertMayMarkPaid(ctx, r.transaction.batch.runId);
@@ -98,7 +103,8 @@ export async function declinePaidOutsideBank(ctx: Ctx, requestId: string, note: 
   });
 }
 
-export type PaidOutsideOption = { canAsk: boolean; request: { id: string; reference: string; reason: string; requestedBy: string; canDecide: boolean } | null };
+/** `canDecide`: may decline it; `canApprove`: may also approve it. */
+export type PaidOutsideOption = { canAsk: boolean; request: { id: string; reference: string; reason: string; requestedBy: string; canDecide: boolean; canApprove: boolean } | null };
 
 /** What the payments screen shows beside each rejected payment not yet paid again. A payment with nothing to offer is left out. */
 export async function paidOutsideBankOptions(ctx: Ctx, transactionIds: string[]): Promise<Record<string, PaidOutsideOption>> {
@@ -107,15 +113,16 @@ export async function paidOutsideBankOptions(ctx: Ctx, transactionIds: string[])
   if (!asks && !decides) return {};
   const list = await db.paymentTransaction.findMany({
     where: { id: { in: transactionIds }, organizationId: ctx.orgId, status: "REJECTED", retries: { none: {} } },
-    select: { id: true, employeeId: true, outsideBankRequests: { where: { status: "REQUESTED" } } },
+    select: { id: true, employeeId: true, outsideBankRequests: { where: { status: "REQUESTED" } }, batch: { select: { run: { select: { preparedByUserIds: true, submittedByUserId: true } } } } },
   });
   const out: Record<string, PaidOutsideOption> = {};
   for (const t of list) {
     if (ctx.employeeId && ctx.employeeId === t.employeeId) continue;
     const r = t.outsideBankRequests[0];
+    const canDecide = !!r && decides && r.requestedByUserId !== ctx.userId;
     out[t.id] = {
       canAsk: asks && !r,
-      request: r ? { id: r.id, reference: r.reference, reason: r.reason, requestedBy: r.requestedBy, canDecide: decides && r.requestedByUserId !== ctx.userId } : null,
+      request: r ? { id: r.id, reference: r.reference, reason: r.reason, requestedBy: r.requestedBy, canDecide, canApprove: canDecide && !madeThePayroll(t.batch.run, ctx.userId) } : null,
     };
   }
   return out;

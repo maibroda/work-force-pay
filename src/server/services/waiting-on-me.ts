@@ -139,9 +139,11 @@ const SOURCES: Record<QueueKey, Source> = {
     );
   },
 
-  // paid-outside-bank.ts, approvePaidOutsideBank: not what you asked for, and never your own pay. The reference is something a person typed, so it is not listed.
+  // paid-outside-bank.ts, approvePaidOutsideBank: not what you asked for, never your own pay, and not a payroll you prepared or submitted. The reference is something a person typed, so it is not listed.
   PAID_OUTSIDE_BANK(ctx, take, q) {
-    const where = { organizationId: ctx.orgId, status: "REQUESTED" as const, requestedByUserId: { not: ctx.userId }, ...(ctx.employeeId ? { transaction: { employeeId: { not: ctx.employeeId } } } : {}) };
+    const me = ctx.userId;
+    const run = { NOT: { preparedByUserIds: { has: me } }, AND: [notBy("submittedByUserId", me)] };
+    const where = { organizationId: ctx.orgId, status: "REQUESTED" as const, requestedByUserId: { not: me }, transaction: { ...notAboutMe(ctx), batch: { run } } };
     return found(db.paymentOutsideBankRequest.count({ where }), take, (n) => db.paymentOutsideBankRequest.findMany({ where, orderBy: { requestedAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.requestedAt, r.requestedBy));
   },
 

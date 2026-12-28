@@ -20,6 +20,7 @@ import { payAgainOptions } from "@/server/services/payment-integrity";
 import { paymentFilePreview } from "@/server/services/payment-file";
 import { approveWaiver, requestWaiver } from "@/server/services/reconciliation-waiver";
 import { raiseFinding } from "@/server/services/reconciliation-findings";
+import { waitingOnMe } from "@/server/services/waiting-on-me";
 import { isolatedOrg, uid } from "../helpers";
 
 /**
@@ -572,6 +573,24 @@ describe("a rejected payment paid outside the bank", () => {
     await expect(approvePaidOutsideBank(w.maker, r.id)).rejects.toThrow(/someone else/i);
     await expect(declinePaidOutsideBank(w.maker, r.id, "Not this one")).rejects.toThrow(/someone else/i);
     expect((await w.payment()).status).toBe("REJECTED");
+  }, 120_000);
+
+  it("is not approved by whoever prepared or submitted the payroll, who may still decline it", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    const waiting = async (who: Ctx) => (await waitingOnMe(who)).find((i) => i.key === "PAID_OUTSIDE_BANK")?.count ?? 0;
+    const asPrep = { ...w.certifier, userId: w.prep.userId };
+    await expect(approvePaidOutsideBank(asPrep, r.id)).rejects.toThrow(/prepared or submitted/i);
+    expect(await waiting(asPrep)).toBe(0);
+    expect((await paidOutsideBankOptions(asPrep, [w.t1.id]))[w.t1.id].request).toMatchObject({ canApprove: false, canDecide: true });
+    await db.payrollRun.update({ where: { id: w.run.id }, data: { submittedByUserId: w.certifier.userId } });
+    await expect(approvePaidOutsideBank(w.certifier, r.id)).rejects.toThrow(/prepared or submitted/i);
+    expect(await waiting(w.certifier)).toBe(0);
+    expect(await waiting(w.post)).toBe(1); // someone who did neither is still asked
+    expect((await paidOutsideBankOptions(w.post, [w.t1.id]))[w.t1.id].request).toMatchObject({ canApprove: true, canDecide: true });
+    expect((await w.payment()).status).toBe("REJECTED");
+    await declinePaidOutsideBank(w.certifier, r.id, "No cheque stub on file");
+    expect((await w.requests())[0].status).toBe("DECLINED");
   }, 120_000);
 
   it("is never asked for or approved by the person being paid", async () => {
