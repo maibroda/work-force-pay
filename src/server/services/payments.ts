@@ -184,6 +184,7 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
   let matched = 0;
   let matchedWithoutStatus = 0;
   let mayMarkPaid = false;
+  let demoChecked = false;
   await db.$transaction(async (tx) => {
     for (const r of rows) {
       const pool = r.outcome ? [...unticked, ...tickedUnanswered] : unticked;
@@ -194,9 +195,16 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
         continue;
       }
       // a line that makes a payment newly PAID needs what marking its batch paid needs. Asked once, of the payroll as it stood before this upload; a refusal leaves the whole statement unrecorded
-      if (!mayMarkPaid && r.outcome === "PAID" && !t._count.retries && outcomeAllowed(t.status as TransactionState, r.outcome)) {
-        await assertMayMarkPaid(ctx, b.runId);
-        mayMarkPaid = true;
+      if (r.outcome === "PAID" && outcomeAllowed(t.status as TransactionState, r.outcome)) {
+        // a demo company records no payment as paid, a replaced one included
+        if (!demoChecked) {
+          await assertNotDemo(ctx.orgId, "recording a payment as paid");
+          demoChecked = true;
+        }
+        if (!mayMarkPaid && !t._count.retries) {
+          await assertMayMarkPaid(ctx, b.runId);
+          mayMarkPaid = true;
+        }
       }
       await tx.paymentTransaction.update({ where: { id: t.id }, data: { reconciled: true, reconciledAt: new Date() } });
       // a statement line for a payment that is already paid (its batch was released) CONFIRMS it; if it was already confirmed another way it is only ticked as matched

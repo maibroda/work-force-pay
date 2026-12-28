@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch demo-single-payment (not yet merged, NO migration): a demo company records no payment as paid
+
+**What changed for you.** A demo company already could not **Mark paid**. It now cannot record one payment as paid either, with **Paid late** or a statement line. FAILED and REJECTED can still be practised.
+
 ## Merged in #459 (branch mark-paid-gate, NO migration): a payment is recorded as paid only where its batch could be marked paid
 
 **What changed for you.** Recording one payment as paid, with **Paid late** or a statement line, now needs what **Mark paid** needs: no open payment hold, no open critical finding, certification where your company requires a review, and payments that still add up to what was approved.

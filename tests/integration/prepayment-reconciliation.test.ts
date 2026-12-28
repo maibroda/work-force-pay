@@ -486,3 +486,36 @@ describe("a payment is not marked paid before the payroll is certified", () => {
     expect(await stateOf(t.id)).toBe("PAID");
   }, 120_000);
 });
+
+// docs/plans/demo-single-payment.md: a demo company cannot mark a batch paid, so it cannot record one payment as paid either.
+describe("a demo company does not record a single payment as paid", () => {
+  const stateOf = async (id: string) => (await db.paymentTransaction.findUniqueOrThrow({ where: { id } })).status;
+  const demo = async () => {
+    const w = await world({ controls: false });
+    const [t] = await w.txns();
+    await db.organization.update({ where: { id: t.organizationId }, data: { isDemo: true } });
+    return { ...w, t };
+  };
+
+  it("by marking it failed and then paid late", async () => {
+    const w = await demo();
+    await recordPaymentOutcome(w.post, w.t.id, "FAILED", { reason: "Bank returned it" });
+    await expect(recordPaymentOutcome(w.post, w.t.id, "PAID", { reason: "It went through after all" })).rejects.toThrow(/demo company/i);
+    expect(await stateOf(w.t.id)).toBe("FAILED");
+  }, 120_000);
+
+  it("nor a replaced payment reported paid late", async () => {
+    const w = await demo();
+    await recordPaymentOutcome(w.post, w.t.id, "FAILED", { reason: "Bank returned it" });
+    await retryPayment(w.post, w.t.id);
+    await expect(recordPaymentOutcome(w.post, w.t.id, "PAID", { reason: "It went through after all" })).rejects.toThrow(/demo company/i);
+    expect(await stateOf(w.t.id)).toBe("FAILED");
+  }, 120_000);
+
+  it("by a bank statement line", async () => {
+    const w = await demo();
+    const csv = `account_number,amount,reference,status\n${w.t.accountNumber},${w.t.amount.toFixed(2)},STM-1,PAID`;
+    await expect(reconcileBatch(w.post, w.t.batchId, csv)).rejects.toThrow(/demo company/i);
+    expect(await stateOf(w.t.id)).toBe("PENDING");
+  }, 120_000);
+});
