@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-335 tables and 246 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+336 tables and 246 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -119,6 +119,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | payrollReviewRecords | → PayrollReviewRecord[] |  |  |
 | paymentExceptions | → PaymentException[] |  |  |
 | paymentOutcomeEvents | → PaymentOutcomeEvent[] |  |  |
+| paymentOutsideBankRequests | → PaymentOutsideBankRequest[] |  |  |
 | supportAccessEvents | → SupportAccessEvent[] |  |  |
 | dataKeys | → OrganizationDataKey[] |  |  |
 | paymentTxns | → PaymentTransaction[] |  |  |
@@ -3454,6 +3455,7 @@ Employer add-on costs beyond employer pension, specific to guarding / outsourcin
 | retryOf | → PaymentTransaction |  |  |
 | retries | → PaymentTransaction[] |  |  |
 | outcomeEvents | → PaymentOutcomeEvent[] |  |  |
+| outsideBankRequests | → PaymentOutsideBankRequest[] |  |  |
 
 ### StatutoryRemittance
 
@@ -8395,6 +8397,29 @@ Every outcome given to a payment (payroll controls P5): PAID, FAILED or REJECTED
 | byUserId | String | yes |  |
 | by | String | yes |  |
 | createdAt | DateTime |  |  |
+
+### PaymentOutsideBankRequest
+
+A request to record a REJECTED payment as paid outside the bank (cheque, cash or a separate transfer): one person asks, another approves (docs/plans/cancel-payment.md, part A). Never removed; a decided one never changes. `live` is true while it waits or once approved, and null once declined.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| transactionId | String | yes |  |
+| transaction | → PaymentTransaction |  |  |
+| status | String |  | REQUESTED \| APPROVED \| DECLINED |
+| live | Boolean |  |  |
+| reference | String | yes | The cheque, receipt or transfer number. |
+| reason | String | yes |  |
+| requestedBy | String | yes |  |
+| requestedByUserId | String | yes |  |
+| requestedAt | DateTime |  |  |
+| decidedBy | String |  |  |
+| decidedByUserId | String |  |  |
+| decidedAt | DateTime |  |  |
+| decisionNote | String |  |  |
 
 ### StatutoryPackDraft
 

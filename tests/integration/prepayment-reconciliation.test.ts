@@ -14,9 +14,13 @@ import { createEmployee } from "@/server/services/employees";
 import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
 import { paymentConfirmOptions, recordPaymentOutcome, retryPayment } from "@/server/services/payment-integrity";
 import { certifyPrePayment, recordTieOut } from "@/server/services/payroll-tie-out";
-import { confirmPaymentAction } from "@/app/actions/payroll";
+import { approvePaidOutsideBankAction, confirmPaymentAction, declinePaidOutsideBankAction, requestPaidOutsideBankAction } from "@/app/actions/payroll";
+import { approvePaidOutsideBank, declinePaidOutsideBank, paidOutsideBankOptions, requestPaidOutsideBank } from "@/server/services/paid-outside-bank";
+import { payAgainOptions } from "@/server/services/payment-integrity";
+import { paymentFilePreview } from "@/server/services/payment-file";
 import { approveWaiver, requestWaiver } from "@/server/services/reconciliation-waiver";
 import { raiseFinding } from "@/server/services/reconciliation-findings";
+import { waitingOnMe } from "@/server/services/waiting-on-me";
 import { isolatedOrg, uid } from "../helpers";
 
 /**
@@ -519,3 +523,212 @@ describe("a demo company does not record a single payment as paid", () => {
     expect(await stateOf(w.t.id)).toBe("PENDING");
   }, 120_000);
 });
+
+// docs/plans/cancel-payment.md, part A: a payment the bank REJECTED, paid by cheque, cash or a separate transfer, is recorded as paid by two people.
+describe("a rejected payment paid outside the bank", () => {
+  const PROOF = { reference: "CHQ-004512", reason: "Paid by cheque after the bank refused the transfer" };
+  /** Certified, one of the two payments rejected by the bank, the other batch released. `maker` asks, `certifier` approves. */
+  async function rejected(opts: Parameters<typeof world>[0] = {}) {
+    const w = await world(opts);
+    if (opts.controls !== false) await certifyPrePayment(w.certifier, w.run.id);
+    const [second, first] = await w.txns(); // ordered by amount
+    await recordPaymentOutcome(w.post, first.id, "REJECTED", { reason: "Bank refused: account dormant" });
+    await w.releaseAll();
+    const payment = () => db.paymentTransaction.findUniqueOrThrow({ where: { id: first.id } });
+    const requests = () => db.paymentOutsideBankRequest.findMany({ where: { transactionId: first.id }, orderBy: { requestedAt: "asc" } });
+    const events = () => db.paymentOutcomeEvent.findMany({ where: { transactionId: first.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    const ask = (ctx: Ctx = w.maker, proof = PROOF) => requestPaidOutsideBank(ctx, first.id, proof);
+    return { ...w, t1: first, t2: second, payment, requests, events, ask };
+  }
+
+  it("is asked for by one person and approved by another: the payment is paid and proved, and the payroll can be tied out", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    expect((await w.payment()).status).toBe("REJECTED"); // asking changes nothing
+    await approvePaidOutsideBank(w.certifier, r.id);
+    expect(await w.payment()).toMatchObject({ status: "PAID", bankReference: "CHQ-004512" });
+    expect((await w.events()).at(-1)).toMatchObject({ outcome: "PAID", source: "MANUAL", evidence: "CHQ-004512", byUserId: w.certifier.userId });
+    expect((await w.requests())[0]).toMatchObject({ status: "APPROVED", decidedByUserId: w.certifier.userId, requestedByUserId: w.maker.userId });
+    expect((await w.row()).status).toBe("PAID");
+    const other = await db.paymentTransaction.findUniqueOrThrow({ where: { id: w.t2.id } });
+    await reconcileBatch(w.post, other.batchId, await w.statement(other.batchId));
+    await recordTieOut(w.certifier, w.run.id);
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 120_000);
+
+  it("is audited with ids only: never the reference, the reason, a name, an account or an amount", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    await approvePaidOutsideBank(w.certifier, r.id);
+    const log = await db.auditLog.findMany({ where: { organizationId: w.t.org.id, entityId: w.t1.id, action: { startsWith: "PAYMENT_OUTSIDE_BANK" } }, orderBy: { createdAt: "asc" } });
+    expect(log.map((a) => [a.action, a.userId])).toEqual([["PAYMENT_OUTSIDE_BANK_REQUESTED", w.maker.userId], ["PAYMENT_OUTSIDE_BANK_APPROVED", w.certifier.userId]]);
+    expect(JSON.stringify(log.map((a) => [a.newValue, a.reason]))).not.toMatch(/CHQ-004512|cheque|Staff No|0123456|100000|99999/i);
+  }, 120_000);
+
+  it("needs the payment right to ask and the payroll approval right to approve, and never the same person", async () => {
+    const w = await rejected();
+    await expect(w.ask(w.t.ctx("HR_ADMIN", null, 7))).rejects.toThrow(/permission/i);
+    const r = await w.ask();
+    await expect(approvePaidOutsideBank(w.t.ctx("PAYROLL_ADMIN", null, 7), r.id)).rejects.toThrow(/permission/i);
+    await expect(approvePaidOutsideBank(w.maker, r.id)).rejects.toThrow(/someone else/i);
+    await expect(declinePaidOutsideBank(w.maker, r.id, "Not this one")).rejects.toThrow(/someone else/i);
+    expect((await w.payment()).status).toBe("REJECTED");
+  }, 120_000);
+
+  it("is not approved by whoever prepared or submitted the payroll, who may still decline it", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    const waiting = async (who: Ctx) => (await waitingOnMe(who)).find((i) => i.key === "PAID_OUTSIDE_BANK")?.count ?? 0;
+    const asPrep = { ...w.certifier, userId: w.prep.userId };
+    await expect(approvePaidOutsideBank(asPrep, r.id)).rejects.toThrow(/prepared or submitted/i);
+    expect(await waiting(asPrep)).toBe(0);
+    expect((await paidOutsideBankOptions(asPrep, [w.t1.id]))[w.t1.id].request).toMatchObject({ canApprove: false, canDecide: true });
+    await db.payrollRun.update({ where: { id: w.run.id }, data: { submittedByUserId: w.certifier.userId } });
+    await expect(approvePaidOutsideBank(w.certifier, r.id)).rejects.toThrow(/prepared or submitted/i);
+    expect(await waiting(w.certifier)).toBe(0);
+    expect(await waiting(w.post)).toBe(1); // someone who did neither is still asked
+    expect((await paidOutsideBankOptions(w.post, [w.t1.id]))[w.t1.id].request).toMatchObject({ canApprove: true, canDecide: true });
+    expect((await w.payment()).status).toBe("REJECTED");
+    await declinePaidOutsideBank(w.certifier, r.id, "No cheque stub on file");
+    expect((await w.requests())[0].status).toBe("DECLINED");
+  }, 120_000);
+
+  it("is never asked for or approved by the person being paid", async () => {
+    const w = await rejected();
+    const mine = w.t1.employeeId;
+    await expect(w.ask({ ...w.maker, employeeId: mine })).rejects.toThrow(/your own pay/i);
+    const r = await w.ask();
+    await expect(approvePaidOutsideBank({ ...w.certifier, employeeId: mine }, r.id)).rejects.toThrow(/your own pay/i);
+    expect((await w.payment()).status).toBe("REJECTED");
+  }, 120_000);
+
+  it("is only for a rejected payment that has not been paid again", async () => {
+    const w = await world();
+    await certifyPrePayment(w.certifier, w.run.id);
+    const [a, b] = await w.txns();
+    const ask = (id: string) => requestPaidOutsideBank(w.maker, id, PROOF);
+    await expect(ask(a.id)).rejects.toThrow(/only a rejected payment/i); // waiting
+    await recordPaymentOutcome(w.post, a.id, "FAILED", { reason: "Bank returned the transfer" });
+    await expect(ask(a.id)).rejects.toThrow(/only a rejected payment/i);
+    await w.releaseAll();
+    await expect(ask(b.id)).rejects.toThrow(/only a rejected payment/i); // paid
+    await db.paymentTransaction.update({ where: { id: a.id }, data: { status: "REJECTED" } });
+    await db.paymentTransaction.create({ data: { organizationId: w.t.org.id, batchId: a.batchId, recordId: a.recordId, employeeId: a.employeeId, amount: a.amount, retryOfId: a.id } });
+    await expect(ask(a.id)).rejects.toThrow(/already been paid again/i);
+  }, 120_000);
+
+  it("needs a reference and a written reason, and a reference no other payment or request carries", async () => {
+    const w = await rejected();
+    await expect(w.ask(w.maker, { ...PROOF, reference: "  " })).rejects.toThrow(/reference/i);
+    await expect(w.ask(w.maker, { ...PROOF, reason: "ok" })).rejects.toThrow(/why/i);
+    await db.paymentTransaction.update({ where: { id: w.t2.id }, data: { bankReference: "CHQ-004512" } });
+    await expect(w.ask()).rejects.toThrow(/already used on another payment/i);
+    expect(await w.requests()).toHaveLength(0);
+  }, 120_000);
+
+  it("waits one at a time, and Pay again is closed while it waits; declining opens it again and keeps the record", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    await expect(w.ask(w.maker, { ...PROOF, reference: "CHQ-2" })).rejects.toThrow(/already waiting/i);
+    await expect(retryPayment(w.post, w.t1.id)).rejects.toThrow(/paid outside the bank/i);
+    expect((await payAgainOptions(w.post, [w.t1.id]))[w.t1.id]).toMatchObject({ problem: expect.stringMatching(/paid outside the bank/i) });
+    await expect(declinePaidOutsideBank(w.certifier, r.id, " ")).rejects.toThrow(/reason/i);
+    await declinePaidOutsideBank(w.certifier, r.id, "No cheque stub on file");
+    await expect(approvePaidOutsideBank(w.certifier, r.id)).rejects.toThrow(/already been decided/i);
+    expect((await w.payment()).status).toBe("REJECTED");
+    const again = await w.ask(); // the same reference may be asked for again after a decline
+    await approvePaidOutsideBank(w.certifier, again.id);
+    expect((await w.requests()).map((x) => x.status)).toEqual(["DECLINED", "APPROVED"]);
+  }, 120_000);
+
+  it("is approved only once, and then Pay again is closed for good", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    const both = await Promise.allSettled([approvePaidOutsideBank(w.certifier, r.id), approvePaidOutsideBank(w.post, r.id)]);
+    expect(both.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect((await w.events()).filter((e) => e.outcome === "PAID")).toHaveLength(1);
+    await expect(retryPayment(w.post, w.t1.id)).rejects.toThrow(/only a failed payment/i);
+    await expect(w.ask(w.maker, { ...PROOF, reference: "CHQ-3" })).rejects.toThrow(/only a rejected payment/i);
+  }, 120_000);
+
+  it("is approved only where the batch could be marked paid: certified, no critical finding, no hold, still what was approved", async () => {
+    const uncertified = await world();
+    const [, t] = await uncertified.txns();
+    await recordPaymentOutcome(uncertified.post, t.id, "REJECTED", { reason: "Bank refused: account dormant" });
+    const r0 = await requestPaidOutsideBank(uncertified.maker, t.id, PROOF);
+    await expect(approvePaidOutsideBank(uncertified.certifier, r0.id)).rejects.toThrow(/not been reconciled before payment/i);
+
+    const w = await rejected();
+    const r = await w.ask();
+    await db.reconciliationFinding.create({ data: { organizationId: w.t.org.id, runId: w.run.id, category: "SUSPECTED_FRAUD", description: "Test finding", status: "OPEN", raisedBy: "x", raisedByUserId: "x" } });
+    await expect(approvePaidOutsideBank(w.certifier, r.id)).rejects.toThrow(/open critical finding/i);
+    const held = await rejected();
+    const r2 = await held.ask();
+    await db.paymentException.create({ data: { organizationId: held.t.org.id, runId: held.run.id, key: "SHARED_ACCOUNT:test", category: "SHARED_ACCOUNT", severity: "CRITICAL", detail: {}, raisedBy: "x", raisedByUserId: "x" } });
+    await expect(approvePaidOutsideBank(held.certifier, r2.id)).rejects.toThrow(/payment hold/i);
+    const moved = await rejected();
+    const r3 = await moved.ask();
+    await db.paymentTransaction.update({ where: { id: moved.t2.id }, data: { amount: { increment: 1 } } });
+    await expect(approvePaidOutsideBank(moved.certifier, r3.id)).rejects.toThrow(/approved/i);
+    expect((await moved.payment()).status).toBe("REJECTED");
+  }, 240_000);
+
+  it("is never approved in a demo company", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    await db.organization.update({ where: { id: w.t.org.id }, data: { isDemo: true } });
+    await expect(approvePaidOutsideBank(w.certifier, r.id)).rejects.toThrow(/demo company/i);
+    expect((await w.payment()).status).toBe("REJECTED");
+  }, 120_000);
+
+  it("is private to the company", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    const o = await isolatedOrg();
+    const intruder = o.ctx("COMPANY_ADMIN", null, 9);
+    await expect(requestPaidOutsideBank(intruder, w.t1.id, PROOF)).rejects.toThrow(/not found/i);
+    await expect(approvePaidOutsideBank(intruder, r.id)).rejects.toThrow(/not found/i);
+    await expect(declinePaidOutsideBank(intruder, r.id, "Not ours")).rejects.toThrow(/not found/i);
+    expect(await paidOutsideBankOptions(intruder, [w.t1.id])).toEqual({});
+  }, 120_000);
+
+  it("is evidence in the database: a request is never removed, what was asked is never changed, and a decided one is final", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    await expect(db.paymentOutsideBankRequest.delete({ where: { id: r.id } })).rejects.toThrow();
+    await expect(db.paymentOutsideBankRequest.update({ where: { id: r.id }, data: { reference: "CHANGED" } })).rejects.toThrow();
+    await expect(db.paymentOutsideBankRequest.update({ where: { id: r.id }, data: { status: "APPROVED", decidedBy: "x", decidedByUserId: w.maker.userId, decidedAt: new Date() } })).rejects.toThrow();
+    await declinePaidOutsideBank(w.certifier, r.id, "No cheque stub on file");
+    await expect(db.paymentOutsideBankRequest.update({ where: { id: r.id }, data: { decisionNote: "edited" } })).rejects.toThrow();
+  }, 120_000);
+
+  it("is offered on the payments screen: ask, then approve or decline for someone else", async () => {
+    const w = await rejected();
+    expect((await paidOutsideBankOptions(w.maker, [w.t1.id, w.t2.id]))[w.t1.id]).toEqual({ canAsk: true, request: null });
+    expect((await paidOutsideBankOptions(w.maker, [w.t2.id]))[w.t2.id]).toBeUndefined();
+    sess.ctx = w.maker;
+    expect(await requestPaidOutsideBankAction(w.t1.id, PROOF)).toMatchObject({ ok: true });
+    const mine = (await paidOutsideBankOptions(w.maker, [w.t1.id]))[w.t1.id];
+    expect(mine).toMatchObject({ canAsk: false, request: { reference: "CHQ-004512", canDecide: false } });
+    const theirs = (await paidOutsideBankOptions(w.certifier, [w.t1.id]))[w.t1.id];
+    expect(theirs.request).toMatchObject({ canDecide: true, requestedBy: w.maker.name });
+    sess.ctx = w.certifier;
+    expect(await declinePaidOutsideBankAction(theirs.request!.id, "No cheque stub on file")).toMatchObject({ ok: true });
+    sess.ctx = w.maker;
+    await requestPaidOutsideBankAction(w.t1.id, PROOF);
+    sess.ctx = w.certifier;
+    const live = (await w.requests()).at(-1)!;
+    expect(await approvePaidOutsideBankAction(live.id)).toMatchObject({ ok: true });
+    expect((await w.payment()).status).toBe("PAID");
+  }, 120_000);
+
+  it("never appears in a bank file, waiting or approved", async () => {
+    const w = await rejected();
+    const r = await w.ask();
+    const listed = async () => (await paymentFilePreview(w.maker, w.run.id)).rows.length;
+    expect(await listed()).toBe(0);
+    await approvePaidOutsideBank(w.certifier, r.id);
+    expect(await listed()).toBe(0);
+  }, 120_000);
+});
+

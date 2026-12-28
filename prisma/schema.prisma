@@ -753,6 +753,7 @@ model Organization {
   payrollReviewRecords PayrollReviewRecord[]
   paymentExceptions         PaymentException[]
   paymentOutcomeEvents      PaymentOutcomeEvent[]
+  paymentOutsideBankRequests PaymentOutsideBankRequest[]
   supportAccessEvents       SupportAccessEvent[]
   dataKeys                  OrganizationDataKey[]
   paymentTxns               PaymentTransaction[]
@@ -4717,6 +4718,7 @@ model PaymentTransaction {
   retryOf        PaymentTransaction?  @relation("PaymentRetry", fields: [retryOfId], references: [id], onDelete: SetNull)
   retries        PaymentTransaction[] @relation("PaymentRetry")
   outcomeEvents  PaymentOutcomeEvent[]
+  outsideBankRequests PaymentOutsideBankRequest[]
 
   @@index([retryOfId])
 }
@@ -11284,6 +11286,33 @@ model PaymentOutcomeEvent {
 
   @@index([transactionId, createdAt])
   @@index([organizationId])
+}
+
+/// A request to record a REJECTED payment as paid outside the bank (cheque, cash or a separate transfer): one person asks, another approves
+/// (docs/plans/cancel-payment.md, part A). Never removed; a decided one never changes. `live` is true while it waits or once approved, and null once declined.
+model PaymentOutsideBankRequest {
+  id                String             @id @default(cuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id])
+  transactionId     String
+  transaction       PaymentTransaction @relation(fields: [transactionId], references: [id])
+  /// REQUESTED | APPROVED | DECLINED
+  status            String             @default("REQUESTED")
+  live              Boolean?           @default(true)
+  /// The cheque, receipt or transfer number.
+  reference         String
+  reason            String
+  requestedBy       String
+  requestedByUserId String
+  requestedAt       DateTime           @default(now())
+  decidedBy         String?
+  decidedByUserId   String?
+  decidedAt         DateTime?
+  decisionNote      String?
+
+  @@unique([transactionId, live])
+  @@unique([organizationId, reference, live])
+  @@index([organizationId, status])
 }
 
 /// The Nigeria 2026 starter pack, staged as DRAFT and UNVERIFIED (docs/plans/nigeria-2026-draft-pack.md). Nothing here is a rule: no payroll lookup reads this table, so a draft can never decide any pay.

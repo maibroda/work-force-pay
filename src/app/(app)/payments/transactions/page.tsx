@@ -2,7 +2,8 @@ import { requirePage } from "@/lib/auth/session";
 import { listBatches, listTransactions } from "@/server/services/payments";
 import { can } from "@/lib/auth/permissions";
 import { ActionButton } from "@/components/action-button";
-import { confirmPaymentAction, recordPaymentOutcomeAction, retryPaymentAction } from "@/app/actions/payroll";
+import { approvePaidOutsideBankAction, confirmPaymentAction, declinePaidOutsideBankAction, recordPaymentOutcomeAction, requestPaidOutsideBankAction, retryPaymentAction } from "@/app/actions/payroll";
+import { paidOutsideBankOptions } from "@/server/services/paid-outside-bank";
 import { recordSensitiveAccess } from "@/server/services/sensitive-access";
 import { payAgainOptions, paymentConfirmOptions } from "@/server/services/payment-integrity";
 import { SmartForm } from "@/components/smart-form";
@@ -25,6 +26,7 @@ export default async function TransactionsPage({
   if (txns.length) await recordSensitiveAccess(ctx, { kind: "PAYMENTS", ref: "transactions", count: txns.length });
   const rejected = manage ? await payAgainOptions(ctx, txns.filter((t) => t.status === "REJECTED").map((t) => t.id)) : {};
   const unproved = manage ? await paymentConfirmOptions(ctx, txns.filter((t) => t.status === "PAID").map((t) => t.id)) : {};
+  const outside = manage ? await paidOutsideBankOptions(ctx, txns.filter((t) => t.status === "REJECTED").map((t) => t.id)) : {};
   return (
     <>
       <PageHeader title="Payment transactions" />
@@ -103,6 +105,46 @@ export default async function TransactionsPage({
                           <ActionButton action={retryPaymentAction.bind(null, t.id)} variant="outline">
                             Pay again to account ending {again.accountLast4}
                           </ActionButton>
+                        );
+                      })()}
+                      {(() => {
+                        const option = outside[t.id];
+                        if (!option) return null;
+                        const request = option.request;
+                        if (!request)
+                          return option.canAsk ? (
+                            <details className="w-64 whitespace-normal">
+                              <summary className="cursor-pointer text-xs underline">Paid outside the bank</summary>
+                              <SmartForm
+                                columns={1}
+                                fields={[
+                                  { name: "reference", label: "Cheque, receipt or transfer reference", type: "text", required: true },
+                                  { name: "reason", label: "Why it was paid this way", type: "text", required: true },
+                                ]}
+                                action={requestPaidOutsideBankAction.bind(null, t.id)}
+                                submitLabel="Send for approval"
+                              />
+                            </details>
+                          ) : null;
+                        return (
+                          <div className="w-64 space-y-1 whitespace-normal text-xs">
+                            <p>
+                              Paid outside the bank, waiting for approval. Reference <span className="font-mono">{request.reference}</span>: {request.reason} (asked by {request.requestedBy})
+                            </p>
+                            {request.canDecide && !request.canApprove && <p className="text-muted-foreground">You prepared or submitted this payroll, so someone else has to approve it.</p>}
+                            {request.canDecide && (
+                              <div className="flex flex-wrap gap-1">
+                                {request.canApprove && (
+                                  <ActionButton action={approvePaidOutsideBankAction.bind(null, request.id)} variant="outline">
+                                    Approve
+                                  </ActionButton>
+                                )}
+                                <ActionButton action={declinePaidOutsideBankAction.bind(null, request.id)} reason reasonPlaceholder="Why it is declined" variant="outline">
+                                  Decline
+                                </ActionButton>
+                              </div>
+                            )}
+                          </div>
                         );
                       })()}
                       {(() => {

@@ -139,6 +139,14 @@ const SOURCES: Record<QueueKey, Source> = {
     );
   },
 
+  // paid-outside-bank.ts, approvePaidOutsideBank: not what you asked for, never your own pay, and not a payroll you prepared or submitted. The reference is something a person typed, so it is not listed.
+  PAID_OUTSIDE_BANK(ctx, take, q) {
+    const me = ctx.userId;
+    const run = { NOT: { preparedByUserIds: { has: me } }, AND: [notBy("submittedByUserId", me)] };
+    const where = { organizationId: ctx.orgId, status: "REQUESTED" as const, requestedByUserId: { not: me }, transaction: { ...notAboutMe(ctx), batch: { run } } };
+    return found(db.paymentOutsideBankRequest.count({ where }), take, (n) => db.paymentOutsideBankRequest.findMany({ where, orderBy: { requestedAt: "desc" }, take: n }), (r) => item(r.id, q.href, r.requestedAt, r.requestedBy));
+  },
+
   // inputs.ts, approveOvertime / approveDeduction / approveOtherEarning / approveArrears: not what you entered, unless you are the only person who could approve it
   async OVERTIME(ctx, take, q) {
     const where = { organizationId: ctx.orgId, status: "PENDING" as const, ...(await notEnteredByMeNamed(ctx, "payroll.inputs.approve", "createdByUserId", "createdBy")) };

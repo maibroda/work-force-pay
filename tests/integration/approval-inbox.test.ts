@@ -80,6 +80,23 @@ const CASES: Case[] = [
       return db.reconciliationWaiver.create({ data: { organizationId: w.orgId, runId: run.id, status: "REQUESTED", ...loose(m), reason: "Bank statement not yet in", payslipTotal: 1, differenceTotal: 0, materialityThreshold: 1, unexplained: 0 } });
     },
   },
+  {
+    key: "PAID_OUTSIDE_BANK",
+    separated: true,
+    raise: async (w, m) => {
+      const run = await db.payrollRun.create({ data: { organizationId: w.orgId, periodId: w.period.id, runNumber: 11, status: "LOCKED" } });
+      const record = await db.payrollRecord.create({
+        data: {
+          organizationId: w.orgId, runId: run.id, employeeId: w.employee.id, employeeNumber: w.employee.employeeNumber, employeeName: "Invented Person", categoryName: "Security Guard",
+          basisDays: 30, daysWorked: 30, monthlyGross: 987654, earnedGross: 987654, totalEarnings: 987654, pensionBase: 0, employeePension: 0, employerPension: 0,
+          taxableIncome: 987654, paye: 0, totalDeductions: 0, netPay: 987654, employerCost: 987654, taxRuleVersion: "test", lines: [], locations: [],
+        },
+      });
+      const batch = await db.paymentBatch.create({ data: { organizationId: w.orgId, runId: run.id, batchNumber: `B${uid()}`, bankName: "Test Bank", totalAmount: 987654, count: 1, createdBy: m.name } });
+      const txn = await db.paymentTransaction.create({ data: { organizationId: w.orgId, batchId: batch.id, recordId: record.id, employeeId: w.employee.id, amount: 987654, status: "REJECTED" } });
+      return db.paymentOutsideBankRequest.create({ data: { organizationId: w.orgId, transactionId: txn.id, reference: `CHQ-${uid()}`, reason: "Paid by cheque", requestedBy: m.name, requestedByUserId: m.userId } });
+    },
+  },
   { key: "OVERTIME", separated: true, raise: (w, m) => db.overtime.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, clientId: w.client.id, contractId: w.contract.id, beatId: w.beat.id, periodId: w.period.id, date: day("2079-03-04"), hours: 3, amount: 987654, createdBy: m.name, createdByUserId: m.userId } }) },
   { key: "DEDUCTIONS", separated: true, raise: (w, m) => db.deduction.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, deductionType: "PENALTY", amount: 987654, periodId: w.period.id, reason: "Test", authorityReference: "REF-1", requestedBy: m.name, requestedByUserId: m.userId } }) },
   { key: "OTHER_EARNINGS", separated: true, raise: (w, m) => db.otherEarning.create({ data: { organizationId: w.orgId, employeeId: w.employee.id, periodId: w.period.id, name: "Allowance", amount: 987654, reason: "Test", createdBy: m.name, createdByUserId: m.userId } }) },

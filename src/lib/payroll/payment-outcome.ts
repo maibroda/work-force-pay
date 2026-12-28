@@ -29,6 +29,9 @@ export function batchStateOf(states: readonly TransactionState[]): BatchState {
   return "FAILED";
 }
 
+/** Whether a payment may be recorded as paid outside the bank (cheque, cash, a separate transfer): only a rejected one, and only through its own two-person step. */
+export const paidOutsideAllowed = (from: TransactionState): boolean => from === "REJECTED";
+
 /** Whether a payment may be tried again AS IT WAS: only a failed one. */
 export const canRetry = (s: TransactionState): boolean => s === "FAILED";
 

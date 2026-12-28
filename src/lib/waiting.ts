@@ -40,6 +40,7 @@ const DEFS = {
 
   PAYROLL_RUNS: ["Payroll", "Payroll approval required", "/payroll/runs", "payroll.view", "payroll.approve", "payroll", "payrolls", APPROVAL],
   RECON_WAIVERS: ["Payroll", "Reconciliation waiver approval required", "/payroll/runs", "payroll.view", "reconciliation.waiver", "reconciliation waiver", "reconciliation waivers"],
+  PAID_OUTSIDE_BANK: ["Payroll", "Payment made outside the bank to approve", "/payments/transactions", "payroll.view", "payroll.approve", "payment made outside the bank", "payments made outside the bank", APPROVAL],
   OVERTIME: ["Payroll", "Overtime approval required", "/payroll/overtime", "payroll.view", "payroll.inputs.approve", "overtime entry", "overtime entries", APPROVAL],
   DEDUCTIONS: ["Payroll", "Deduction approval required", "/payroll/deductions", "payroll.view", "payroll.inputs.approve", "deduction", "deductions", APPROVAL],
   OTHER_EARNINGS: ["Payroll", "Earning approval required", "/payroll/earnings", "payroll.view", "payroll.inputs.approve", "other earning", "other earnings", APPROVAL],
