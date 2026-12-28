@@ -5,8 +5,12 @@ vi.mock("@/lib/email", () => ({ sendEmail: vi.fn(async () => undefined) }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 const sess = vi.hoisted(() => ({ ctx: null as unknown }));
-vi.mock("@/lib/auth/session", async (orig) => ({ ...(await orig<typeof import("@/lib/auth/session")>()), requireAction: async () => sess.ctx }));
+vi.mock("@/lib/auth/session", async (orig) => ({ ...(await orig<typeof import("@/lib/auth/session")>()), requireAction: async () => sess.ctx, requirePage: async () => sess.ctx }));
+// for the one screen rendered here
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {}, push() {}, replace() {} }), usePathname: () => "/payments/transactions", useSearchParams: () => new URLSearchParams() }));
 
+import { renderToStaticMarkup } from "react-dom/server";
+import TransactionsPage from "@/app/(app)/payments/transactions/page";
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
 import { approveRun, lockRun, reviewRun, submitForApproval } from "@/server/services/payroll";
@@ -720,6 +724,19 @@ describe("a rejected payment paid outside the bank", () => {
     const live = (await w.requests()).at(-1)!;
     expect(await approvePaidOutsideBankAction(live.id)).toMatchObject({ ok: true });
     expect((await w.payment()).status).toBe("PAID");
+  }, 120_000);
+
+  it("is labelled on the payments screen once approved, for anyone who may see the payments, and only then", async () => {
+    const w = await rejected();
+    const auditor = w.t.ctx("AUDITOR", null, 7); // sees the payments, can act on none: the words appear only as the label
+    const labels = async () => {
+      sess.ctx = auditor;
+      return renderToStaticMarkup(await TransactionsPage({ searchParams: Promise.resolve({}) })).split("Paid outside the bank").length - 1;
+    };
+    const r = await w.ask();
+    expect(await labels()).toBe(0); // asked for is not paid
+    await approvePaidOutsideBank(w.certifier, r.id);
+    expect(await labels()).toBe(1); // the other payment, paid through the bank, carries none
   }, 120_000);
 
   it("never appears in a bank file, waiting or approved", async () => {
