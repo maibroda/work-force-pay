@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch demo-single-payment (not yet merged, NO migration): a demo company records no payment as paid
+## Branch leaver-rejected-payment (not yet merged, NO migration): a leaver's rejected payment can be paid again
+
+**What changed for you.** The bank details of a person who has left can now be corrected while a payment of theirs stands rejected and unpaid, so **Pay again** works for final pay. Only someone who manages employees can ask, a second person approves, and nothing else about a leaver can be changed. A request the person made before leaving is still refused.
+
+## Merged in #461 (branch demo-single-payment, NO migration): a demo company records no payment as paid
 
 **What changed for you.** A demo company already could not **Mark paid**. It now cannot record one payment as paid either, with **Paid late** or a statement line. FAILED and REJECTED can still be practised.
 

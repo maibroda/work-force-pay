@@ -31,6 +31,15 @@ import { todayUtc } from "./hr-policy";
 
 const GONE = ["EXITED", "TERMINATED", "RESIGNED"];
 
+/**
+ * The one change still open for a person who has left (docs/plans/leaver-rejected-payment.md, founder 2026-12-28): their BANK details, only while a payment of theirs stands rejected and not
+ * paid again, and only where whoever asked manages employees and is not the person themself. Checked when the change is asked for and again when it is approved.
+ */
+async function leaverMayCorrectBank(orgId: string, employeeId: string, kind: ChangeKindName, requester: { role: Ctx["role"]; employeeId?: string | null } | null): Promise<boolean> {
+  if (kind !== "BANK" || !requester || requester.employeeId === employeeId || !can(requester.role, "employee.manage")) return false;
+  return (await db.paymentTransaction.count({ where: { organizationId: orgId, employeeId, status: "REJECTED", retries: { none: {} } } })) > 0;
+}
+
 const opt = z
   .string()
   .trim()
@@ -71,7 +80,8 @@ export async function requestChange(ctx: Ctx, employeeId: string, kind: ChangeKi
 /** Records a change request without checking who may ask: the caller does (staff, the employee themselves, or the client's HR contact in the portal). */
 export async function requestChangeCore(ctx: Ctx, employeeId: string, kind: ChangeKindName, raw: Record<string, unknown>, reason: string) {
   const emp = await loadEmployee(ctx, employeeId);
-  if (GONE.includes(emp.status)) throw new BusinessError("This employee has left — their details can no longer be changed.");
+  if (GONE.includes(emp.status) && !(await leaverMayCorrectBank(ctx.orgId, employeeId, kind, ctx)))
+    throw new BusinessError("This employee has left — their details can no longer be changed.");
   if (!reason || reason.trim().length < 5) throw new BusinessError("Say why the details are changing (at least a few words).");
   const fields = KIND_FIELDS[kind];
   const parsed = SCHEMAS[kind].parse(Object.fromEntries(fields.map((f) => [f, raw[f]]))) as Record<string, unknown>;
@@ -134,7 +144,11 @@ export async function approveChange(ctx: Ctx, id: string, note?: string) {
   const kind = r.kind as ChangeKindName;
   const fields = KIND_FIELDS[kind];
   const proposed = r.proposed as Record<string, unknown>;
-  if (GONE.includes(r.employee.status)) throw new BusinessError("This employee has left — reject this request.");
+  if (GONE.includes(r.employee.status)) {
+    // the requester is judged by their sign-in as it is now: a request the person made before leaving stays refused
+    const requester = r.requestedByUserId ? await db.user.findFirst({ where: { id: r.requestedByUserId }, select: { role: true, employeeId: true } }) : null;
+    if (!(await leaverMayCorrectBank(ctx.orgId, r.employeeId, kind, requester))) throw new BusinessError("This employee has left — reject this request.");
+  }
   if (!sameValues(snapshot(r.employee as never, kind), r.previous as Record<string, unknown>, fields))
     throw new BusinessError("The employee's details have changed since this was requested — reject it and ask for a fresh request.");
   const clash = await conflictFor(ctx.orgId, r.employeeId, kind, proposed);

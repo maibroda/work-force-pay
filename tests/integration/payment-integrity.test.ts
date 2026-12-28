@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createEmployee } from "@/server/services/employees";
-import { approveChange, requestChange } from "@/server/services/change-requests";
+import type { Ctx } from "@/lib/auth/context";
+import { approveChange, requestChange, requestChangeCore } from "@/server/services/change-requests";
 import { approveRun, lockRun, submitForApproval } from "@/server/services/payroll";
 import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
 import { applyOutcome, listPaymentExceptions, payAgainOptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
@@ -580,6 +581,74 @@ describe("a payment the bank rejected can be paid again once the bank details ar
     return { ...w, employee, batch, first, request, approve, corrected };
   }
   const paymentsOf = (w: { run: { id: string } }) => db.paymentTransaction.count({ where: { batch: { runId: w.run.id } } });
+
+  // docs/plans/leaver-rejected-payment.md
+  const leave = (id: string) => db.employee.update({ where: { id }, data: { status: "RESIGNED" } });
+  const signIn = async (c: Ctx) => {
+    await db.user.create({ data: { id: c.userId, organizationId: c.orgId, email: c.email, name: c.name, passwordHash: "not-a-password", role: c.role, employeeId: c.employeeId } });
+    return c;
+  };
+
+  it("can be, for a person who has left since", async () => {
+    const w = await rejected();
+    await leave(w.employee.id);
+    await w.approve((await w.request(await signIn(w.t.ctx("HR_ADMIN", null, 2)))).id);
+    const again = await retryPayment(w.other, w.first.id);
+    expect(again).toMatchObject({ retryOfId: w.first.id, accountNumber: CORRECTED.accountNumber });
+    // and on to the end: released, the payroll reads Paid and ties out
+    await markBatchPaid(w.releaser, again.batchId);
+    expect((await w.row()).status).toBe("PAID");
+    await recordTieOut(w.other, w.run.id);
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 120_000);
+
+  it("may be asked for a leaver only by someone who manages employees, not the leaver or the client's HR contact", async () => {
+    const w = await rejected();
+    await leave(w.employee.id);
+    const themself = w.t.ctx("EMPLOYEE", w.employee.id, 1);
+    await expect(w.request(themself)).rejects.toThrow(/has left/i);
+    const clientHr = w.t.ctx("CLIENT_HR", null, 1);
+    await expect(requestChangeCore(clientHr, w.employee.id, "BANK", CORRECTED, "Asked by the client")).rejects.toThrow(/has left/i);
+  }, 120_000);
+
+  it("does not approve, for a leaver, a request the person made while still employed", async () => {
+    const w = await rejected();
+    const themself = await signIn(w.t.ctx("EMPLOYEE", w.employee.id, 1));
+    const asked = await w.request(themself);
+    await leave(w.employee.id);
+    await expect(w.approve(asked.id)).rejects.toThrow(/has left/i);
+  }, 120_000);
+
+  it("does not approve once the leaver has been paid again", async () => {
+    const w = await rejected();
+    const staff = await signIn(w.t.ctx("HR_ADMIN", null, 2));
+    await w.corrected();
+    const second = await requestChange(staff, w.employee.id, "BANK", { ...CORRECTED, accountNumber: "0999000333" }, "A further correction");
+    await retryPayment(w.other, w.first.id);
+    await leave(w.employee.id);
+    await expect(w.approve(second.id)).rejects.toThrow(/has left/i);
+  }, 120_000);
+
+  it("changes nothing else for a person who has left", async () => {
+    const w = await rejected();
+    await leave(w.employee.id);
+    await expect(requestChange(w.t.ctx("HR_ADMIN", null, 2), w.employee.id, "TAX", { taxId: "TAX-LEFT-1", annualRent: 0 }, "Asked after leaving")).rejects.toThrow(/has left/i);
+  }, 120_000);
+
+  it("keeps bank details closed for a leaver with no rejected payment", async () => {
+    const w = await rejected();
+    const [, other] = w.employees;
+    await leave(other.id);
+    await expect(requestChange(w.t.ctx("HR_ADMIN", null, 2), other.id, "BANK", CORRECTED, "Asked after leaving")).rejects.toThrow(/has left/i);
+  }, 120_000);
+
+  it("closes them again once the leaver has been paid again", async () => {
+    const w = await rejected();
+    await w.corrected();
+    await retryPayment(w.other, w.first.id);
+    await leave(w.employee.id);
+    await expect(requestChange(w.t.ctx("HR_ADMIN", null, 2), w.employee.id, "BANK", { ...CORRECTED, accountNumber: "0999000333" }, "Asked after leaving")).rejects.toThrow(/has left/i);
+  }, 120_000);
 
   it("makes a new payment of the same amount to the corrected account, and leaves the rejected one as it was", async () => {
     const w = await rejected();
