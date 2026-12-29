@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch manual-statutory-rules (not yet merged, NO migration): manual chapter on statutory rules
+
+A draft chapter, **Statutory rules and their review**, is added to the user manual. It waits for the founder's review.
+
 ## Branch unverified-rules (not yet merged, NO migration): rules awaiting review are labelled, and a new rule cannot be dated into an approved month
 
 **What changed for you.** Each PAYE, pension, employer contribution and minimum wage rule version now reads **Verified** (HR and Finance have signed exactly what it holds) or **Awaiting Professional Review**. The NHF rate reads Awaiting Professional Review. The label blocks nothing.
