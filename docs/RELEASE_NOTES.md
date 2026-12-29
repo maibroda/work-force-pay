@@ -2,7 +2,15 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch next-security-update (not yet merged, NO migration): security updates to the web framework
+## Branch returned-payment (not yet merged, ONE migration: 20270305090000_payment_returned): a salary the bank sends back
+
+**What changed for you.** On Payment transactions, a paid salary now has **Sent back by the bank**. You give the bank's reference for the return and why. The payment reads **Returned**, the salary is owed again, and the payroll cannot be tied out until it is paid. It is paid again to bank details corrected through an approved change, or recorded as paid by cheque or cash with two people. Whoever released the batch cannot record the return, and whoever records it cannot pay it again.
+
+**What does not change.** Nothing is posted to the ledger, and payslips, PAYE, pension and remittances stay as they were; the accounting treatment waits for Finance advice. A bank statement upload does not record a return. It is refused on an archived payroll until the accounting period is reopened.
+
+**Before using it** the database change has to be applied, together with the code. It can be reversed only while no payment has been returned. Plan: `docs/plans/returned-salary-payment.md`.
+
+## Merged in #467 (branch next-security-update, NO migration): security updates to the web framework
 
 **What changed for you.** Nothing on screen. Next.js goes from 15.5.25 to 15.5.31, and the image library it uses (sharp) from 0.35.4 to 0.35.6, to take in published security fixes. A site already running keeps the old version until it is redeployed.
 

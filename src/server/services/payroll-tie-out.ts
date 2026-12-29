@@ -136,7 +136,7 @@ export async function tieOutPaymentProblem(orgId: string, runId: string, client:
   if (!(await canMarkBatchesPaid(orgId, client))) return null;
   const unpaid = await client.paymentTransaction.count({ where: { organizationId: orgId, batch: { runId }, retries: { none: {} }, status: { not: "PAID" } } });
   if (!unpaid) return null;
-  return `${unpaid} payment${unpaid === 1 ? " of this payroll is" : "s of this payroll are"} not marked paid (outstanding, failed or rejected). A payroll is tied out only once every payment is paid.`;
+  return `${unpaid} payment${unpaid === 1 ? " of this payroll is" : "s of this payroll are"} not marked paid (outstanding, failed, rejected or returned). A payroll is tied out only once every payment is paid.`;
 }
 
 /**

@@ -7,8 +7,10 @@ import { approveRun, lockRun, submitForApproval } from "@/server/services/payrol
 import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
 import { applyOutcome, listPaymentExceptions, payAgainOptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
 import { exportPaymentFile, paymentFilePreview } from "@/server/services/payment-file";
-import { recordTieOut } from "@/server/services/payroll-tie-out";
+import { paymentStateOfRun, recordTieOut } from "@/server/services/payroll-tie-out";
+import { approvePaidOutsideBank, requestPaidOutsideBank } from "@/server/services/paid-outside-bank";
 import { isolatedOrg } from "../helpers";
+import type { PaymentOutcome } from "@/lib/payroll/payment-outcome";
 
 /**
  * Payroll controls P5 (docs/plans/payroll-payment-integrity-p5.md): money goes out only for the payroll that was approved; duplicates and missing bank details hold the
@@ -743,5 +745,122 @@ describe("a payment the bank rejected can be paid again once the bank details ar
     expect((await payAgainOptions(w.other, [w.first.id]))[w.first.id]).toEqual({ accountLast4: "0111" });
     await retryPayment(w.other, w.first.id);
     expect(await payAgainOptions(w.other, [w.first.id])).toEqual({});
+  }, 120_000);
+});
+
+// docs/plans/returned-salary-payment.md
+describe("a salary the bank sends back after it was paid", () => {
+  const RETURN = { reason: "Bank sent the salary back: account closed", evidence: "RTN-2026-0001" };
+  const CORRECTED = { bankName: "Access Bank", accountNumber: "0999000111", accountName: "STAFF NO ONE" };
+  // "RETURNED" is not one of the outcomes yet; the cast goes when it is
+  const giveBack = (by: Ctx, id: string, details = RETURN) => recordPaymentOutcome(by, id, "RETURNED" as PaymentOutcome, details);
+
+  async function paidInFull() {
+    const w = await world([{ bank: "GTBank" }, { bank: "GTBank", account: "0123456711" }]);
+    const [employee] = w.employees;
+    await db.employee.update({ where: { id: employee.id }, data: { bankName: "GTBank", accountNumber: "0123456700", accountName: "STAFF NO1" } });
+    const [batch] = await released(w);
+    await markBatchPaid(w.releaser, batch.id);
+    const [first, second] = await txns(w);
+    const payment = () => db.paymentTransaction.findUniqueOrThrow({ where: { id: first.id } });
+    const correct = async (by = w.t.ctx("HR_ADMIN", null, 2)) => {
+      const asked = await requestChange(by, employee.id, "BANK", CORRECTED, "The bank sent the salary back");
+      await approveChange(w.t.ctx("HR_ADMIN", null, 3), asked.id);
+    };
+    const payer = w.t.ctx("FINANCE", null, 6);
+    return { ...w, employee, batch, first, second, payment, correct, payer };
+  }
+
+  it("is recorded against the payment, keeping what was sent and its first reference, and posts nothing to the ledger", async () => {
+    const w = await paidInFull();
+    const before = await w.payment();
+    const journals = () => db.journalEntry.count({ where: { organizationId: w.t.org.id } });
+    const posted = await journals();
+    await giveBack(w.other, w.first.id);
+    const after = await w.payment();
+    expect(after.status).toBe("RETURNED");
+    expect(after.bankReference).toBe(before.bankReference);
+    expect([after.accountNumber, String(after.amount)]).toEqual([before.accountNumber, String(before.amount)]);
+    const event = await db.paymentOutcomeEvent.findFirstOrThrow({ where: { transactionId: w.first.id, outcome: "RETURNED" } });
+    expect(event).toMatchObject({ source: "MANUAL", evidence: RETURN.evidence, byUserId: w.other.userId });
+    expect((await db.paymentBatch.findUniqueOrThrow({ where: { id: w.batch.id } })).status).toBe("FAILED");
+    expect(await journals()).toBe(posted);
+  }, 120_000);
+
+  it("leaves the salary owed: the payroll cannot be tied out until it is paid again", async () => {
+    const w = await paidInFull();
+    await giveBack(w.other, w.first.id);
+    await expect(recordTieOut(w.other, w.run.id)).rejects.toThrow(/not marked paid/i);
+    // the payment reads as failed, so a period close would leave this payroll unarchived, and the bank file does not list it again
+    expect(await paymentStateOfRun(w.t.org.id, w.run.id)).toBe("FAILED");
+    expect((await paymentFilePreview(w.releaser, w.run.id)).notListed).toMatchObject({ returned: 1 });
+  }, 120_000);
+
+  it("needs a bank reference of its own, and someone other than the person who released the batch", async () => {
+    const w = await paidInFull();
+    await expect(giveBack(w.other, w.first.id, { ...RETURN, evidence: "" })).rejects.toThrow(/reference/i);
+    await expect(giveBack(w.other, w.first.id, { ...RETURN, evidence: w.second.bankReference ?? "" })).rejects.toThrow(/already used/i);
+    await expect(giveBack(w.releaser, w.first.id)).rejects.toThrow(/released this batch/i);
+    expect((await w.payment()).status).toBe("PAID");
+  }, 120_000);
+
+  it("can be recorded only for a paid payment, and only once", async () => {
+    const waiting = await world();
+    await released(waiting);
+    const [pending] = await txns(waiting);
+    await expect(giveBack(waiting.other, pending.id)).rejects.toThrow(/cannot be given the outcome/i);
+    const w = await paidInFull();
+    await giveBack(w.other, w.first.id);
+    await expect(giveBack(w.other, w.first.id, { ...RETURN, evidence: "RTN-2026-0002" })).rejects.toThrow(/cannot be given the outcome/i);
+  }, 120_000);
+
+  it("is paid again only to corrected, approved details, and not by the person who recorded the return", async () => {
+    const w = await paidInFull();
+    await giveBack(w.other, w.first.id);
+    await expect(retryPayment(w.payer, w.first.id)).rejects.toThrow(/corrected bank details/i);
+    await w.correct();
+    await expect(retryPayment(w.other, w.first.id)).rejects.toThrow(/recorded the return/i);
+    const again = await retryPayment(w.payer, w.first.id);
+    expect(again).toMatchObject({ retryOfId: w.first.id, accountNumber: CORRECTED.accountNumber });
+    expect((await w.payment()).status).toBe("RETURNED");
+    await markBatchPaid(w.releaser, again.batchId);
+    await recordTieOut(w.other, w.run.id);
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 120_000);
+
+  it("can be recorded after the payroll was tied out, without moving the payroll back a step", async () => {
+    const w = await paidInFull();
+    await recordTieOut(w.other, w.run.id);
+    await giveBack(w.other, w.first.id);
+    expect((await w.payment()).status).toBe("RETURNED");
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 120_000);
+
+  it("is refused once a period close has archived the payroll", async () => {
+    const w = await paidInFull();
+    await recordTieOut(w.other, w.run.id);
+    await db.payrollRun.update({ where: { id: w.run.id }, data: { status: "ARCHIVED", archivedAt: new Date(), archivedBy: "Close", archivedByUserId: w.other.userId, archivedPeriodId: "closed-period" } });
+    await expect(giveBack(w.other, w.first.id)).rejects.toThrow(/archived/i);
+    expect((await w.payment()).status).toBe("PAID");
+  }, 120_000);
+
+  it("can be settled by cheque or cash, asked by one person and approved by another", async () => {
+    const w = await paidInFull();
+    await giveBack(w.other, w.first.id);
+    const asked = await requestPaidOutsideBank(w.payer, w.first.id, { reference: "CHQ-77", reason: "Paid by cheque after the bank sent it back" });
+    await approvePaidOutsideBank(w.other, asked.id);
+    expect((await w.payment()).status).toBe("PAID");
+    await recordTieOut(w.other, w.run.id);
+    expect((await w.row()).status).toBe("RECONCILED");
+  }, 120_000);
+
+  it("lets a person who has left since have their bank details corrected, and be paid again", async () => {
+    const w = await paidInFull();
+    await giveBack(w.other, w.first.id);
+    await db.employee.update({ where: { id: w.employee.id }, data: { status: "RESIGNED" } });
+    const staff = w.t.ctx("HR_ADMIN", null, 2);
+    await db.user.create({ data: { id: staff.userId, organizationId: staff.orgId, email: staff.email, name: staff.name, passwordHash: "not-a-password", role: staff.role } });
+    await w.correct(staff);
+    expect(await retryPayment(w.payer, w.first.id)).toMatchObject({ accountNumber: CORRECTED.accountNumber });
   }, 120_000);
 });
