@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch reset-safety-check (not yet merged, NO migration): nothing is erased without confirming which database
+## Branch next-security-update (not yet merged, NO migration): security updates to the web framework
+
+**What changed for you.** Nothing on screen. Next.js goes from 15.5.25 to 15.5.31, and the image library it uses (sharp) from 0.35.4 to 0.35.6, to take in published security fixes. A site already running keeps the old version until it is redeployed.
+
+## Merged in #466 (branch reset-safety-check, NO migration): nothing is erased without confirming which database
 
 **What changed for you.** Nothing on screen. `npm run db:reset` now checks the database before it erases anything; before, it asked nothing. For a database that is not on your computer, the confirmation for a reset or for loading demo data is now `user@host/database`, not only its name, because hosted databases often share a name. On your own computer nothing changes.
 
