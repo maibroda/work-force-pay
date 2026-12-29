@@ -5,7 +5,7 @@ import { loadChapters } from "@/lib/help/chapters";
 import { chaptersForRole, chaptersForYou } from "@/lib/help/access";
 import { listDownloads } from "@/lib/help/downloads";
 import { AUDIENCE_LABELS, audiencesFor } from "@/lib/help/audiences";
-import { isReviewed } from "@/lib/help/chapter";
+import { listLabel } from "@/lib/help/draft-words";
 import { blocksToText, parseMarkdown } from "@/lib/help/markdown";
 import { PageHeader, Section, Empty } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
@@ -62,7 +62,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
                   <Link href={`/help/${c.slug}`} className="font-medium text-primary underline">
                     {c.title}
                   </Link>
-                  {!isReviewed(c) && <Badge>Draft</Badge>}
+                  {listLabel(c) && <Badge>{listLabel(c)}</Badge>}
                 </div>
                 <p className="mt-0.5 text-sm text-muted-foreground">{c.summary}</p>
               </li>

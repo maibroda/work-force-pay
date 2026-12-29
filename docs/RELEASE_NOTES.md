@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch returned-payment (not yet merged, ONE migration: 20270305090000_payment_returned): a salary the bank sends back
+## Branch manual-approval-statuses (not yet merged, NO migration): approval statuses for the user manual
+
+**What changed for you.** A manual chapter can now be **Draft**, **Under review**, **Approved** or **Published**, with a version, who approved it, when, and a history of the changes. The page, PDF and Word file say where it stands. No chapter's status changed: all are still drafts.
+
+## Merged in #468 (branch returned-payment, ONE migration: 20270305090000_payment_returned): a salary the bank sends back
 
 **What changed for you.** On Payment transactions, a paid salary now has **Sent back by the bank**. You give the bank's reference for the return and why. The payment reads **Returned**, the salary is owed again, and the payroll cannot be tied out until it is paid. It is paid again to bank details corrected through an approved change, or recorded as paid by cheque or cash with two people. Whoever released the batch cannot record the return, and whoever records it cannot pay it again.
 

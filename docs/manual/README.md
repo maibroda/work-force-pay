@@ -20,15 +20,26 @@ summary: One sentence for the list.
 audiences: [all]
 order: 10
 journey: payroll        (optional)
-status: draft           (draft or reviewed)
-reviewedBy: Name        (required when reviewed)
-reviewedOn: 2026-12-20  (required when reviewed)
+status: draft           (draft, under_review, approved or published)
+version: 1.0            (required when approved or published)
+reviewedBy: Name        (required when approved or published: who approved it)
+reviewedOn: 2026-12-20  (required when approved or published)
+history: 2026-12-20 | 1.0 | approved | Name   (one line for each change, oldest first)
 ---
 ```
 
 `audiences` is `[all]` (every signed-in person, a client's people included) or one or more of: `payroll_officer`, `payroll_checker`, `approver`, `operations`, `client`, `auditor`, `platform_admin`, `administration`. A client's own people can open only chapters that name `all` or `client`; staff can open every chapter that is not for the client alone.
 
-**Only the founder marks a chapter reviewed.** Until its header names who reviewed it and when, the page, the PDF and the Word file show "Draft, not yet reviewed".
+**Only the founder marks a chapter approved or published.** Until then the page, the PDF and the Word file show "Draft, not yet reviewed" or "Under review, not yet approved".
+
+| Status | Meaning | What the reader sees |
+| --- | --- | --- |
+| `draft` | Being written | "Draft, not yet reviewed." |
+| `under_review` | Ready for the founder to check | "Under review, not yet approved." |
+| `approved` | The founder has checked this version | Who approved it, when, and the version |
+| `published` | The approved version released to users | "Published", the version, and who approved it |
+
+Every status is still shown to the readers named in `audiences`; the status changes the label, not who can read. Changing an approved chapter means giving it a new version and going back to `draft` or `under_review`. The `history` lines are never edited or removed; git keeps the record of who changed the file. The older word `reviewed` still reads as approved.
 
 ## Rules every chapter must keep (a test fails the build if one is broken)
 

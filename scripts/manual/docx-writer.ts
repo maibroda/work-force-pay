@@ -24,10 +24,10 @@ import {
   WidthType,
   type ParagraphChild,
 } from "docx";
-import { isReviewed, type Chapter } from "../../src/lib/help/chapter";
+import type { Chapter } from "../../src/lib/help/chapter";
 import { parseMarkdown, type Block, type Inline } from "../../src/lib/help/markdown";
 import { forPrint, readPicture, type Book, type BuildInfo } from "./book";
-import { DRAFT_TEXT, DRAFT_TITLE, reviewedLine } from "../../src/lib/help/draft-words";
+import { bandWords } from "../../src/lib/help/draft-words";
 
 /** A4 with one-inch margins: the text is 9026 twentieths of a point wide, about 600 screen pixels. */
 const TEXT_TWIPS = 9026;
@@ -163,10 +163,11 @@ function body(state: State, blocks: Block[], place: Place = {}): (Paragraph | Ta
 }
 
 function status(chapter: Chapter): Paragraph {
-  if (isReviewed(chapter)) return new Paragraph({ children: [new TextRun({ text: reviewedLine(chapter), size: 18, color: "4B5563" })], spacing: { after: 160 } });
+  const words = bandWords(chapter);
+  if (words.approved) return new Paragraph({ children: [new TextRun({ text: words.text, size: 18, color: "4B5563" })], spacing: { after: 160 } });
   const edge = { style: BorderStyle.SINGLE, size: 6, color: "FCD34D", space: 4 } as const;
   return new Paragraph({
-    children: [new TextRun({ text: DRAFT_TITLE, bold: true }), new TextRun({ text: ` ${DRAFT_TEXT}` })],
+    children: [new TextRun({ text: words.title, bold: true }), new TextRun({ text: ` ${words.text}` })],
     border: { top: edge, bottom: edge, left: edge, right: edge },
     shading: { type: ShadingType.CLEAR, color: "auto", fill: "FFFBEB" },
     spacing: { before: 200, after: 200 },
