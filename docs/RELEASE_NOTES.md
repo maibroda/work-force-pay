@@ -2,7 +2,13 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch manual-approval-statuses (not yet merged, NO migration): approval statuses for the user manual
+## Branch unverified-rules (not yet merged, NO migration): rules awaiting review are labelled, and a new rule cannot be dated into an approved month
+
+**What changed for you.** Each PAYE, pension, employer contribution and minimum wage rule version now reads **Verified** (HR and Finance have signed exactly what it holds) or **Awaiting Professional Review**. The NHF rate reads Awaiting Professional Review. The label blocks nothing.
+
+A new rule version, typed in or published by the bureau, is now refused if its start date reaches a month whose payroll is approved or locked. Start it in the first open month and deal with any difference as a separate adjustment. A company’s first version of a rule is not refused.
+
+## Merged in #469 (branch manual-approval-statuses, NO migration): approval statuses for the user manual
 
 **What changed for you.** A manual chapter can now be **Draft**, **Under review**, **Approved** or **Published**, with a version, who approved it, when, and a history of the changes. The page, PDF and Word file say where it stands. No chapter's status changed: all are still drafts.
 

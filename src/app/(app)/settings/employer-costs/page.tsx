@@ -9,11 +9,14 @@ import { SmartForm } from "@/components/smart-form";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createEmployerCostRuleAction } from "@/app/actions/payroll";
+import { ReviewBadge } from "@/components/review-badge";
+import { ruleReviewStatuses } from "@/server/services/statutory-verification";
 
 export default async function EmployerCostRulesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const ctx = await requirePage("payroll.view");
   const sp = await searchParams;
   const rules = await listEmployerCostRules(ctx);
+  const review = new Map((await ruleReviewStatuses(ctx)).map((s) => [s.id, s]));
   const start = startParam(sp.start);
   const end = startParam(sp.end);
   const r = (start ? nearestVersion(rules, new Date(`${start}T00:00:00Z`)) : null) ?? rules[0];
@@ -37,6 +40,7 @@ export default async function EmployerCostRulesPage({ searchParams }: { searchPa
               <TH className="text-right">Leave Reliever</TH>
               <TH className="text-right">Outsourcing Leave Allow.</TH>
               <TH>Effective</TH>
+              <TH>Review</TH>
             </TR>
           </THead>
           <TBody>
@@ -54,6 +58,9 @@ export default async function EmployerCostRulesPage({ searchParams }: { searchPa
                 <TD>
                   {fmtDate(x.effectiveFrom)} →{" "}
                   {x.effectiveTo ? fmtDate(x.effectiveTo) : <Badge tone="green">current</Badge>}
+                </TD>
+                <TD>
+                  <ReviewBadge status={review.get(x.id)} />
                 </TD>
               </TR>
             ))}

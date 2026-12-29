@@ -111,6 +111,47 @@ export async function enforceVerifiedRules(ctx: Ctx, date: Date, step: Verificat
   );
 }
 
+export interface RuleReviewStatus {
+  kind: RuleKind | "NHF_RATE";
+  id: string;
+  version: string;
+  verified: boolean;
+  label: "Verified" | "Awaiting Professional Review";
+  signedBy: RuleVerdict["signedBy"];
+}
+
+/**
+ * Where every rule version of this company stands (docs/plans/unverified-rule-label.md, part 1): Verified when HR and Finance have signed exactly what it holds, by the same fingerprint the
+ * payroll gate uses, otherwise Awaiting Professional Review. A label only: it stops nothing. The NHF rate sits in the payroll rule, which nothing signs yet.
+ */
+export async function ruleReviewStatuses(ctx: Ctx): Promise<RuleReviewStatus[]> {
+  assertCan(ctx, "payroll.view");
+  const organizationId = ctx.orgId;
+  const org = await db.organization.findUnique({ where: { id: organizationId }, select: { bureauOrganizationId: true, isBureau: true } });
+  const libraryOwnerId = org?.bureauOrganizationId ?? (org?.isBureau ? organizationId : null);
+  const [tax, pension, employer, minimumWage, payroll, releases] = await Promise.all([
+    db.taxRule.findMany({ where: { organizationId }, include: { bands: true, reliefs: true, exemptions: true } }),
+    db.pensionRule.findMany({ where: { organizationId } }),
+    db.employerCostRule.findMany({ where: { organizationId } }),
+    db.minimumWageRule.findMany({ where: { organizationId }, include: { stateAmounts: true } }),
+    db.payrollRule.findMany({ where: { organizationId }, select: { id: true, version: true } }),
+    libraryOwnerId ? db.ruleRelease.findMany({ where: { bureauOrganizationId: libraryOwnerId }, include: { verifications: true } }) : Promise.resolve([]),
+  ]);
+  const facts = releaseFactsOf(releases);
+  const masters: Array<{ id: string; master: Master }> = [
+    ...tax.map((row) => ({ id: row.id, master: { kind: "TAX", row } as Master })),
+    ...pension.map((row) => ({ id: row.id, master: { kind: "PENSION", row } as Master })),
+    ...employer.map((row) => ({ id: row.id, master: { kind: "EMPLOYER_COST", row } as Master })),
+    ...minimumWage.map((row) => ({ id: row.id, master: { kind: "MINIMUM_WAGE", row } as Master })),
+  ];
+  const signable = masters.map(({ id, master }): RuleReviewStatus => {
+    const rule = { kind: master.kind, label: labelOf(master), version: master.row.version, fingerprint: fingerprintOf(master) };
+    const [verdict] = assessRules({ [master.kind]: rule }, facts, [master.kind]);
+    return { kind: master.kind, id, version: rule.version, verified: verdict.verified, label: verdict.verified ? "Verified" : "Awaiting Professional Review", signedBy: verdict.signedBy };
+  });
+  return [...signable, ...payroll.map((r): RuleReviewStatus => ({ kind: "NHF_RATE", id: r.id, version: r.version, verified: false, label: "Awaiting Professional Review", signedBy: [] }))];
+}
+
 /** What the payroll page shows for a period: whether the client is gated and which rules are verified, by whom and when. */
 export async function statutoryStatus(ctx: Ctx, periodId: string) {
   assertCan(ctx, "payroll.view");

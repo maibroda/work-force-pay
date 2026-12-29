@@ -168,6 +168,17 @@ export function fillProblem(existing: readonly Labelled[], frozen: readonly Froz
   return null;
 }
 
+/**
+ * A NEW version (or one the bureau publishes) starts on `from` and runs on: it may not reach a month whose payroll is already approved or locked, because the rules on file would then differ
+ * from those the payroll used (docs/plans/unverified-rule-label.md, part 2; the founder's decision, 2026-12-29). Names the latest such month and the first date allowed.
+ */
+export function backdateProblem(frozen: readonly FrozenPeriod[], from: Date): string | null {
+  const reached = frozen.filter((p) => day(p.end) >= day(from));
+  if (!reached.length) return null;
+  const latest = reached.reduce((a, b) => (day(a.end) >= day(b.end) ? a : b));
+  return `That start date reaches ${latest.name}, whose payroll is already approved or locked. A rule added now cannot apply to it: start the new version on ${fmtDate(plusDays(latest.end, 1))} or later.`;
+}
+
 /** The version closest to a gap, to start the new version's values from: the one that ended just before it, else the one that starts just after it. Nothing else is chosen for you. */
 export function nearestVersion<T extends { effectiveFrom: Date; effectiveTo: Date | null }>(items: readonly T[], start: Date): T | null {
   const before = items.filter((i) => i.effectiveTo !== null && day(i.effectiveTo) < day(start));

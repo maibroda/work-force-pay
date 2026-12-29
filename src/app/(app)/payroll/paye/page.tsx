@@ -5,6 +5,8 @@ import { payeSchedule, resolveRun } from "@/server/services/reports";
 import { runOptions } from "@/server/options";
 import { recordSensitiveAccess } from "@/server/services/sensitive-access";
 import { fmtDate } from "@/lib/dates";
+import { ReviewBadge } from "@/components/review-badge";
+import { ruleReviewStatuses } from "@/server/services/statutory-verification";
 import { naira, num } from "@/lib/money";
 import { groupPayeByState, STATE_NOT_RECORDED } from "@/lib/nigeria-states";
 import { PageHeader, Section, Stat, StatGrid } from "@/components/page";
@@ -27,6 +29,7 @@ export default async function PayePage({
   const rows = run ? await payeSchedule(ctx, run.id) : [];
   if (rows.length) await recordSensitiveAccess(ctx, { kind: "TAX", ref: "paye", count: rows.length });
   const current = rules.find((r) => !r.effectiveTo) ?? rules[0];
+  const review = new Map((await ruleReviewStatuses(ctx)).map((s) => [s.id, s]));
   return (
     <>
       <PageHeader
@@ -42,6 +45,11 @@ export default async function PayePage({
         Seeded with the Nigeria Tax Act 2025 schedule (effective 1 Jan 2026). Tax rules must be verified
         against applicable Nigerian law and official NRS / State IRS guidance before production use.
       </p>
+      {current && (
+        <p className="mb-2 text-sm">
+          Rule version <b>{current.version}</b>: <ReviewBadge status={review.get(current.id)} />
+        </p>
+      )}
       {current && (
         <Section
           title={`${current.name} — v${current.version}`}
