@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch manual-statutory-rules (not yet merged, NO migration): manual chapter on statutory rules
+## Branch manual-more-chapters (not yet merged, NO migration): seven draft manual chapters
+
+Draft chapters on setting up, employees, deployment and attendance, leave, accounting and reports, notifications and records, and troubleshooting. All wait for the founder's review.
+
+## Merged in #473 (branch manual-statutory-rules, NO migration): manual chapter on statutory rules
 
 A draft chapter, **Statutory rules and their review**, is added to the user manual. It waits for the founder's review.
 ## Merged in #471 (branch library-security-updates, NO migration): libraries with security notices moved to fixed releases
