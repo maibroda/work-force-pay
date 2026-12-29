@@ -4,6 +4,8 @@ import { listPensionRules } from "@/server/services/statutory";
 import { pensionSchedule, resolveRun } from "@/server/services/reports";
 import { runOptions } from "@/server/options";
 import { fmtDate } from "@/lib/dates";
+import { ReviewBadge } from "@/components/review-badge";
+import { ruleReviewStatuses } from "@/server/services/statutory-verification";
 import { naira, num, round2 } from "@/lib/money";
 import { PageHeader, Section, Stat, StatGrid } from "@/components/page";
 import { RunPicker } from "@/components/run-picker";
@@ -31,6 +33,7 @@ export default async function PensionPage({
     byPfa.set(r.pfa, c);
   }
   const rule = rules[0];
+  const review = new Map((await ruleReviewStatuses(ctx)).map((s) => [s.id, s]));
   return (
     <>
       <PageHeader
@@ -46,7 +49,7 @@ export default async function PensionPage({
         <p className="mb-4 text-sm">
           Current rule <b>{rule.version}</b> (from {fmtDate(rule.effectiveFrom)}): employee{" "}
           <b>{num(rule.employeeRate)}%</b>, employer <b>{num(rule.employerRate)}%</b> of{" "}
-          <b>{rule.pensionableCodes.join(" + ")}</b>.
+          <b>{rule.pensionableCodes.join(" + ")}</b>. <ReviewBadge status={review.get(rule.id)} />
         </p>
       )}
       <RunPicker runs={runs} runId={run?.id} />

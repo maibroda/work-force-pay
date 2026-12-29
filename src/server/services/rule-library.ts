@@ -14,6 +14,7 @@ import { checkMinimumWageRule, minimumWageFingerprint, signingProblems, type Min
 import { koboToString, toKobo } from "@/lib/money-exact";
 import { normaliseState } from "@/lib/nigeria-states";
 import { overlappingVersion } from "@/lib/paye-dates";
+import { assertNotBackdated } from "./rule-dates";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { minimumWageRuleToInput, type MinimumWageRow } from "./minimum-wage-rules";
@@ -210,6 +211,7 @@ export async function createMinimumWageRule(ctx: Ctx, raw: MinimumWageRuleInput)
     if (open.some((o) => o.effectiveFrom >= from)) throw new BusinessError("An open minimum wage rule already starts on or after this date.");
     const clash = overlappingVersion(await tx.minimumWageRule.findMany({ where: { organizationId: bureau.id, effectiveTo: { not: null } } }), from);
     if (clash) throw new BusinessError(`Minimum wage version ${clash.version} is already in force on some of the same days (${day(clash.effectiveFrom)} to ${day(clash.effectiveTo)}).`);
+    await assertNotBackdated(tx, bureau.id, from, await tx.minimumWageRule.count({ where: { organizationId: bureau.id } }));
     for (const o of open) await tx.minimumWageRule.update({ where: { id: o.id }, data: { effectiveTo: dayBefore(from) } });
     const rule = await tx.minimumWageRule.create({
       data: {
@@ -249,6 +251,7 @@ async function installInto(tx: Tx, m: Master, clientId: string): Promise<"PUBLIS
     if (open.some((o) => o.effectiveFrom >= from)) throw new BusinessError("The client already has an open PAYE rule starting on or after this date.");
     const clash = overlappingVersion(await tx.taxRule.findMany({ where: { organizationId: clientId, active: true, effectiveTo: { not: null } } }), from);
     if (clash) throw new BusinessError(`The client already has PAYE version ${clash.version} in force on some of the same days (${day(clash.effectiveFrom)} to ${day(clash.effectiveTo)}).`);
+    await assertNotBackdated(tx, clientId, from, await tx.taxRule.count({ where: { organizationId: clientId, active: true } }));
     for (const o of open) await tx.taxRule.update({ where: { id: o.id }, data: { effectiveTo: end } });
     await tx.taxRule.create({
       data: {
@@ -268,6 +271,7 @@ async function installInto(tx: Tx, m: Master, clientId: string): Promise<"PUBLIS
     if (open.some((o) => o.effectiveFrom >= from)) throw new BusinessError("The client already has an open pension rule starting on or after this date.");
     const clash = overlappingVersion(await tx.pensionRule.findMany({ where: { organizationId: clientId, effectiveTo: { not: null } } }), from);
     if (clash) throw new BusinessError(`The client already has pension version ${clash.version} in force on some of the same days (${day(clash.effectiveFrom)} to ${day(clash.effectiveTo)}).`);
+    await assertNotBackdated(tx, clientId, from, await tx.pensionRule.count({ where: { organizationId: clientId } }));
     for (const o of open) await tx.pensionRule.update({ where: { id: o.id }, data: { effectiveTo: end } });
     await tx.pensionRule.create({ data: { organizationId: clientId, version: r.version, employeeRate: r.employeeRate, employerRate: r.employerRate, pensionableCodes: r.pensionableCodes, effectiveFrom: from, effectiveTo: r.effectiveTo } });
     return "PUBLISHED";
@@ -279,6 +283,7 @@ async function installInto(tx: Tx, m: Master, clientId: string): Promise<"PUBLIS
     if (open.some((o) => o.effectiveFrom >= from)) throw new BusinessError("The client already has an open minimum wage rule starting on or after this date.");
     const clash = overlappingVersion(await tx.minimumWageRule.findMany({ where: { organizationId: clientId, effectiveTo: { not: null } } }), from);
     if (clash) throw new BusinessError(`The client already has minimum wage version ${clash.version} in force on some of the same days (${day(clash.effectiveFrom)} to ${day(clash.effectiveTo)}).`);
+    await assertNotBackdated(tx, clientId, from, await tx.minimumWageRule.count({ where: { organizationId: clientId } }));
     for (const o of open) await tx.minimumWageRule.update({ where: { id: o.id }, data: { effectiveTo: end } });
     await tx.minimumWageRule.create({
       data: {
@@ -295,6 +300,7 @@ async function installInto(tx: Tx, m: Master, clientId: string): Promise<"PUBLIS
   if (open.some((o) => o.effectiveFrom >= from)) throw new BusinessError("The client already has an open employer-contribution rule starting on or after this date.");
   const clash = overlappingVersion(await tx.employerCostRule.findMany({ where: { organizationId: clientId, effectiveTo: { not: null } } }), from);
   if (clash) throw new BusinessError(`The client already has employer-contribution version ${clash.version} in force on some of the same days (${day(clash.effectiveFrom)} to ${day(clash.effectiveTo)}).`);
+  await assertNotBackdated(tx, clientId, from, await tx.employerCostRule.count({ where: { organizationId: clientId } }));
   for (const o of open) await tx.employerCostRule.update({ where: { id: o.id }, data: { effectiveTo: end } });
   await tx.employerCostRule.create({
     data: {

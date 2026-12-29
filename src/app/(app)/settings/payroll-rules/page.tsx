@@ -8,6 +8,8 @@ import { SmartForm } from "@/components/smart-form";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createPayrollRuleAction } from "@/app/actions/payroll";
+import { ReviewBadge } from "@/components/review-badge";
+import { ruleReviewStatuses } from "@/server/services/statutory-verification";
 import { NHF_STANDARD_RATE_PCT } from "@/lib/payroll/standard-rates";
 import { nearestVersion, startParam, startingPayrollRule, type PayrollRuleFormValues } from "@/lib/payroll/setup-readiness";
 
@@ -15,6 +17,7 @@ export default async function PayrollRulesPage({ searchParams }: { searchParams:
   const ctx = await requirePage("payroll.view");
   const sp = await searchParams;
   const rules = await listPayrollRules(ctx);
+  const review = new Map((await ruleReviewStatuses(ctx)).map((s) => [s.id, s]));
   const start = startParam(sp.start);
   const end = startParam(sp.end);
   // coming from the Payroll setup card: start the new version's values from the version nearest the gap, not from the newest
@@ -82,7 +85,15 @@ export default async function PayrollRulesPage({ searchParams }: { searchParams:
                 <TD>{num(x.maxOvertimeHoursPerMonth)}</TD>
                 <TD>{num(x.maxDeductionPctOfGross)}%</TD>
                 <TD>{num(x.backOfficeChargePct)}%</TD>
-                <TD>{num(x.nhfEmployeeRatePct) > 0 ? `${num(x.nhfEmployeeRatePct)}% of basic` : <span className="text-muted-foreground text-xs">not offered</span>}</TD>
+                <TD>
+                  {num(x.nhfEmployeeRatePct) > 0 ? (
+                    <>
+                      {num(x.nhfEmployeeRatePct)}% of basic <ReviewBadge status={review.get(x.id)} />
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground text-xs">not offered</span>
+                  )}
+                </TD>
                 <TD>{num(x.minTakeHomePctOfGross) > 0 ? `${num(x.minTakeHomePctOfGross)}% of gross` : <span className="text-muted-foreground text-xs">no floor</span>}</TD>
                 <TD>{num(x.hourlyMinMonthlyPay) > 0 ? naira(x.hourlyMinMonthlyPay) : <span className="text-muted-foreground text-xs">no check</span>}</TD>
                 <TD>{num(x.hourlyLeavePct) > 0 ? `${num(x.hourlyLeavePct)}% of ${x.hourlyLeaveBasis === "BASIC" ? "the Basic part of the pay" : "all pay for hours worked"}` : <span className="text-muted-foreground text-xs">none</span>}</TD>

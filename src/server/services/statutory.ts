@@ -22,6 +22,7 @@ const ruleMissing = (code: string, what: string, fixPath: string, fixLabel: stri
   retry: false,
 });
 import { logAudit } from "./audit";
+import { assertNotBackdated, frozenPeriods } from "./rule-dates";
 import { assertNotBureauManaged } from "./rule-library";
 
 /** The tax rule version effective on a date. Stored on every payroll run and record. */
@@ -328,6 +329,7 @@ export async function createTaxRuleVersion(ctx: Ctx, raw: z.input<typeof taxRule
     const clash = overlappingVersion(closed, from);
     if (clash)
       throw new BusinessError(`This version would be in force on the same days as version ${clash.version} (${clash.effectiveFrom.toISOString().slice(0, 10)} to ${clash.effectiveTo?.toISOString().slice(0, 10)}). Choose a start date after it ends.`);
+    if (!toDate) await assertNotBackdated(tx, ctx.orgId, from, await tx.taxRule.count({ where: { organizationId: ctx.orgId, active: true } }));
     for (const r of open) {
       await tx.taxRule.update({
         where: { id: r.id },
@@ -409,6 +411,7 @@ export async function createPensionRule(ctx: Ctx, raw: z.input<typeof pensionRul
   return db.$transaction(async (tx) => {
     if (toDate) await assertFillFits(tx, ctx.orgId, (await tx.pensionRule.findMany({ where: { organizationId: ctx.orgId }, select: { version: true, effectiveFrom: true, effectiveTo: true } })).map((r) => ({ label: `pension rule version ${r.version}`, from: r.effectiveFrom, to: r.effectiveTo })), from, toDate);
     const open = toDate ? [] : await tx.pensionRule.findMany({ where: { organizationId: ctx.orgId, effectiveTo: null } });
+    if (!toDate) await assertNotBackdated(tx, ctx.orgId, from, await tx.pensionRule.count({ where: { organizationId: ctx.orgId } }));
     for (const r of open) {
       if (r.effectiveFrom >= from)
         throw new BusinessError("An open pension rule already starts on or after this date.");
@@ -445,8 +448,7 @@ export async function createPensionRule(ctx: Ctx, raw: z.input<typeof pensionRul
 
 /** A version added to fill a gap must fit entirely in uncovered dates and must not reach an approved or locked period (see fillProblem). Throws one plain sentence. */
 async function assertFillFits(tx: Tx, orgId: string, existing: Labelled[], from: Date, to: Date) {
-  const periods = await tx.payrollPeriod.findMany({ where: { organizationId: orgId, status: { in: ["APPROVED", "LOCKED", "PAID", "CLOSED"] } }, select: { name: true, startDate: true, endDate: true } });
-  const problem = fillProblem(existing, periods.map((p) => ({ name: p.name, start: p.startDate, end: p.endDate })), from, to);
+  const problem = fillProblem(existing, await frozenPeriods(tx, orgId), from, to);
   if (problem) throw new BusinessError(problem);
 }
 
@@ -506,6 +508,7 @@ export async function createPayrollRule(ctx: Ctx, raw: z.input<typeof payrollRul
       return filler;
     }
     const open = await tx.payrollRule.findMany({ where: { organizationId: ctx.orgId, effectiveTo: null } });
+    await assertNotBackdated(tx, ctx.orgId, from, await tx.payrollRule.count({ where: { organizationId: ctx.orgId } }));
     for (const r of open) {
       if (r.effectiveFrom >= from)
         throw new BusinessError("An open payroll rule already starts on or after this date.");
@@ -570,6 +573,7 @@ export async function createEmployerCostRule(ctx: Ctx, raw: z.input<typeof emplo
     const open = await tx.employerCostRule.findMany({
       where: { organizationId: ctx.orgId, effectiveTo: null },
     });
+    await assertNotBackdated(tx, ctx.orgId, from, await tx.employerCostRule.count({ where: { organizationId: ctx.orgId } }));
     for (const r of open) {
       if (r.effectiveFrom >= from)
         throw new BusinessError("An open employer cost rule already starts on or after this date.");

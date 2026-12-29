@@ -9,6 +9,8 @@ import { SmartForm } from "@/components/smart-form";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { createPensionRuleAction } from "@/app/actions/payroll";
+import { ReviewBadge } from "@/components/review-badge";
+import { ruleReviewStatuses } from "@/server/services/statutory-verification";
 import { TaxRuleForm } from "./tax-rule-form";
 import { nearestVersion, startParam } from "@/lib/payroll/setup-readiness";
 
@@ -16,6 +18,7 @@ export default async function StatutoryPage({ searchParams }: { searchParams: Pr
   const ctx = await requirePage("payroll.view");
   const [tax, pension] = await Promise.all([listTaxRules(ctx), listPensionRules(ctx)]);
   const manage = can(ctx.role, "settings.manage");
+  const review = new Map((await ruleReviewStatuses(ctx)).map((s) => [s.id, s]));
   const sp = await searchParams;
   const start = startParam(sp.start);
   const end = startParam(sp.end);
@@ -48,6 +51,7 @@ export default async function StatutoryPage({ searchParams }: { searchParams: Pr
               <TH>Bands</TH>
               <TH>Reliefs</TH>
               <TH>PAYE filing</TH>
+              <TH>Review</TH>
             </TR>
           </THead>
           <TBody>
@@ -86,6 +90,9 @@ export default async function StatutoryPage({ searchParams }: { searchParams: Pr
                       .filter(Boolean)
                       .join(" · ")
                   )}
+                </TD>
+                <TD>
+                  <ReviewBadge status={review.get(t.id)} />
                 </TD>
               </TR>
             ))}
@@ -138,6 +145,7 @@ export default async function StatutoryPage({ searchParams }: { searchParams: Pr
               <TH className="text-right">Employer</TH>
               <TH>Pensionable components</TH>
               <TH>Effective</TH>
+              <TH>Review</TH>
             </TR>
           </THead>
           <TBody>
@@ -150,6 +158,9 @@ export default async function StatutoryPage({ searchParams }: { searchParams: Pr
                 <TD>
                   {fmtDate(p.effectiveFrom)} →{" "}
                   {p.effectiveTo ? fmtDate(p.effectiveTo) : <Badge tone="green">current</Badge>}
+                </TD>
+                <TD>
+                  <ReviewBadge status={review.get(p.id)} />
                 </TD>
               </TR>
             ))}
