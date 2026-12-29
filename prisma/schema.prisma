@@ -521,6 +521,8 @@ enum PaymentStatus {
   FAILED
   /// The bank refused the payment (payroll controls P5). Only ever set on a payment transaction.
   REJECTED
+  /// The bank sent a paid salary back. Only ever set on a payment transaction.
+  RETURNED
 }
 
 enum RemittanceType {

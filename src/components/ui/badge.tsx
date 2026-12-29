@@ -44,6 +44,7 @@ const STATUS_TONE: Record<string, Tone> = {
   RESIGNED: "gray",
   EXITED: "gray",
   REJECTED: "red",
+  RETURNED: "red",
   CANCELLED: "gray",
   FAILED: "red",
   ENDED: "gray",

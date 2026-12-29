@@ -8702,7 +8702,7 @@ Which line of business a contract belongs to. Back-office staff carry no contrac
 
 ### PaymentStatus
 
-`PENDING`, `PAID`, `FAILED`, `REJECTED`
+`PENDING`, `PAID`, `FAILED`, `REJECTED`, `RETURNED`
 
 ### RemittanceType
 

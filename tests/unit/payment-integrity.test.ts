@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fingerprintOf, fingerprintProblem, releaseProblem, type PayableLine } from "@/lib/payroll/payment-fingerprint";
 import { bankDetailProblem, holdReasonProblem, paymentExceptions, type CheckedLine } from "@/lib/payroll/payment-exceptions";
-import { batchStateOf, canRetry, confirmsPaid, outcomeAllowed, payAgainProblem, statementOutcome } from "@/lib/payroll/payment-outcome";
+import { batchStateOf, canRetry, confirmsPaid, outcomeAllowed, paidOutsideAllowed, payAgainProblem, statementOutcome } from "@/lib/payroll/payment-outcome";
 import { asKobo } from "@/lib/money-exact";
 
 const line = (n: number, over: Partial<PayableLine> = {}): PayableLine => ({ recordId: `r${n}`, employeeId: `e${n}`, netKobo: asKobo(100_000 * n), bankName: "GTBank", accountKey: `key${n}`, ...over });
@@ -159,5 +159,24 @@ describe("paying a rejected payment again", () => {
   it("is refused to anyone who asked for a change to these details", () => {
     expect(ask({ userId: "hr" })).toMatch(/you asked for/i);
     expect(ask({ requesterIds: ["a", "finance"] })).toMatch(/you asked for/i);
+  });
+});
+
+// docs/plans/returned-salary-payment.md
+describe("a paid salary the bank sends back", () => {
+  it("is the only new thing that may happen to a paid payment, and happens to no other", () => {
+    expect(outcomeAllowed("PAID", "RETURNED")).toBe(true);
+    for (const from of ["PENDING", "FAILED", "REJECTED", "RETURNED"] as const) expect(outcomeAllowed(from, "RETURNED")).toBe(false);
+    for (const to of ["PAID", "FAILED", "REJECTED"] as const) expect(outcomeAllowed("RETURNED", to)).toBe(false);
+  });
+
+  it("may be settled outside the bank, is not tried again as it was, and leaves its batch not paid", () => {
+    expect(paidOutsideAllowed("RETURNED")).toBe(true);
+    expect(canRetry("RETURNED")).toBe(false);
+    expect(batchStateOf(["PAID", "RETURNED"])).toBe("FAILED");
+  });
+
+  it("leaves a bank statement line marked RETURNED read as it was before", () => {
+    expect(statementOutcome("RETURNED")).toBe("REJECTED");
   });
 });

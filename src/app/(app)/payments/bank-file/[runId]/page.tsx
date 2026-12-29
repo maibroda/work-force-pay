@@ -86,9 +86,9 @@ export default async function BankFilePage({ params, searchParams }: { params: P
         <>
           <Section title={`${p.run.period.name} — ${p.rows.length} payment(s), ${naira(p.total)}`} description={`Columns: ${(p.payingBank?.layout ?? GENERIC_LAYOUT).columns.map((c) => c.header).join(", ")}. Payment description: "${p.description}". Built from what was frozen with the locked payroll. Only payments still waiting to be paid are listed.`}>
             {p.blockers.length > 0 && <p className="mb-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">{p.blockers.join(" ")}</p>}
-            {p.notListed.paid + p.notListed.failed + p.notListed.rejected > 0 && (
+            {p.notListed.paid + p.notListed.failed + p.notListed.rejected + (p.notListed.returned ?? 0) > 0 && (
               <p className="mb-3 text-sm text-muted-foreground">
-                Not listed: {p.notListed.paid} already paid, {p.notListed.failed} failed, {p.notListed.rejected} refused by the bank.
+                Not listed: {p.notListed.paid} already paid, {p.notListed.failed} failed, {p.notListed.rejected} refused by the bank{p.notListed.returned ? `, ${p.notListed.returned} sent back by the bank` : ""}.
               </p>
             )}
             {!p.closedReason && p.rows.length > 0 && exports.length > 0 && (

@@ -32,12 +32,12 @@ import { todayUtc } from "./hr-policy";
 const GONE = ["EXITED", "TERMINATED", "RESIGNED"];
 
 /**
- * The one change still open for a person who has left (docs/plans/leaver-rejected-payment.md, founder 2026-12-28): their BANK details, only while a payment of theirs stands rejected and not
- * paid again, and only where whoever asked manages employees and is not the person themself. Checked when the change is asked for and again when it is approved.
+ * The one change still open for a person who has left (docs/plans/leaver-rejected-payment.md, founder 2026-12-28): their BANK details, only while a payment of theirs stands rejected or returned and
+ * not paid again, and only where whoever asked manages employees and is not the person themself. Checked when the change is asked for and again when it is approved.
  */
 async function leaverMayCorrectBank(orgId: string, employeeId: string, kind: ChangeKindName, requester: { role: Ctx["role"]; employeeId?: string | null } | null): Promise<boolean> {
   if (kind !== "BANK" || !requester || requester.employeeId === employeeId || !can(requester.role, "employee.manage")) return false;
-  return (await db.paymentTransaction.count({ where: { organizationId: orgId, employeeId, status: "REJECTED", retries: { none: {} } } })) > 0;
+  return (await db.paymentTransaction.count({ where: { organizationId: orgId, employeeId, status: { in: ["REJECTED", "RETURNED"] }, retries: { none: {} } } })) > 0;
 }
 
 const opt = z

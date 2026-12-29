@@ -2,7 +2,7 @@ import { requirePage } from "@/lib/auth/session";
 import { listBatches, listTransactions } from "@/server/services/payments";
 import { can } from "@/lib/auth/permissions";
 import { ActionButton } from "@/components/action-button";
-import { approvePaidOutsideBankAction, confirmPaymentAction, declinePaidOutsideBankAction, recordPaymentOutcomeAction, requestPaidOutsideBankAction, retryPaymentAction } from "@/app/actions/payroll";
+import { approvePaidOutsideBankAction, confirmPaymentAction, declinePaidOutsideBankAction, recordPaymentOutcomeAction, recordReturnedPaymentAction, requestPaidOutsideBankAction, retryPaymentAction } from "@/app/actions/payroll";
 import { paidOutsideBankOptions } from "@/server/services/paid-outside-bank";
 import { recordSensitiveAccess } from "@/server/services/sensitive-access";
 import { payAgainOptions, paymentConfirmOptions } from "@/server/services/payment-integrity";
@@ -24,9 +24,10 @@ export default async function TransactionsPage({
   const sp = await searchParams;
   const [batches, txns] = await Promise.all([listBatches(ctx), listTransactions(ctx, sp.batchId)]);
   if (txns.length) await recordSensitiveAccess(ctx, { kind: "PAYMENTS", ref: "transactions", count: txns.length });
-  const rejected = manage ? await payAgainOptions(ctx, txns.filter((t) => t.status === "REJECTED").map((t) => t.id)) : {};
+  const refused = txns.filter((t) => t.status === "REJECTED" || t.status === "RETURNED").map((t) => t.id);
+  const rejected = manage ? await payAgainOptions(ctx, refused) : {};
   const unproved = manage ? await paymentConfirmOptions(ctx, txns.filter((t) => t.status === "PAID").map((t) => t.id)) : {};
-  const outside = manage ? await paidOutsideBankOptions(ctx, txns.filter((t) => t.status === "REJECTED").map((t) => t.id)) : {};
+  const outside = manage ? await paidOutsideBankOptions(ctx, refused) : {};
   return (
     <>
       <PageHeader title="Payment transactions" />
@@ -72,7 +73,7 @@ export default async function TransactionsPage({
                 <TD className="font-mono text-xs">{t.bankReference ?? "—"}</TD>
                 <TD>
                   <StatusBadge status={t.status} />
-                  {t.outsideBankRequests.length > 0 && <Badge className="mt-1">Paid outside the bank</Badge>}
+                  {t.status === "PAID" && t.outsideBankRequests.length > 0 && <Badge className="mt-1">Paid outside the bank</Badge>}
                 </TD>
                 <TD>{t.reconciled ? <Badge tone="green">Yes</Badge> : <Badge>No</Badge>}</TD>
                 {manage && (
@@ -167,6 +168,24 @@ export default async function TransactionsPage({
                           </details>
                         );
                       })()}
+                      {t.status === "PAID" &&
+                        !t.retries.length &&
+                        (t.batch.paidByUserId === ctx.userId ? (
+                          <p className="w-56 whitespace-normal text-xs text-muted-foreground">You released this batch, so someone else records it if the bank sends it back.</p>
+                        ) : (
+                          <details className="w-64 whitespace-normal">
+                            <summary className="cursor-pointer text-xs underline">Sent back by the bank</summary>
+                            <SmartForm
+                              columns={1}
+                              fields={[
+                                { name: "evidence", label: "Bank's reference for the return", type: "text", required: true },
+                                { name: "reason", label: "Why the bank sent it back", type: "text", required: true },
+                              ]}
+                              action={recordReturnedPaymentAction.bind(null, t.id)}
+                              submitLabel="Record the return"
+                            />
+                          </details>
+                        ))}
                       {t.retries.length > 0 && <Badge>Tried again</Badge>}
                     </div>
                   </TD>

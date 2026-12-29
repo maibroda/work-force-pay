@@ -93,8 +93,9 @@ export async function paymentFilePreview(ctx: Ctx, runId: string, opts: { paying
   // A failed payment comes back when it is tried again, which makes a new waiting payment.
   const waiting = allTxns.filter((t) => t.status === "PENDING");
   const standing = allTxns.filter((t) => !t.retries.length);
-  const standingIn = (status: "PAID" | "FAILED" | "REJECTED") => standing.filter((t) => t.status === status).length;
-  const notListed = { paid: standingIn("PAID"), failed: standingIn("FAILED"), rejected: standingIn("REJECTED") };
+  const standingIn = (status: "PAID" | "FAILED" | "REJECTED" | "RETURNED") => standing.filter((t) => t.status === status).length;
+  const returned = standingIn("RETURNED");
+  const notListed = { paid: standingIn("PAID"), failed: standingIn("FAILED"), rejected: standingIn("REJECTED"), ...(returned ? { returned } : {}) };
   // one payroll may be paid from several banks: each payment says which (fixed when the batches were made); an older one with none follows the default bank
   const payingNames = new Map((await db.payingBank.findMany({ where: { organizationId: ctx.orgId }, select: { id: true, name: true, isDefault: true } })).map((b) => [b.id, b]));
   const defaultId = (await defaultPayingBank(ctx.orgId))?.id ?? null;

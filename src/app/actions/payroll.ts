@@ -466,6 +466,17 @@ export async function recordPaymentOutcomeAction(id: string, outcome: "PAID" | "
     ["/payments", "/payroll"],
   );
 }
+/** A paid salary the bank sent back, with the bank's reference for the return (docs/plans/returned-salary-payment.md). */
+export async function recordReturnedPaymentAction(id: string, v: V) {
+  return act(
+    "payment.manage",
+    async (ctx) => {
+      await integrity.recordPaymentOutcome(ctx, id, "RETURNED", { reason: String(v.reason ?? ""), evidence: String(v.evidence ?? "") });
+      return { message: "Return recorded. The salary is owed again." };
+    },
+    ["/payments", "/payroll"],
+  );
+}
 /** Confirms a payment already marked paid with the bank's own reference, which is proof (docs/plans/statement-upload-proof.md). */
 export async function confirmPaymentAction(id: string, v: V) {
   return act(
