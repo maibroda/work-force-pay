@@ -2,7 +2,13 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch paid-outside-label (not yet merged, NO migration): a payment paid outside the bank is labelled
+## Branch sealing-backfill-script (not yet merged, NO migration): a command to seal numbers written before sealing
+
+**What changed for you.** Nothing on screen. There is now a command, run by whoever looks after the server, that seals bank account numbers, tax IDs and pension PINs written before sealing existed, one company at a time. It counts and changes nothing unless told to apply, and applying asks for the database to be typed again, a backup made within the last hour and the master key. It has been run on invented data only.
+
+**Before using it on anything real.** Check that the backup restores, and keep the master key in two places: losing it afterwards loses the numbers. Plan: `docs/plans/d8-backfill-script.md`.
+
+## Merged in #464 (branch paid-outside-label, NO migration): a payment paid outside the bank is labelled
 
 **What changed for you.** On Payment transactions, a payment recorded as paid outside the bank now says so under its status, so its cheque, receipt or transfer number is not read as a bank reference. Everyone who can see the payments sees the label.
 

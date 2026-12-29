@@ -103,3 +103,8 @@
 /src/server/services/field-keys.ts          @maibroda @developeraideehem
 /tests/unit/data-key-check.test.ts          @maibroda @developeraideehem
 /tests/integration/restore-key-check.test.ts @maibroda @developeraideehem
+/src/server/services/backfill-sealed.ts     @maibroda @developeraideehem
+/src/lib/backfill-guard.ts                  @maibroda @developeraideehem
+/scripts/backfill-sealed.ts                 @maibroda @developeraideehem
+/tests/integration/backfill-sealed.test.ts  @maibroda @developeraideehem
+/tests/unit/backfill-guard.test.ts          @maibroda @developeraideehem
