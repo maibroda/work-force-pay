@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch manual-more-chapters (not yet merged, NO migration): seven draft manual chapters
+
+Draft chapters on setting up, employees, deployment and attendance, leave, accounting and reports, notifications and records, and troubleshooting. All wait for the founder's review.
+
 ## Branch payment-small-fixes (not yet merged, NO migration): two payment screen fixes
 
 **What changed for you.** The bank returning your own salary has to be recorded by someone else. **Mark paid** now shows only on a batch that still has a payment waiting.
