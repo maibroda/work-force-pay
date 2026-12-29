@@ -262,6 +262,8 @@ export async function applyOutcome(
   // the bank sent the money back: an archived payroll is reopened first, and the return needs a reference of its own
   const returned = outcome === "RETURNED";
   if (returned) {
+    // nobody records the bank's return of their own salary: it makes the money owed to them again
+    if (ctx.employeeId && ctx.employeeId === t.employeeId) throw new BusinessError("This is your own salary, so someone else has to record that the bank sent it back.");
     if (runStatusRank(t.batch.run.status) >= runStatusRank("ARCHIVED")) throw new BusinessError("This payroll is archived. Reopen the accounting period it was closed in, with a reason, to record the return.");
     if (!evidence) throw new BusinessError("Give the bank's reference for the return.");
   }

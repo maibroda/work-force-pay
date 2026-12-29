@@ -228,7 +228,8 @@ export async function reconcileBatch(ctx: Ctx, batchId: string, csv: string) {
 export async function listBatches(ctx: Ctx, runId?: string) {
   return db.paymentBatch.findMany({
     where: { organizationId: ctx.orgId, ...(runId ? { runId } : {}) },
-    include: { run: { include: { period: true } }, _count: { select: { transactions: true } } },
+    // one waiting payment is enough to know whether there is anything left for Mark paid to release
+    include: { run: { include: { period: true } }, _count: { select: { transactions: true } }, transactions: { where: { status: "PENDING" }, select: { id: true }, take: 1 } },
     orderBy: { createdAt: "desc" },
   });
 }
