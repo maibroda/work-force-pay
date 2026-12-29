@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch unverified-rules (not yet merged, NO migration): rules awaiting review are labelled, and a new rule cannot be dated into an approved month
+## Branch library-security-updates (not yet merged, NO migration): libraries with security notices moved to fixed releases
+
+Nothing you see changes. Several libraries, including two that read uploaded Excel files, move to releases that fix published security notices. Some notices need a new major version (`zod`, `minimatch`, the Prisma command-line tool) and are left for their own change.
+
+## Merged in #470 (branch unverified-rules, NO migration): rules awaiting review are labelled, and a new rule cannot be dated into an approved month
 
 **What changed for you.** Each PAYE, pension, employer contribution and minimum wage rule version now reads **Verified** (HR and Finance have signed exactly what it holds) or **Awaiting Professional Review**. The NHF rate reads Awaiting Professional Review. The label blocks nothing.
 
