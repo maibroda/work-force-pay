@@ -56,8 +56,8 @@ describe("the seed guard refuses what could destroy a real database", () => {
 
 describe("the explicit confirmation", () => {
   const remote = "postgresql://u:p@db.example.com:5432/payroll_demo";
-  it("allows a refused target only when the confirmation is exactly the database's name", () => {
-    expect(run({ DATABASE_URL: remote, SEED_CONFIRM_RESET: "payroll_demo" })).toMatchObject({ ok: true, confirmed: true });
+  it("allows a refused target only when the confirmation is exactly what is asked for", () => {
+    expect(run({ DATABASE_URL: remote, SEED_CONFIRM_RESET: "u@db.example.com/payroll_demo" })).toMatchObject({ ok: true, confirmed: true });
     expect(run({ DATABASE_URL: local, NODE_ENV: "production", SEED_CONFIRM_RESET: "workforcepay" })).toMatchObject({ ok: true, confirmed: true });
   });
   it("is not satisfied by a yes, a true, another database's name, a different case or an empty value", () => {
@@ -65,7 +65,7 @@ describe("the explicit confirmation", () => {
   });
   it("tells the person how to confirm, naming the database", () => {
     const r = run({ DATABASE_URL: remote });
-    expect((r as { reason: string }).reason).toContain("SEED_CONFIRM_RESET=payroll_demo");
+    expect((r as { reason: string }).reason).toContain("SEED_CONFIRM_RESET=USER@db.example.com/payroll_demo");
   });
   it("is not needed, and not reported as used, for an ordinary local run", () => {
     expect(run({ DATABASE_URL: local, SEED_CONFIRM_RESET: "workforcepay" })).toMatchObject({ ok: true, confirmed: false });
@@ -83,7 +83,7 @@ describe("assertSeedTarget", () => {
 describe("seedPassword", () => {
   const published = "Password123!";
   const remote = "postgresql://postgres:never-print-me@db.example.invalid:5432/hosted";
-  const confirmed = { DATABASE_URL: remote, SEED_CONFIRM_RESET: "hosted" };
+  const confirmed = { DATABASE_URL: remote, SEED_CONFIRM_RESET: "postgres@db.example.invalid/hosted" };
 
   it("gives a local database the published password when no other is set", () => {
     expect(seedPassword({ DATABASE_URL: local }, published)).toBe(published);
@@ -145,7 +145,7 @@ describe("the seed script itself", () => {
     expect(r.text).not.toContain("never-print-me");
   });
   it("stops before it connects when a confirmed database elsewhere has no chosen password", () => {
-    const r = seed({ DATABASE_URL: "postgresql://postgres:never-print-me@db.example.invalid:5432/guard_check", SEED_CONFIRM_RESET: "guard_check", SEED_DEMO_PASSWORD: "" });
+    const r = seed({ DATABASE_URL: "postgresql://postgres:never-print-me@db.example.invalid:5432/guard_check", SEED_CONFIRM_RESET: "postgres@db.example.invalid/guard_check", SEED_DEMO_PASSWORD: "" });
     expect(r.code).not.toBe(0);
     expect(r.text).toMatch(/SEED_DEMO_PASSWORD/);
     expect(r.text).not.toContain("never-print-me");

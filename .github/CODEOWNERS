@@ -77,6 +77,9 @@
 /src/app/(auth)/login/                     @maibroda @developeraideehem
 /src/lib/demo-sign-in.ts                   @maibroda @developeraideehem
 /src/lib/seed-guard.ts                     @maibroda @developeraideehem
+/src/lib/db-target.ts                      @maibroda @developeraideehem
+/scripts/db-reset.ts                       @maibroda @developeraideehem
+/tests/unit/seed-guard-remote.test.ts      @maibroda @developeraideehem
 
 # who may read and download the user manual
 /src/lib/help/access.ts                    @maibroda @developeraideehem
