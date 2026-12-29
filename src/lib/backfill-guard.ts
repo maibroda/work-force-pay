@@ -1,10 +1,11 @@
 /**
  * What applying the sealing back-fill needs (docs/plans/d8-backfill-script.md): the target confirmed by typing it, a backup made within the last hour, and the master key.
- * It reads a file's size and time and nothing else. No refusal repeats a password or a key.
- *
- * On this machine the database's name is enough to type. Anywhere else it is not: hosted databases are often all called "postgres", so the user, host and database are asked for.
+ * It reads a file's size and time and nothing else. No refusal repeats a password or a key. What has to be typed is decided in src/lib/db-target.ts.
  */
 import fs from "node:fs";
+import { targetOf } from "./db-target";
+
+export { targetOf };
 
 export type ApplyInput = {
   databaseUrl: string | undefined;
@@ -18,23 +19,6 @@ export type ApplyInput = {
 
 const MAX_BACKUP_AGE_MS = 60 * 60_000;
 const MIN_BACKUP_BYTES = 1024; // the size below which db-backup itself throws a backup away
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-const bare = (host: string) => host.replace(/^\[|\]$/g, "").toLowerCase();
-
-/** What has to be typed to confirm the target, and where it is, without the password. Nothing if the address cannot be read. */
-export function targetOf(databaseUrl: string | undefined): { confirm: string; where: string } | null {
-  let url: URL;
-  try {
-    url = new URL((databaseUrl ?? "").trim());
-  } catch {
-    return null;
-  }
-  const name = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  const host = bare(url.searchParams.get("host") || url.hostname); // a host setting redirects the connection
-  if (!name || !host) return null;
-  const where = `${decodeURIComponent(url.username)}@${host}/${name}`;
-  return { confirm: LOCAL_HOSTS.has(host) && LOCAL_HOSTS.has(bare(url.hostname)) ? name : where, where };
-}
 
 /** Why applying is refused; empty when it may go ahead. */
 export function applyRefusals({ databaseUrl, database, backup, env, now }: ApplyInput): string[] {

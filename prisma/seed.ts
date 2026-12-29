@@ -5,7 +5,7 @@
  * work register, overtime, arrears, deductions, joiners, leavers and duplicate test cases.
  *
  * WARNING: this TRUNCATES every WorkforcePay table before seeding. It refuses to run in production or against a database that is not on this machine, unless
- * SEED_CONFIRM_RESET is set to that database's exact name (src/lib/seed-guard.ts).
+ * SEED_CONFIRM_RESET confirms that very database (src/lib/seed-guard.ts).
  */
 import "dotenv/config";
 import bcrypt from "bcryptjs";
@@ -17,7 +17,7 @@ import { leaveEligibility } from "../src/lib/leave";
 import { NTA_2025_BANDS } from "../src/lib/payroll/paye";
 import { DEFAULT_EARNINGS } from "../src/lib/payroll/structure";
 import { db } from "../src/lib/db";
-import { assertSeedTarget, seedPassword } from "../src/lib/seed-guard";
+import { assertSeedTarget, PUBLISHED_DEMO_PASSWORD, seedPassword } from "../src/lib/seed-guard";
 import { createStructure } from "../src/server/services/structures";
 import { ensureDefaultPfas } from "../src/server/services/pfas";
 import { approveMovement, createMovement } from "../src/server/services/operations";
@@ -50,7 +50,7 @@ import { ensureDefaultChart } from "../src/server/services/accounting";
 import { applyForLeave, decideLeave } from "../src/server/services/leave";
 import { seedHrDemo, seedInventoryDemo, seedLoanDemo, seedPersonalRecordsDemo, seedAppraisalDemo, seedTrainingDemo, seedPolicyDemo, seedDataRequestDemo, seedBreachDemo, seedLetterDemo, seedJournalDemo, seedRecurringDemo, seedBillingDemo } from "./hr-demo";
 
-export const DEMO_PASSWORD = "Password123!";
+export const DEMO_PASSWORD = PUBLISHED_DEMO_PASSWORD;
 
 // Deterministic PRNG so the demo data is identical on every machine.
 function mulberry32(seed: number) {
@@ -283,7 +283,7 @@ const pct = (arr: number[]) =>
   }));
 
 async function main() {
-  // before anything is touched: refuse production and any database that is not on this machine, unless the database's own name was typed as a confirmation
+  // before anything is touched: refuse production and any database that is not on this machine, unless that very database was confirmed
   const target = assertSeedTarget(process.env);
   const password = seedPassword(process.env, DEMO_PASSWORD); // also before anything is deleted: the published password never goes to a database elsewhere
   console.log(`→ Resetting database ${target}`);

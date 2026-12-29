@@ -12,7 +12,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "db:reset": "prisma migrate reset --force",
+    "db:reset": "tsx scripts/db-reset.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "postinstall": "prisma generate",

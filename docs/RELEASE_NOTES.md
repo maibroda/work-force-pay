@@ -2,7 +2,13 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch sealing-backfill-script (not yet merged, NO migration): a command to seal numbers written before sealing
+## Branch reset-safety-check (not yet merged, NO migration): nothing is erased without confirming which database
+
+**What changed for you.** Nothing on screen. `npm run db:reset` now checks the database before it erases anything; before, it asked nothing. For a database that is not on your computer, the confirmation for a reset or for loading demo data is now `user@host/database`, not only its name, because hosted databases often share a name. On your own computer nothing changes.
+
+**What it does not stop.** Running Prisma's own command or SQL yourself, or a remote database reached through a tunnel on your own computer. Plan: `docs/plans/reset-safety-check.md`.
+
+## Merged in #465 (branch sealing-backfill-script, NO migration): a command to seal numbers written before sealing
 
 **What changed for you.** Nothing on screen. There is now a command, run by whoever looks after the server, that seals bank account numbers, tax IDs and pension PINs written before sealing existed, one company at a time. It counts and changes nothing unless told to apply, and applying asks for the database to be typed again, a backup made within the last hour and the master key. It has been run on invented data only.
 

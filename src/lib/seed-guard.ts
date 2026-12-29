@@ -4,44 +4,39 @@
  *
  * Which password the seeded logins get is decided by `seedPassword`, at the foot of this file.
  *
- * Allowed as before: a database on this machine (localhost, 127.0.0.1, ::1) when NODE_ENV is not "production". Anything else is refused, unless the person has typed the
- * database's own name as a confirmation (SEED_CONFIRM_RESET=<database name>). A yes, a true or another database's name does not count: it has to be the name of the very
- * database about to be erased, so a command copied from one place cannot reset another.
+ * Allowed as before: a database on this machine (localhost, 127.0.0.1, ::1) when NODE_ENV is not "production". Anything else is refused, unless the person has typed a
+ * confirmation in SEED_CONFIRM_RESET: the database's name where it is on this machine, and user@host/database anywhere else, because hosted databases often share a name
+ * (src/lib/db-target.ts). A yes, a true or another database's details do not count, so a command copied from one place cannot reset another.
  *
  * It never returns or prints the password, the user or the full address: only the database name and the host.
  */
+import { isLocalHost, readDbAddress, targetOf } from "./db-target";
+
 export type SeedGuard = { ok: true; target: string; confirmed: boolean } | { ok: false; reason: string };
-
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-
-const bare = (host: string) => host.replace(/^\[|\]$/g, "").toLowerCase();
 
 export function checkSeedTarget(env: Record<string, string | undefined>): SeedGuard {
   const raw = (env.DATABASE_URL ?? "").trim();
   if (!raw) return { ok: false, reason: "Refusing to reset: DATABASE_URL is not set, so the target database is unknown." };
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return { ok: false, reason: "Refusing to reset: DATABASE_URL could not be read, so the target database is unknown." };
-  }
-  const name = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  const host = bare(url.hostname);
-  const hostParam = url.searchParams.get("host");
+  const address = readDbAddress(raw);
+  if (!address) return { ok: false, reason: "Refusing to reset: DATABASE_URL could not be read, so the target database is unknown." };
+  const { name, user, urlHost: host, redirect } = address;
 
   const reasons: string[] = [];
   if (env.NODE_ENV === "production") reasons.push("NODE_ENV is production");
-  if (!LOCAL_HOSTS.has(host)) reasons.push(`the database host is ${host || "unknown"}, not this machine`);
-  if (hostParam && !LOCAL_HOSTS.has(bare(hostParam))) reasons.push(`the connection is redirected to ${hostParam}, not this machine`);
+  if (!isLocalHost(host)) reasons.push(`the database host is ${host || "unknown"}, not this machine`);
+  if (redirect && !isLocalHost(redirect)) reasons.push(`the connection is redirected to ${redirect}, not this machine`);
 
   const where = `${name || "(no name)"} on ${host || "unknown host"}`;
   if (reasons.length === 0) return { ok: true, target: where, confirmed: false };
-  if (name && env.SEED_CONFIRM_RESET === name) return { ok: true, target: where, confirmed: true };
+  const target = targetOf(raw);
+  if (target && env.SEED_CONFIRM_RESET === target.confirm) return { ok: true, target: where, confirmed: true };
+  // the user name is never printed: the person fills it in from their own settings
+  const toType = !target || target.confirm === name ? name : user ? `USER${target.where.slice(user.length)}, with USER replaced by the user name in DATABASE_URL` : target.where;
   return {
     ok: false,
     reason:
       `Refusing to reset database "${name || "(no name)"}" on ${host || "unknown host"}: ${reasons.join("; ")}. The seed erases EVERY table. ` +
-      (name ? `If you are certain this is the database to erase, run again with SEED_CONFIRM_RESET=${name}.` : `The database has no name in DATABASE_URL, so it cannot be confirmed.`),
+      (target ? `If you are certain this is the database to erase, run again with SEED_CONFIRM_RESET=${toType}.` : `DATABASE_URL names no database or no host, so it cannot be confirmed.`),
   };
 }
 
@@ -52,12 +47,15 @@ export function assertSeedTarget(env: Record<string, string | undefined>): strin
   return r.target;
 }
 
+/** The demo password printed in the public repository. */
+export const PUBLISHED_DEMO_PASSWORD = "Password123!";
+
 /** The shortest password of your own the seed accepts. */
 export const SEED_PASSWORD_MIN = 12;
 
 /**
  * The password every seeded login gets, decided before anything is deleted. The published demo password is in the public repository, so it goes only into a database on this machine
- * when nothing else is asked for. A database that had to be confirmed by name (elsewhere, or in production) needs SEED_DEMO_PASSWORD. A chosen password is used wherever it is set,
+ * when nothing else is asked for. A database that had to be confirmed (elsewhere, or in production) needs SEED_DEMO_PASSWORD. A chosen password is used wherever it is set,
  * never silently ignored. It throws the refusal, which never contains a password.
  */
 export function seedPassword(env: Record<string, string | undefined>, published: string): string {
