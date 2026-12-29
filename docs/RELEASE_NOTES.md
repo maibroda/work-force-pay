@@ -6,6 +6,9 @@ What changed, in the order it was merged, in plain words. Each entry names the p
 
 Draft chapters on setting up, employees, deployment and attendance, leave, accounting and reports, notifications and records, and troubleshooting. All wait for the founder's review.
 
+## Merged in #473 (branch manual-statutory-rules, NO migration): manual chapter on statutory rules
+
+A draft chapter, **Statutory rules and their review**, is added to the user manual. It waits for the founder's review.
 ## Merged in #471 (branch library-security-updates, NO migration): libraries with security notices moved to fixed releases
 
 Nothing you see changes. Several libraries, including two that read uploaded Excel files, move to releases that fix published security notices. Some notices need a new major version (`zod`, `minimatch`, the Prisma command-line tool) and are left for their own change.
