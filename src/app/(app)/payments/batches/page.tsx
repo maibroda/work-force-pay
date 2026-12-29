@@ -88,7 +88,7 @@ export default async function BatchesPage() {
                   <StatusBadge status={b.status} />
                 </TD>
                 <TD>
-                  {manage && b.status !== "PAID" && (
+                  {manage && b.transactions.length > 0 && (
                     <ActionButton
                       action={markBatchPaidAction.bind(null, b.id)}
                       confirm="Bank confirmed?"
