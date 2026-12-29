@@ -4,7 +4,7 @@ import { createEmployee } from "@/server/services/employees";
 import type { Ctx } from "@/lib/auth/context";
 import { approveChange, requestChange, requestChangeCore } from "@/server/services/change-requests";
 import { approveRun, lockRun, submitForApproval } from "@/server/services/payroll";
-import { createPaymentBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
+import { createPaymentBatches, listBatches, markBatchPaid, reconcileBatch } from "@/server/services/payments";
 import { applyOutcome, listPaymentExceptions, payAgainOptions, recordPaymentOutcome, resolvePaymentException, retryPayment } from "@/server/services/payment-integrity";
 import { exportPaymentFile, paymentFilePreview } from "@/server/services/payment-file";
 import { paymentStateOfRun, recordTieOut } from "@/server/services/payroll-tie-out";
@@ -770,6 +770,22 @@ describe("a salary the bank sends back after it was paid", () => {
     const payer = w.t.ctx("FINANCE", null, 6);
     return { ...w, employee, batch, first, second, payment, correct, payer };
   }
+
+  it("cannot be recorded by the person whose salary it is, and can by someone else", async () => {
+    const w = await paidInFull();
+    await expect(giveBack({ ...w.other, employeeId: w.first.employeeId }, w.first.id)).rejects.toThrow(/your own salary/i);
+    expect((await w.payment()).status).toBe("PAID");
+    await giveBack({ ...w.other, employeeId: w.second.employeeId }, w.first.id);
+    expect((await w.payment()).status).toBe("RETURNED");
+  }, 120_000);
+
+  it("leaves nothing in the batch for Mark paid to release, so the list offers it no longer", async () => {
+    const w = await paidInFull();
+    await giveBack(w.other, w.first.id);
+    const [batch] = await listBatches(w.releaser, w.run.id);
+    expect(batch.status).toBe("FAILED");
+    expect((batch as unknown as { transactions: unknown[] }).transactions).toEqual([]);
+  }, 120_000);
 
   it("is recorded against the payment, keeping what was sent and its first reference, and posts nothing to the ledger", async () => {
     const w = await paidInFull();

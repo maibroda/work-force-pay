@@ -172,6 +172,8 @@ export default async function TransactionsPage({
                         !t.retries.length &&
                         (t.batch.paidByUserId === ctx.userId ? (
                           <p className="w-56 whitespace-normal text-xs text-muted-foreground">You released this batch, so someone else records it if the bank sends it back.</p>
+                        ) : ctx.employeeId === t.employeeId ? (
+                          <p className="w-56 whitespace-normal text-xs text-muted-foreground">This is your own salary, so someone else records it if the bank sends it back.</p>
                         ) : (
                           <details className="w-64 whitespace-normal">
                             <summary className="cursor-pointer text-xs underline">Sent back by the bank</summary>
