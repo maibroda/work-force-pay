@@ -40,7 +40,7 @@ const utcToday = () => {
   return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate()));
 };
 
-const firstProblem = <T>(r: z.SafeParseReturnType<unknown, T>): T => {
+const firstProblem = <T>(r: z.ZodSafeParseResult<T>): T => {
   if (!r.success) throw new BusinessError(r.error.issues[0]?.message ?? "The details are not valid.");
   return r.data;
 };

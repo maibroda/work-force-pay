@@ -31,7 +31,7 @@ function chosen<F extends string>(fields: readonly F[], survivor: Record<string,
   return out;
 }
 
-export const mergeAccountsSchema = z.object({ survivorId: z.string(), loserId: z.string(), take: z.record(z.enum(ACCOUNT_FIELDS), z.literal("LOSER")).optional() });
+export const mergeAccountsSchema = z.object({ survivorId: z.string(), loserId: z.string(), take: z.partialRecord(z.enum(ACCOUNT_FIELDS), z.literal("LOSER")).optional() });
 
 export async function mergeAccounts(ctx: Ctx, raw: z.input<typeof mergeAccountsSchema>) {
   await requireManager(ctx);
@@ -58,7 +58,7 @@ export async function mergeAccounts(ctx: Ctx, raw: z.input<typeof mergeAccountsS
   });
 }
 
-export const mergeContactsSchema = z.object({ survivorId: z.string(), loserId: z.string(), take: z.record(z.enum(CONTACT_FIELDS), z.literal("LOSER")).optional() });
+export const mergeContactsSchema = z.object({ survivorId: z.string(), loserId: z.string(), take: z.partialRecord(z.enum(CONTACT_FIELDS), z.literal("LOSER")).optional() });
 
 export async function mergeContacts(ctx: Ctx, raw: z.input<typeof mergeContactsSchema>) {
   await requireManager(ctx);

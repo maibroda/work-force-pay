@@ -4,6 +4,7 @@
  * recorded on them (EmployeeTraining). Nothing here stores a status: it is worked out from the
  * certificates and today's date, so it can never go stale.
  */
+import { parsePatch } from "@/lib/parse-patch";
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { appliesTo, assess, isGap, type Assessment } from "@/lib/training-compliance";
@@ -65,7 +66,7 @@ export async function updateRequirement(ctx: Ctx, id: string, raw: Partial<z.inp
   assertCan(ctx, "hr.configure");
   const old = await db.trainingRequirement.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!old) throw new BusinessError("Requirement not found.");
-  const v = requirementSchema.partial().parse(raw);
+  const v = parsePatch(requirementSchema, raw);
   const next = { courseName: v.courseName ?? old.courseName, categoryId: "categoryId" in raw ? v.categoryId : (old.categoryId ?? undefined) };
   await checkCategory(ctx, next.categoryId);
   if (raw.active !== false) await checkNotDuplicate(ctx, next.courseName, next.categoryId, id);

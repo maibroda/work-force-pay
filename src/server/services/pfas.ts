@@ -11,7 +11,7 @@ import { logAudit } from "./audit";
  */
 const blank = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 const nameSchema = z
-  .string({ required_error: "The PFA's name is required." })
+  .string({ error: (issue) => (issue.input === undefined ? "The PFA's name is required." : undefined) })
   .transform((s) => s.trim().replace(/\s+/g, " "))
   .pipe(z.string().min(1, "The PFA's name is required.").max(PFA_NAME_MAX, `The name can be at most ${PFA_NAME_MAX} characters.`));
 const penComSchema = z.preprocess(

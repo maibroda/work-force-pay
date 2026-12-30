@@ -9,6 +9,7 @@
  * Until it is signed off the employee never sees the reviewer's ratings or comments, and nobody can
  * review, approve or return their own appraisal.
  */
+import { parsePatch } from "@/lib/parse-patch";
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { can } from "@/lib/auth/permissions";
@@ -68,7 +69,7 @@ export async function updateCriterion(ctx: Ctx, id: string, raw: Partial<z.input
   assertCan(ctx, "appraisal.manage");
   const old = await db.appraisalCriterion.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!old) throw new BusinessError("Criterion not found.");
-  const v = criterionSchema.partial().parse(raw);
+  const v = parsePatch(criterionSchema, raw);
   if (v.name && v.name.toLowerCase() !== old.name.toLowerCase() && (await db.appraisalCriterion.findFirst({ where: { organizationId: ctx.orgId, name: { equals: v.name, mode: "insensitive" }, id: { not: id } } })))
     throw new BusinessError(`There is already a criterion called "${v.name}".`);
   if (raw.active === false && old.active && (await db.appraisalCriterion.count({ where: { organizationId: ctx.orgId, active: true } })) <= 1)

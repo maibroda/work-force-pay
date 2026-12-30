@@ -483,9 +483,9 @@ export const payrollRuleSchema = z.object({
   /** How a paid sick day and a paid holiday not worked are valued (the founder's decision): the average daily GROSS earnings (the default for a new version) or the first build's average hours times the weekday rate. */
   hourlyAverageBasis: z.enum(["GROSS_EARNINGS", "HOURS_AT_WEEKDAY_RATE"]).default("GROSS_EARNINGS"),
   /** Which kinds of day count towards the gross-earnings average (all by default; at least one). */
-  hourlyAverageWeekday: z.preprocess((v) => v === undefined || v === true || v === "true" || v === "on", z.boolean()),
-  hourlyAverageWeekend: z.preprocess((v) => v === undefined || v === true || v === "true" || v === "on", z.boolean()),
-  hourlyAverageHoliday: z.preprocess((v) => v === undefined || v === true || v === "true" || v === "on", z.boolean()),
+  hourlyAverageWeekday: z.preprocess((v) => v === undefined || v === true || v === "true" || v === "on", z.boolean()).default(true),
+  hourlyAverageWeekend: z.preprocess((v) => v === undefined || v === true || v === "true" || v === "on", z.boolean()).default(true),
+  hourlyAverageHoliday: z.preprocess((v) => v === undefined || v === true || v === "true" || v === "on", z.boolean()).default(true),
   hourlyMinMonthlyPay: z.coerce.number().min(0).max(1_000_000_000).refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 0.001, "Use naira and kobo: at most two decimal places.").default(0),
   requirePayeState: z.preprocess((v) => v === true || v === "true" || v === "on", z.boolean()).default(false),
   effectiveFrom: z.string().min(10),

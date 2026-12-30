@@ -3,6 +3,7 @@
  * their own records, a manager all). Phones are stored as E.164, emails in lower case. A record is voided, never deleted. The audit log gets ids and
  * the NAMES of the fields that changed, never the person's name, phone or email, so a person can later be erased without touching the log.
  */
+import { parsePatch } from "@/lib/parse-patch";
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { normalizeCompanyName } from "@/lib/sales/names";
@@ -83,7 +84,7 @@ export async function createAccount(ctx: Ctx, raw: z.input<typeof accountSchema>
 export async function updateAccount(ctx: Ctx, id: string, raw: Partial<z.input<typeof accountSchema>>) {
   await requireSales(ctx, "sales.manage");
   const before = await loadAccount(ctx, id);
-  const v = accountSchema.partial().parse(raw);
+  const v = parsePatch(accountSchema, raw);
   const owner = v.ownerUserId !== undefined && v.ownerUserId !== before.ownerUserId ? await resolveOwner(ctx, v.ownerUserId) : undefined;
   if (v.parentAccountId) {
     if (v.parentAccountId === id) throw new BusinessError("An account cannot be its own parent.");
@@ -177,7 +178,7 @@ export async function createContact(ctx: Ctx, raw: z.input<typeof contactSchema>
 export async function updateContact(ctx: Ctx, id: string, raw: Partial<z.input<typeof contactSchema>>) {
   await requireSales(ctx, "sales.manage");
   const before = await loadContact(ctx, id);
-  const v = contactSchema.partial().parse(raw);
+  const v = parsePatch(contactSchema, raw);
   const owner = v.ownerUserId !== undefined && v.ownerUserId !== before.ownerUserId ? await resolveOwner(ctx, v.ownerUserId) : undefined;
   if (v.accountId) await loadAccount(ctx, v.accountId);
   const { phone: _p, whatsapp: _w, ownerUserId: _o, ...rest } = v;
@@ -272,7 +273,7 @@ export async function createLead(ctx: Ctx, raw: z.input<typeof leadSchema>) {
 export async function updateLead(ctx: Ctx, id: string, raw: Partial<z.input<typeof leadSchema>>) {
   await requireSales(ctx, "sales.manage");
   const before = await loadLead(ctx, db, id);
-  const v = leadSchema.partial().parse(raw);
+  const v = parsePatch(leadSchema, raw);
   const status = v.status ?? before.status;
   if (status === "UNQUALIFIED" && !(v.unqualifiedReason ?? before.unqualifiedReason)) throw new BusinessError("Say why the lead is unqualified.");
   const owner = v.ownerUserId !== undefined && v.ownerUserId !== before.ownerUserId ? await resolveOwner(ctx, v.ownerUserId) : undefined;
