@@ -23,7 +23,8 @@ export class SealedWriteError extends Error {
   }
 }
 
-type Companion = { kind: HashKind; hash?: string; last4?: string };
+/** `kind` is left out for a secret that is only sealed: it is never searched for or shown masked, so no hash or last four is kept. */
+type Companion = { kind?: HashKind; hash?: string; last4?: string };
 /** For each sealed column: what kind of number it is, and the columns kept beside it (employee only). */
 export const COMPANIONS: Readonly<Record<string, Readonly<Record<string, Companion>>>> = {
   Employee: {
@@ -33,6 +34,7 @@ export const COMPANIONS: Readonly<Record<string, Readonly<Record<string, Compani
   },
   PayrollRecord: { accountNumber: { kind: "BANK_ACCOUNT" }, taxId: { kind: "TAX_ID" }, pensionPin: { kind: "PENSION_PIN" } },
   PaymentTransaction: { accountNumber: { kind: "BANK_ACCOUNT" } },
+  User: { totpSecret: {} },
 };
 
 export type Protected = { enc: string; hash: string; last4: string };
@@ -99,7 +101,12 @@ async function sealColumns(model: string, out: Obj, row: { id: string; orgId: st
     }
     if (v.startsWith("enc:")) throw new SealedWriteError(`${model}.${col} was given a value that is already sealed. Open it first: a sealed value belongs to the row it was sealed for.`);
     const c = COMPANIONS[model][col];
-    const p = await w.protect(row.orgId, c.kind, { table: model, column: col, rowId: row.id }, v);
+    const place = { table: model, column: col, rowId: row.id };
+    if (!c.kind) {
+      out[col] = await w.seal(row.orgId, place, v);
+      continue;
+    }
+    const p = await w.protect(row.orgId, c.kind, place, v);
     if (!p) {
       clear(model, col, out);
       continue;

@@ -24,6 +24,8 @@ export const SEALED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   Employee: ["accountNumber", "taxId", "pensionPin"],
   PayrollRecord: ["accountNumber", "taxId", "pensionPin"],
   PaymentTransaction: ["accountNumber"],
+  // the secret behind a person's authenticator app (docs/plans/two-step-secret-sealing.md)
+  User: ["totpSecret"],
 };
 
 /**
