@@ -1,9 +1,26 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
+// Sent with every response. Not a full content policy: scripts and styles are left alone, because Next writes its own inline ones.
+const BASE_HEADERS = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+];
+// Pages only: nobody may show them inside another page, and forms post only back to the app. The API routes that hand out files set their own, stricter policy.
+const PAGE_HEADERS = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+];
+
 const nextConfig: NextConfig = {
   // The smoke test builds into its own folder so it never collides with a running dev server's .next.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  headers: async () => [
+    { source: "/(.*)", headers: BASE_HEADERS },
+    { source: "/((?!api/).*)", headers: PAGE_HEADERS },
+  ],
   serverExternalPackages: ["@prisma/client", "bcryptjs"],
   // unzipper, which exceljs uses to read workbooks, can also read from Amazon S3 with a package it does not install. We never do, and without this the build stops looking for it.
   webpack: (config) => {
