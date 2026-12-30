@@ -39,6 +39,16 @@ The app does not schedule anything itself. Something outside has to call each jo
 | Audit log check | `/api/cron/audit-verify` | 03:00 daily |
 | Audit chain heads emailed | `/api/cron/audit-heads` | 07:00 on Mondays. **Keep these emails**: they are the copy outside the system |
 
+On Netlify, the timer is part of the code (`netlify/functions/job-timer.mts`). It wakes every 5 minutes on the published site and calls the jobs that are due at the times above (UTC). The four sales jobs run as follows: digest at 06:00, account health at 04:00, cases every hour, and automation at a quarter past every hour. Audit log sealing runs every 5 minutes.
+
+It does nothing until you set these in Netlify and deploy:
+
+- `CRON_SECRET`: the job secret.
+- `JOB_TIMER`: `on`.
+- `JOB_TIMER_RETENTION`: leave unset until you have decided how long to keep unsuccessful applicants' details. Records retention removes them for good; set it to `on` to let the timer run it.
+
+Switch it on only after the site's database is backed up and up to date. Netlify stops a scheduled function after 30 seconds and a request after 60, so a job answering slowly shows as "no answer in time" in the function's log; the launch checklist shows whether it ran.
+
 On Vercel, `vercel.json` (Vercel sends the secret itself when `CRON_SECRET` is set):
 
 ```json
