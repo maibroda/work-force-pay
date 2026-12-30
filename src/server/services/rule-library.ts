@@ -1,6 +1,6 @@
 /**
  * The bureau's statutory rule library. The bureau's own rule tables are the master set. A new version (PAYE bands, pension rates, employer
- * contributions) reaches clients only through a release: proposed with its source, verified by one person from HR and one from Finance
+ * contributions) reaches clients only through a release (the NHF rate is signed here too, but never published: it is one figure of each company's own payroll rule): proposed with its source, verified by one person from HR and one from Finance
  * (neither the proposer), then published to every client organization. A checksum pins exactly what was proposed, verified and published,
  * so a master rule edited after sign-off cannot slip out unverified. Clients cannot change their PAYE or pension rules themselves.
  */
@@ -19,9 +19,9 @@ import { assertCan, BusinessError, db, type Tx } from "./_base";
 import { logAudit } from "./audit";
 import { minimumWageRuleToInput, type MinimumWageRow } from "./minimum-wage-rules";
 
-export const RULE_KINDS = ["TAX", "PENSION", "EMPLOYER_COST", "MINIMUM_WAGE"] as const;
+export const RULE_KINDS = ["TAX", "PENSION", "EMPLOYER_COST", "MINIMUM_WAGE", "NHF"] as const;
 export type RuleKindName = (typeof RULE_KINDS)[number];
-export const RULE_KIND_LABELS: Record<RuleKindName, string> = { TAX: "PAYE (income tax)", PENSION: "Pension", EMPLOYER_COST: "Employer contributions", MINIMUM_WAGE: "Statutory minimum wage (pay floor)" };
+export const RULE_KIND_LABELS: Record<RuleKindName, string> = { TAX: "PAYE (income tax)", PENSION: "Pension", EMPLOYER_COST: "Employer contributions", MINIMUM_WAGE: "Statutory minimum wage (pay floor)", NHF: "NHF contribution rate" };
 
 const dayBefore = (d: Date) => new Date(d.getTime() - 86400000);
 const day = (d: Date | null) => (d ? iso(d) : "");
@@ -29,7 +29,7 @@ const day = (d: Date | null) => (d ? iso(d) : "");
 // ─────────────────────────────── The master rule and its fingerprint ───────────────────────────────
 
 type MasterTax = Prisma.TaxRuleGetPayload<{ include: { bands: true; reliefs: true; exemptions: true } }>;
-export type Master = { kind: "TAX"; row: MasterTax } | { kind: "PENSION"; row: Prisma.PensionRuleGetPayload<object> } | { kind: "EMPLOYER_COST"; row: Prisma.EmployerCostRuleGetPayload<object> } | { kind: "MINIMUM_WAGE"; row: MinimumWageRow };
+export type Master = { kind: "TAX"; row: MasterTax } | { kind: "PENSION"; row: Prisma.PensionRuleGetPayload<object> } | { kind: "EMPLOYER_COST"; row: Prisma.EmployerCostRuleGetPayload<object> } | { kind: "MINIMUM_WAGE"; row: MinimumWageRow } | { kind: "NHF"; row: Prisma.PayrollRuleGetPayload<object> };
 
 async function loadMaster(client: Tx | typeof db, bureauId: string, kind: RuleKindName, ruleId: string): Promise<Master | null> {
   if (kind === "TAX") {
@@ -44,6 +44,10 @@ async function loadMaster(client: Tx | typeof db, bureauId: string, kind: RuleKi
     const row = await client.minimumWageRule.findFirst({ where: { id: ruleId, organizationId: bureauId }, include: { stateAmounts: true } });
     return row ? { kind, row } : null;
   }
+  if (kind === "NHF") {
+    const row = await client.payrollRule.findFirst({ where: { id: ruleId, organizationId: bureauId } });
+    return row ? { kind, row } : null;
+  }
   const row = await client.employerCostRule.findFirst({ where: { id: ruleId, organizationId: bureauId } });
   return row ? { kind, row } : null;
 }
@@ -51,6 +55,8 @@ async function loadMaster(client: Tx | typeof db, bureauId: string, kind: RuleKi
 /** Everything that decides what a rule does, and nothing that merely records its life (end dates, timestamps, ids). */
 export function fingerprintOf(m: Master): string {
   if (m.kind === "MINIMUM_WAGE") return minimumWageFingerprint(minimumWageRuleToInput(m.row));
+  // the NHF rate alone, as a share of basic pay: the rest of the payroll rule is the company's own settings, and a new version with the same rate stays signed (the founder's decision, 2026-12-29)
+  if (m.kind === "NHF") return createHash("sha256").update(JSON.stringify([m.kind, { rate: num(m.row.nhfEmployeeRatePct), of: "BASIC" }])).digest("hex");
   let body: unknown;
   if (m.kind === "TAX") {
     const r = m.row;
@@ -88,6 +94,8 @@ export const labelOf = (m: Master) =>
       ? `Pension v${m.row.version}`
       : m.kind === "MINIMUM_WAGE"
         ? `Minimum wage (pay floor) v${m.row.version}`
+        : m.kind === "NHF"
+          ? `NHF ${num(m.row.nhfEmployeeRatePct)}% (payroll rule v${m.row.version})`
         : `Employer contributions v${m.row.version}`;
 
 async function bureauOf(ctx: Ctx) {
@@ -103,6 +111,8 @@ export const proposeSchema = z.object({
   ruleId: z.string().min(1, "Choose the rule version"),
   summary: z.string().trim().min(10, "Say what changed and why (at least 10 characters)"),
   source: z.string().trim().min(5, "Give the law, gazette or circular this comes from"),
+  jurisdiction: z.string({ required_error: "Say which jurisdiction this applies in" }).trim().min(2, "Say which jurisdiction this applies in"),
+  category: z.string({ required_error: "Say which employee category this applies to" }).trim().min(2, "Say which employee category this applies to"),
 });
 
 export async function proposeRelease(ctx: Ctx, raw: z.input<typeof proposeSchema>) {
@@ -111,7 +121,10 @@ export async function proposeRelease(ctx: Ctx, raw: z.input<typeof proposeSchema
   const v = proposeSchema.parse(raw);
   const master = await loadMaster(db, bureau.id, v.kind, v.ruleId);
   if (!master) throw new BusinessError("That rule version is not in the bureau's own tables.");
-  const live = await db.ruleRelease.findFirst({ where: { bureauOrganizationId: bureau.id, kind: v.kind, ruleId: v.ruleId, status: { in: ["PROPOSED", "VERIFIED", "PUBLISHED"] } } });
+  if (master.kind === "NHF" && !master.row.nhfEmployeeRatePct.gt(0)) throw new BusinessError("That payroll rule takes no NHF, so there is no rate to sign.");
+  // the NHF signature follows the rate, so one release per rate; the other kinds, one per rule version
+  const same = v.kind === "NHF" ? { checksum: fingerprintOf(master) } : { ruleId: v.ruleId };
+  const live = await db.ruleRelease.findFirst({ where: { bureauOrganizationId: bureau.id, kind: v.kind, ...same, status: { in: ["PROPOSED", "VERIFIED", "PUBLISHED"] } } });
   if (live) throw new BusinessError(`${labelOf(master)} already has a release in progress or published.`);
   const release = await db.ruleRelease.create({
     data: {
@@ -123,12 +136,14 @@ export async function proposeRelease(ctx: Ctx, raw: z.input<typeof proposeSchema
       effectiveFrom: master.row.effectiveFrom,
       summary: v.summary,
       source: v.source,
+      jurisdiction: v.jurisdiction,
+      category: v.category,
       checksum: fingerprintOf(master),
       proposedBy: ctx.name,
       proposedByUserId: ctx.userId,
     },
   });
-  await logAudit({ ...ctx, orgId: bureau.id }, { action: "RULE_RELEASE_PROPOSE", entity: "RuleRelease", entityId: release.id, newValue: { label: release.label, effectiveFrom: iso(release.effectiveFrom), source: v.source } });
+  await logAudit({ ...ctx, orgId: bureau.id }, { action: "RULE_RELEASE_PROPOSE", entity: "RuleRelease", entityId: release.id, newValue: { label: release.label, effectiveFrom: iso(release.effectiveFrom), source: v.source, jurisdiction: v.jurisdiction, category: v.category } });
   return release;
 }
 
@@ -241,7 +256,7 @@ export async function createMinimumWageRule(ctx: Ctx, raw: MinimumWageRuleInput)
 type Outcome = { clientId: string; clientName: string; outcome: "PUBLISHED" | "ALREADY_HELD" | "FAILED"; message?: string };
 
 /** Puts the master rule into one client's tables, ending the version it replaces. Throws a BusinessError if it can't go in cleanly. */
-async function installInto(tx: Tx, m: Master, clientId: string): Promise<"PUBLISHED" | "ALREADY_HELD"> {
+async function installInto(tx: Tx, m: Exclude<Master, { kind: "NHF" }>, clientId: string): Promise<"PUBLISHED" | "ALREADY_HELD"> {
   const from = m.row.effectiveFrom;
   const end = dayBefore(from);
   if (m.kind === "TAX") {
@@ -325,6 +340,7 @@ export async function publishRelease(ctx: Ctx, releaseId: string, clientIds?: st
   let master = await loadMaster(db, bureau.id, rel.kind, rel.ruleId);
   if (!master || fingerprintOf(master) !== rel.checksum || rel.verifications.some((x) => x.checksum !== rel.checksum))
     throw new BusinessError("The rule in the bureau's tables no longer matches what was verified, so it can't be published. Withdraw this release and propose it again.");
+  if (master.kind === "NHF") throw new BusinessError("The NHF rate is signed, not published: each company keeps its own payroll rule, and is verified when its rate matches what was signed.");
 
   // A first PAYE rule is saved as a DRAFT (switched off). Publishing is the moment it goes live: both signatures are in and it still matches what they signed, so it is switched on here, in the
   // bureau's own tables, before it is copied to the clients (docs/plans/first-paye-setup.md). It is never switched on by anything else.
@@ -397,19 +413,22 @@ export async function releasableRules(ctx: Ctx) {
   assertCan(ctx, "rules.manage");
   if (!(await inBureau(ctx))) return [];
   const bureau = await bureauOf(ctx);
-  const [tax, pension, employer, minimumWage, live] = await Promise.all([
+  const [tax, pension, employer, minimumWage, payroll, live] = await Promise.all([
     db.taxRule.findMany({ where: { organizationId: bureau.id }, orderBy: { effectiveFrom: "desc" } }),
     db.pensionRule.findMany({ where: { organizationId: bureau.id }, orderBy: { effectiveFrom: "desc" } }),
     db.employerCostRule.findMany({ where: { organizationId: bureau.id }, orderBy: { effectiveFrom: "desc" } }),
     db.minimumWageRule.findMany({ where: { organizationId: bureau.id }, orderBy: { effectiveFrom: "desc" } }),
-    db.ruleRelease.findMany({ where: { bureauOrganizationId: bureau.id, status: { in: ["PROPOSED", "VERIFIED", "PUBLISHED"] } }, select: { ruleId: true } }),
+    db.payrollRule.findMany({ where: { organizationId: bureau.id, nhfEmployeeRatePct: { gt: 0 } }, orderBy: { effectiveFrom: "desc" } }),
+    db.ruleRelease.findMany({ where: { bureauOrganizationId: bureau.id, status: { in: ["PROPOSED", "VERIFIED", "PUBLISHED"] } }, select: { ruleId: true, kind: true, checksum: true } }),
   ]);
   const taken = new Set(live.map((l) => l.ruleId));
+  const signedRates = new Set(live.filter((l) => l.kind === "NHF").map((l) => l.checksum));
   return [
     ...tax.map((r) => ({ kind: "TAX" as const, id: r.id, label: `PAYE ${r.code} v${r.version}`, effectiveFrom: r.effectiveFrom })),
     ...pension.map((r) => ({ kind: "PENSION" as const, id: r.id, label: `Pension v${r.version}`, effectiveFrom: r.effectiveFrom })),
     ...employer.map((r) => ({ kind: "EMPLOYER_COST" as const, id: r.id, label: `Employer contributions v${r.version}`, effectiveFrom: r.effectiveFrom })),
     ...minimumWage.map((r) => ({ kind: "MINIMUM_WAGE" as const, id: r.id, label: `Minimum wage (pay floor) v${r.version}`, effectiveFrom: r.effectiveFrom })),
+    ...payroll.filter((r) => !signedRates.has(fingerprintOf({ kind: "NHF", row: r }))).map((r) => ({ kind: "NHF" as const, id: r.id, label: labelOf({ kind: "NHF", row: r }), effectiveFrom: r.effectiveFrom })),
   ].filter((r) => !taken.has(r.id));
 }
 

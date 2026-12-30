@@ -1,5 +1,7 @@
 import { requirePage } from "@/lib/auth/session";
 import { fmtDate } from "@/lib/dates";
+import { ApprovalRecord } from "@/components/review-badge";
+import { ruleReviewStatuses } from "@/server/services/statutory-verification";
 import { NO_BUREAU_APPROVER_HINT } from "@/lib/rule-verification";
 import { minimumWageStatus } from "@/server/services/minimum-wage-status";
 import { minimumWageSettingOverview } from "@/server/services/minimum-wage-setting";
@@ -26,7 +28,8 @@ const APPROVER_STATUS = {
 
 export default async function MinimumWagePage() {
   const ctx = await requirePage("payroll.view");
-  const [s, o, named] = await Promise.all([minimumWageStatus(ctx), minimumWageSettingOverview(ctx), minimumWageApproverOverview(ctx)]);
+  const [s, o, named, reviews] = await Promise.all([minimumWageStatus(ctx), minimumWageSettingOverview(ctx), minimumWageApproverOverview(ctx), ruleReviewStatuses(ctx)]);
+  const record = reviews.find((x) => x.id === s.current?.id)?.record ?? null;
   const pending = o.pending;
   const askedByMe = pending ? pending.requestedByUserId === ctx.userId : false;
 
@@ -70,6 +73,7 @@ export default async function MinimumWagePage() {
                 {s.current.effectiveTo ? ` to ${fmtDate(s.current.effectiveTo)}` : ""}.
               </span>
             </div>
+            <ApprovalRecord record={record} />
 
             {s.verdict && (
               <div className="text-sm">

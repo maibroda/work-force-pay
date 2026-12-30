@@ -51,7 +51,7 @@ async function world() {
 }
 
 const propose = (w: Awaited<ReturnType<typeof world>>) =>
-  proposeRelease(w.officer, { kind: "TAX", ruleId: w.master2.id, summary: "Top rate raised to 18% from January 2027", source: "Finance Act 2026, s. 12" } as never);
+  proposeRelease(w.officer, { kind: "TAX", ruleId: w.master2.id, summary: "Top rate raised to 18% from January 2027", jurisdiction: "Test jurisdiction", category: "All employees", source: "Finance Act 2026, s. 12" } as never);
 const verifyBoth = async (w: Awaited<ReturnType<typeof world>>, id: string) => {
   await verifyRelease(w.hr, id, "Checked bands and rate against the Finance Act");
   return verifyRelease(w.finance, id, "Agrees with FIRS circular 2026/09");
@@ -60,11 +60,11 @@ const verifyBoth = async (w: Awaited<ReturnType<typeof world>>, id: string) => {
 describe("proposing and verifying", () => {
   it("needs a source and a reason, a rule that is the bureau's own, and only one release at a time", async () => {
     const w = await world();
-    await expect(proposeRelease(w.officer, { kind: "TAX", ruleId: w.master2.id, summary: "short", source: "x" } as never)).rejects.toThrow();
-    await expect(proposeRelease(w.hr, { kind: "TAX", ruleId: w.master2.id, summary: "Top rate raised to 18%", source: "Finance Act 2026" } as never)).rejects.toThrow(/permission/);
+    await expect(proposeRelease(w.officer, { kind: "TAX", ruleId: w.master2.id, summary: "short", jurisdiction: "Test jurisdiction", category: "All employees", source: "x" } as never)).rejects.toThrow();
+    await expect(proposeRelease(w.hr, { kind: "TAX", ruleId: w.master2.id, summary: "Top rate raised to 18%", jurisdiction: "Test jurisdiction", category: "All employees", source: "Finance Act 2026" } as never)).rejects.toThrow(/permission/);
     const other = await isolatedOrg();
     const foreign = await db.pensionRule.create({ data: { organizationId: other.org.id, version: "x", employeeRate: 8, employerRate: 10, pensionableCodes: ["BASIC"], effectiveFrom: d("2020-01-01") } });
-    await expect(proposeRelease(w.officer, { kind: "PENSION", ruleId: foreign.id, summary: "Rates for pension", source: "PRA 2014" } as never)).rejects.toThrow(/not in the bureau's own tables/);
+    await expect(proposeRelease(w.officer, { kind: "PENSION", ruleId: foreign.id, summary: "Rates for pension", jurisdiction: "Test jurisdiction", category: "All employees", source: "PRA 2014" } as never)).rejects.toThrow(/not in the bureau's own tables/);
 
     expect((await releasableRules(w.officer)).some((r) => r.id === w.master2.id)).toBe(true);
     const r = await propose(w);
@@ -167,7 +167,7 @@ describe("publishing to clients", () => {
   it("publishes pension and employer-contribution versions the same way", async () => {
     const w = await world();
     const p2 = await createPensionRule(w.founder, { version: "v2", employeeRate: 8, employerRate: 12, pensionableCodes: ["BASIC", "HOUSING"], effectiveFrom: "2027-01-01" });
-    const r = await proposeRelease(w.officer, { kind: "PENSION", ruleId: p2.id, summary: "Employer rate to 12%", source: "Pension Reform Act amendment" } as never);
+    const r = await proposeRelease(w.officer, { kind: "PENSION", ruleId: p2.id, summary: "Employer rate to 12%", jurisdiction: "Test jurisdiction", category: "All employees", source: "Pension Reform Act amendment" } as never);
     await verifyBoth(w, r.id);
     await publishRelease(w.officer, r.id, [w.a.id]);
     const rules = await db.pensionRule.findMany({ where: { organizationId: w.a.id }, orderBy: { effectiveFrom: "asc" } });
@@ -177,7 +177,7 @@ describe("publishing to clients", () => {
     expect((await getRelease(w.officer, r.id))?.pendingClients.map((x) => x.id)).toEqual([w.b.id]);
 
     const e = await db.employerCostRule.create({ data: { organizationId: w.t.org.id, version: "v2", itfPct: 1, nsitfPct: 1.5, effectiveFrom: d("2027-01-01") } });
-    const re = await proposeRelease(w.officer, { kind: "EMPLOYER_COST", ruleId: e.id, summary: "NSITF to 1.5%", source: "NSITF notice 2026/3" } as never);
+    const re = await proposeRelease(w.officer, { kind: "EMPLOYER_COST", ruleId: e.id, summary: "NSITF to 1.5%", jurisdiction: "Test jurisdiction", category: "All employees", source: "NSITF notice 2026/3" } as never);
     await verifyBoth(w, re.id);
     await publishRelease(w.officer, re.id);
     expect((await db.employerCostRule.findMany({ where: { organizationId: w.b.id } })).map((x) => x.version).sort()).toEqual(["v1", "v2"]);

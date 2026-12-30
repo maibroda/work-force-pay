@@ -61,7 +61,7 @@ export async function verifyBureauRules(staff: DemoStaff, bureauId: string, on =
   const pension = await db.pensionRule.findFirstOrThrow({ where: { organizationId: bureauId, ...inForce }, orderBy: { effectiveFrom: "desc" } });
   const employer = await db.employerCostRule.findFirstOrThrow({ where: { organizationId: bureauId, ...inForce }, orderBy: { effectiveFrom: "desc" } });
   for (const [kind, ruleId] of [["TAX", tax.id], ["PENSION", pension.id], ["EMPLOYER_COST", employer.id]] as const) {
-    const rel = await proposeRelease(staff.officer, { kind, ruleId, summary: "Checked against the current schedule", source: "Nigeria Tax Act 2025 and Pension Reform Act schedules" } as never);
+    const rel = await proposeRelease(staff.officer, { kind, ruleId, summary: "Checked against the current schedule", jurisdiction: "Federal Republic of Nigeria", category: "All employees", source: "Nigeria Tax Act 2025 and Pension Reform Act schedules" } as never);
     await verifyRelease(staff.hr, rel.id, "Checked every figure against the published schedule");
     await verifyRelease(staff.reviewer, rel.id, "Agrees with the published schedule");
     await publishRelease(staff.officer, rel.id);
@@ -75,7 +75,7 @@ export async function verifyBureauRules(staff: DemoStaff, bureauId: string, on =
     (await createMinimumWageRule(staff.officer, {
       version: "2024.1", effectiveFrom: "2024-07-19", jurisdiction: "Federal Republic of Nigeria", monthlyAmount: "70000", stateAmounts: [], countedComponents: [], componentsConfirmed: true, categories: [], exemptionsNote: "",
     }));
-  const wage = await proposeRelease(staff.officer, { kind: "MINIMUM_WAGE", ruleId: floor.id, summary: "Provisional national minimum wage, demo data", source: "Demo data: synthetic sign-off. A real bureau must have its adviser confirm the figure." } as never);
+  const wage = await proposeRelease(staff.officer, { kind: "MINIMUM_WAGE", ruleId: floor.id, summary: "Provisional national minimum wage, demo data", jurisdiction: "Federal Republic of Nigeria", category: "All employees", source: "Demo data: synthetic sign-off. A real bureau must have its adviser confirm the figure." } as never);
   await verifyRelease(staff.hr, wage.id, "Demo data: checked against the figure entered");
   await verifyRelease(staff.reviewer, wage.id, "Demo data: agrees with the figure entered");
   await publishRelease(staff.officer, wage.id);

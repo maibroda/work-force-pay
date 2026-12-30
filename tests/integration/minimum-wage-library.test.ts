@@ -62,7 +62,7 @@ async function world() {
 type World = Awaited<ReturnType<typeof world>>;
 
 const enter = (w: World, over: Partial<MinimumWageRuleInput> = {}) => createMinimumWageRule(w.officer, rule(over));
-const propose = (w: World, ruleId: string) => proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId, summary: "National minimum wage of 70,000 a month", source: "Minimum wage act circular, to be confirmed by the tax adviser" } as never);
+const propose = (w: World, ruleId: string) => proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId, summary: "National minimum wage of 70,000 a month", jurisdiction: "Test jurisdiction", category: "All employees", source: "Minimum wage act circular, to be confirmed by the tax adviser" } as never);
 const signBoth = async (w: World, id: string) => {
   await verifyRelease(w.hr, id, "Checked the amount and date against the adviser's note");
   return verifyRelease(w.finance, id, "Agrees with the circular the adviser quoted");
@@ -138,7 +138,7 @@ describe("the rule is verified by HR and Finance, like every other kind", () => 
     const w = await world();
     const r = await enter(w, { stateAmounts: [{ state: "Lagos", monthlyAmount: "85000" }] });
     expect((await releasableRules(w.officer)).find((x) => x.id === r.id)).toMatchObject({ kind: "MINIMUM_WAGE", label: expect.stringMatching(/minimum wage/i) });
-    await expect(proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId: r.id, summary: "short", source: "x" } as never)).rejects.toThrow();
+    await expect(proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId: r.id, summary: "short", jurisdiction: "Test jurisdiction", category: "All employees", source: "x" } as never)).rejects.toThrow();
     const rel = await propose(w, r.id);
     expect(rel).toMatchObject({ kind: "MINIMUM_WAGE", status: "PROPOSED", version: "2024.1" });
     expect(rel.checksum).toBe(minimumWageFingerprint(rule({ stateAmounts: [{ state: "Lagos", monthlyAmount: "85000" }] })));

@@ -66,7 +66,7 @@ type World = Awaited<ReturnType<typeof world>>;
 /** Enter, propose, sign by HR and Finance, and publish a version to every client. */
 async function release(w: World, over: Partial<MinimumWageRuleInput> = {}) {
   const r = await createMinimumWageRule(w.officer, rule(over));
-  const rel = await proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId: r.id, summary: "National minimum wage", source: "Minimum wage act circular, to be confirmed with the adviser" } as never);
+  const rel = await proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId: r.id, summary: "National minimum wage", jurisdiction: "Test jurisdiction", category: "All employees", source: "Minimum wage act circular, to be confirmed with the adviser" } as never);
   await verifyRelease(w.hr, rel.id, NOTE);
   await verifyRelease(w.finance, rel.id, "Agrees with the circular the adviser quoted");
   await publishRelease(w.officer, rel.id);
@@ -173,7 +173,7 @@ describe("the release page: what HR and Finance are shown before they sign", () 
   it("the release carries the whole rule, and the display built from it shows every figure being signed", async () => {
     const w = await world();
     const r = await createMinimumWageRule(w.officer, rule({ version: "2024.9", monthlyAmount: "70000.50", stateAmounts: [{ state: "Rivers", monthlyAmount: "80250.25" }], categories: ["SECURITY"] }));
-    const rel = await proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId: r.id, summary: "National minimum wage", source: "Minimum wage act circular, to be confirmed with the adviser" } as never);
+    const rel = await proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId: r.id, summary: "National minimum wage", jurisdiction: "Test jurisdiction", category: "All employees", source: "Minimum wage act circular, to be confirmed with the adviser" } as never);
     const got = await getRelease(w.hr, rel.id);
     expect(got?.master?.kind).toBe("MINIMUM_WAGE");
     if (got?.master?.kind !== "MINIMUM_WAGE") throw new Error("expected a minimum wage master");
@@ -186,7 +186,7 @@ describe("the release page: what HR and Finance are shown before they sign", () 
   it("a release whose components were never confirmed shows 'cannot be signed yet', and HR cannot sign it", async () => {
     const w = await world();
     const r = await createMinimumWageRule(w.officer, rule({ componentsConfirmed: false }));
-    const rel = await proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId: r.id, summary: "National minimum wage", source: "Minimum wage act circular, to be confirmed with the adviser" } as never);
+    const rel = await proposeRelease(w.officer, { kind: "MINIMUM_WAGE", ruleId: r.id, summary: "National minimum wage", jurisdiction: "Test jurisdiction", category: "All employees", source: "Minimum wage act circular, to be confirmed with the adviser" } as never);
     const got = await getRelease(w.hr, rel.id);
     if (got?.master?.kind !== "MINIMUM_WAGE") throw new Error("expected a minimum wage master");
     const shown = describeMinimumWageRule(minimumWageRuleToInput(got.master.row));

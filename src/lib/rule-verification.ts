@@ -6,7 +6,7 @@
  * release that has not been withdrawn. How the rule reached the client (published to it, or copied when it was onboarded) does not matter: only what it says.
  * A rule that was never put through the library (a "baseline"), or was changed after it was signed, is NOT verified.
  */
-export type RuleKind = "TAX" | "PENSION" | "EMPLOYER_COST" | "MINIMUM_WAGE";
+export type RuleKind = "TAX" | "PENSION" | "EMPLOYER_COST" | "MINIMUM_WAGE" | "NHF";
 /** The kinds every production client must have verified. The minimum wage is a fourth kind that is added for a company it applies to (requiredKindsFor), which is what the payroll gate asks for since slice 1b-C (docs/plans/minimum-wage-gate-1b-c.md). */
 export const REQUIRED_RULE_KINDS = ["TAX", "PENSION", "EMPLOYER_COST"] as const satisfies readonly RuleKind[];
 
@@ -22,11 +22,14 @@ export const NO_BUREAU_LIBRARY_MESSAGE =
 /** Said on the Minimum wage page of a company with no bureau: nobody can name an approver for it, but a second Company Administrator already approves by role (plan gap 2). */
 export const NO_BUREAU_APPROVER_HINT =
   "This company has no bureau, so no approver can be named for it. If the requirement has to be switched off, appoint a second Company Administrator, who can approve by role.";
-export const RULE_KIND_NAMES: Record<RuleKind, string> = { TAX: "PAYE", PENSION: "pension", EMPLOYER_COST: "employer contribution", MINIMUM_WAGE: "statutory minimum wage (pay floor)" };
+export const RULE_KIND_NAMES: Record<RuleKind, string> = { TAX: "PAYE", PENSION: "pension", EMPLOYER_COST: "employer contribution", MINIMUM_WAGE: "statutory minimum wage (pay floor)", NHF: "NHF contribution rate" };
 
-/** The kinds that must be verified for a company: the three that are always required, and the statutory minimum wage when it applies to the company (the founder's decision, 2026-12-13). */
-export function requiredKindsFor(company: { minimumWageApplies: boolean }): readonly RuleKind[] {
-  return company.minimumWageApplies ? [...REQUIRED_RULE_KINDS, "MINIMUM_WAGE"] : [...REQUIRED_RULE_KINDS];
+/**
+ * The kinds that must be verified for a company: the three that are always required, the statutory minimum wage when it applies to the company (the founder's decision, 2026-12-13),
+ * and the NHF rate when the payroll would actually take it: a rate above zero and someone who has chosen to contribute (the founder's decision, 2026-12-29).
+ */
+export function requiredKindsFor(company: { minimumWageApplies: boolean; nhfApplies?: boolean }): readonly RuleKind[] {
+  return [...REQUIRED_RULE_KINDS, ...(company.minimumWageApplies ? (["MINIMUM_WAGE"] as const) : []), ...(company.nhfApplies ? (["NHF"] as const) : [])];
 }
 
 /** A bureau release as it is stored (with its signatures), in the shape the verdicts read. Both the payroll gate and the company's Minimum wage page build their facts with releaseFactsOf, so they cannot disagree. */

@@ -58,7 +58,7 @@ const floor = (over: Partial<MinimumWageRuleInput> = {}): MinimumWageRuleInput =
 });
 const enterFloor = (staff: Staff, over?: Partial<MinimumWageRuleInput>) => createMinimumWageRule(staff.officer, floor(over));
 const proposeFloor = (staff: Staff, ruleId: string) =>
-  proposeRelease(staff.officer, { kind: "MINIMUM_WAGE", ruleId, summary: "Provisional national figure, demo data", source: "Demo data: synthetic sign-off, not a real verification" });
+  proposeRelease(staff.officer, { kind: "MINIMUM_WAGE", ruleId, summary: "Provisional national figure, demo data", jurisdiction: "Test jurisdiction", category: "All employees", source: "Demo data: synthetic sign-off, not a real verification" });
 const signAs = (who: Ctx, releaseId: string) => verifyRelease(who, releaseId, "Checked against the circular (demo data)");
 
 /** What the gate says about the minimum wage for a client on a date (undefined when the requirement is not asked for). */

@@ -78,7 +78,7 @@ describe("filing dates through the bureau's rule library", () => {
   it("a published version reaches the client with its filing dates, and the client's copy has exactly the fingerprint that was signed", async () => {
     const w = await bureau();
     const master = await createTaxRuleVersion(w.founder, rule({ payeDueDay: 10, annualReturnMonth: 1, annualReturnDay: 31, latePenaltyPct: 10 }) as never);
-    const rel = await proposeRelease(w.officer, { kind: "TAX", ruleId: master.id, summary: "Filing dates added from the adviser's note", source: "Adviser note (invented for the test)" } as never);
+    const rel = await proposeRelease(w.officer, { kind: "TAX", ruleId: master.id, summary: "Filing dates added from the adviser's note", jurisdiction: "Test jurisdiction", category: "All employees", source: "Adviser note (invented for the test)" } as never);
     await verifyRelease(w.hr, rel.id, "Checked every figure against the adviser's note");
     await verifyRelease(w.finance, rel.id, "Agrees with the adviser's note");
     await publishRelease(w.officer, rel.id);
@@ -103,7 +103,7 @@ describe("filing dates through the bureau's rule library", () => {
     const w = await bureau();
     const pension2 = await db.pensionRule.create({ data: { organizationId: w.t.org.id, version: "v2", employeeRate: 8, employerRate: 10, pensionableCodes: ["BASIC"], effectiveFrom: d("2027-01-01") } });
     await db.pensionRule.updateMany({ where: { organizationId: w.client.id }, data: { effectiveTo: d("2027-06-30") } });
-    const rel = await proposeRelease(w.officer, { kind: "PENSION", ruleId: pension2.id, summary: "Pension rate unchanged, new version", source: "PRA (invented for the test)" } as never);
+    const rel = await proposeRelease(w.officer, { kind: "PENSION", ruleId: pension2.id, summary: "Pension rate unchanged, new version", jurisdiction: "Test jurisdiction", category: "All employees", source: "PRA (invented for the test)" } as never);
     await verifyRelease(w.hr, rel.id, "Checked the rates against the source");
     await verifyRelease(w.finance, rel.id, "Agrees with the source");
     const result = await publishRelease(w.officer, rel.id);

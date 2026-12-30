@@ -38,7 +38,7 @@ const schedule = (over: Record<string, unknown> = {}) => ({
   payeDueDay: 10, annualReturnMonth: 3, annualReturnDay: 31, latePenaltyPct: 10, ...over,
 });
 const ruleCount = (orgId: string) => db.taxRule.count({ where: { organizationId: orgId } });
-const propose = (w: World, ruleId: string) => proposeRelease(w.officer, { kind: "TAX", ruleId, summary: "First PAYE rule, invented", source: "Invented source, section 1" } as never);
+const propose = (w: World, ruleId: string) => proposeRelease(w.officer, { kind: "TAX", ruleId, summary: "First PAYE rule, invented", jurisdiction: "Test jurisdiction", category: "All employees", source: "Invented source, section 1" } as never);
 const sign = async (w: World, id: string) => { await verifyRelease(w.hr, id, "Checked against the adviser's invented note"); await verifyRelease(w.finance, id, "Agrees with the same invented note"); };
 
 describe("who the guided setup is for", () => {

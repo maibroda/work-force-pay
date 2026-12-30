@@ -1907,6 +1907,8 @@ enum RuleKind {
   EMPLOYER_COST
   /// The statutory minimum wage (the pay floor), verified by HR and Finance like the other kinds. NOT the PAYE low-earner exemption. Required by the payroll gate only from slice 1b-C.
   MINIMUM_WAGE
+  /// The employee's National Housing Fund contribution rate, held in the payroll rule. Signed by HR and Finance, never published (docs/plans/rule-approval-record.md).
+  NHF
 }
 
 enum RuleReleaseStatus {
@@ -1938,6 +1940,9 @@ model RuleRelease {
   summary              String
   /// The legal basis or source: the law, gazette, circular or notice this comes from.
   source               String
+  /// Where the rule applies and to whom, as the proposer recorded it. Null on releases made before these were asked for. Neither changes who a rule is applied to.
+  jurisdiction         String?
+  category             String?
   checksum             String
   status               RuleReleaseStatus @default(PROPOSED)
   proposedBy           String

@@ -2,7 +2,11 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
-## Branch manual-more-chapters (not yet merged, NO migration): seven draft manual chapters
+## Branch rule-approval-record (not yet merged, ONE migration: 20270306090000_rule_approval_record): the NHF rate is signed by HR and Finance, and each rule shows its approval record
+
+**What changed for you.** The NHF rate can be put forward in the Statutory Rule Library and signed by HR and Finance. Proposing any rule now asks for the jurisdiction and the employee category. Rule pages show the source, jurisdiction, category, who proposed it and who signed, with dates; older releases read "Not recorded" for the two new fields. **Before deploying:** a live client, or a production bureau company, where the NHF rate is above zero and anyone has chosen to contribute cannot calculate, submit, approve or lock a payroll until that rate is signed. Deploy just after a month is locked, and sign the same day. Nothing is marked as signed by the database change. The bureau's launch checklist also stays unfinished while a company with NHF contributors uses a rate nobody has signed.
+
+## Merged in #474 (branch manual-more-chapters, NO migration): seven draft manual chapters
 
 Draft chapters on setting up, employees, deployment and attendance, leave, accounting and reports, notifications and records, and troubleshooting. All wait for the founder's review.
 

@@ -28,7 +28,7 @@ export async function proposeReleaseAction(v: V) {
     async (ctx) => {
       // the form sends the rule as "KIND:id"
       const [kind, ruleId] = String(v.rule ?? "").split(":");
-      const r = await lib.proposeRelease(ctx, { kind, ruleId, summary: String(v.summary ?? ""), source: String(v.source ?? "") } as never);
+      const r = await lib.proposeRelease(ctx, { kind, ruleId, summary: String(v.summary ?? ""), source: String(v.source ?? ""), jurisdiction: String(v.jurisdiction ?? ""), category: String(v.category ?? "") } as never);
       return { message: `${r.label} proposed. It needs HR and Finance to verify it.`, redirectTo: `/bureau/rules/${r.id}` };
     },
     PATHS,
