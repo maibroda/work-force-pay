@@ -767,6 +767,7 @@ model Organization {
   subscriptionModules       SubscriptionModule[]
   subscriptionEvents        SubscriptionEvent[]
   moduleRequests            ModuleRequest[]
+  approvalNotifications     ApprovalNotification[]
   clientBlueprints          ClientBlueprint[]
   auditSeals                AuditSeal[]
   leavePolicy               LeavePolicy?
@@ -11349,4 +11350,24 @@ model StatutoryPackDraft {
   activatedRuleId  String?
 
   @@unique([organizationId, packCode, kind])
+}
+
+/// What has been waiting for a person's decision (docs/plans/admin-approvals-steps-2-5.md, step 2). Holds which queue, which record and the link: no name, amount or typed text.
+/// Rows are never deleted by the app. At most one open row (leftAt empty) per person and record: the database holds that with a partial unique index.
+model ApprovalNotification {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String
+  queue          String
+  recordId       String
+  href           String
+  firstSeenAt    DateTime     @default(now())
+  /// When the person marked it read. Empty means it still shows as new.
+  readAt         DateTime?
+  /// When it stopped waiting for this person (decided, returned or passed to someone else).
+  leftAt         DateTime?
+
+  @@index([userId, leftAt])
+  @@index([organizationId])
 }

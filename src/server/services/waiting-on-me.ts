@@ -1,10 +1,11 @@
 import type { Ctx } from "@/lib/auth/context";
 import { canCtx } from "@/lib/hr-functions";
-import type { Permission } from "@/lib/auth/permissions";
+import { ROLE_PERMISSIONS, type Permission } from "@/lib/auth/permissions";
+import { ROLE_NAMES } from "@/lib/help/generated";
 import { pageAllowed } from "@/lib/entitlements/guard";
 import { mayDecideOwnRate } from "@/lib/tax-engine";
 import { newestFirst, queuesFor, shown, toItem, type InboxEntry, type QueueDef, type QueueKey, type WaitingItem } from "@/lib/waiting";
-import { db } from "./_base";
+import { assertCan, db } from "./_base";
 import { attendanceApprovalState } from "./attendance-approval";
 import { getHrPolicy, todayUtc } from "./hr-policy";
 import { hourlyPayEnabled } from "./hourly-pay";
@@ -35,7 +36,7 @@ type Source = (ctx: Ctx, take: number, q: QueueDef) => Promise<Found>;
 
 const NONE: Found = { count: 0, entries: [] };
 /** For queues whose rule cannot be written as a database condition: the most that are read. */
-const SCAN = 500;
+export const SCAN = 500;
 
 async function found<T>(count: PromiseLike<number>, take: number, list: (take: number) => PromiseLike<T[]>, entry: (row: T) => Entry): Promise<Found> {
   const n = await count;
@@ -474,7 +475,7 @@ const SOURCES: Record<QueueKey, Source> = {
   },
 };
 
-async function read(ctx: Ctx, take: number): Promise<Array<{ q: QueueDef; found: Found }>> {
+export async function readQueues(ctx: Ctx, take: number): Promise<Array<{ q: QueueDef; found: Found }>> {
   // a support session is read only and decides nothing
   if (ctx.supportGrant) return [];
   const queues = queuesFor({ can: (p) => canCtx(ctx, p), allowed: (href) => pageAllowed(ctx.entitlements, href) });
@@ -483,17 +484,78 @@ async function read(ctx: Ctx, take: number): Promise<Array<{ q: QueueDef; found:
 
 /** The dashboard card: one line per queue that has something in it. */
 export async function waitingOnMe(ctx: Ctx): Promise<WaitingItem[]> {
-  return shown((await read(ctx, 0)).map(({ q, found: f }) => toItem(q, f.count, f.overdue ?? 0)));
+  return shown((await readQueues(ctx, 0)).map(({ q, found: f }) => toItem(q, f.count, f.overdue ?? 0)));
 }
 
 /** The bell's number alone. */
 export async function waitingTotal(ctx: Ctx): Promise<number> {
-  return (await read(ctx, 0)).reduce((sum, r) => sum + r.found.count, 0);
+  return (await readQueues(ctx, 0)).reduce((sum, r) => sum + r.found.count, 0);
 }
 
 /** The bell's list: the total, and up to `take` entries from each queue, newest first, at most `limit` in all. */
 export async function inboxFor(ctx: Ctx, take = 20, limit = 100): Promise<{ total: number; entries: InboxEntry[] }> {
-  const all = await read(ctx, take);
+  const all = await readQueues(ctx, take);
   const entries = all.flatMap(({ q, found: f }) => f.entries.map((e): InboxEntry => ({ ...e, queue: q.key, title: q.title, area: q.area })));
   return { total: all.reduce((sum, r) => sum + r.found.count, 0), entries: entries.sort(newestFirst).slice(0, limit) };
+}
+
+// ───────────────────────────── The administrator's overview (docs/plans/admin-approvals-steps-2-5.md, step 3) ─────────────────────────────
+
+/** Someone who raised nothing and takes part in nothing: with it, the separation rules of the queues leave no item out. */
+const OBSERVER = "approval-overview";
+
+/** Queues whose decision belongs to named people or a signing place, which no observer holds: counted from the records themselves. */
+const COUNTED_DIRECTLY: Partial<Record<QueueKey, Source>> = {
+  async RULE_RELEASES(ctx, take, q) {
+    const where = { bureauOrganizationId: ctx.orgId, status: "PROPOSED" as const };
+    return found(db.ruleRelease.count({ where }), take, (n) => db.ruleRelease.findMany({ where, select: { id: true, createdAt: true }, orderBy: { createdAt: "asc" }, take: n }), (r) => item(r.id, q.href, r.createdAt, null));
+  },
+  async PROBATION_DECISIONS(ctx, take, q) {
+    const where = { organizationId: ctx.orgId, status: "FORWARDED" as const };
+    const [reviews, again] = await Promise.all([
+      db.probationReview.findMany({ where, select: { id: true, recommendedAt: true }, orderBy: [{ recommendedAt: "asc" }, { id: "asc" }], take: SCAN }),
+      db.probationReconsideration.findMany({ where, select: { id: true, requestedAt: true }, orderBy: [{ requestedAt: "asc" }, { id: "asc" }], take: SCAN }),
+    ]);
+    const entries = [...reviews.map((r) => item(r.id, q.href, r.recommendedAt, null)), ...again.map((r) => item(r.id, q.href, r.requestedAt, null))];
+    return { count: entries.length, entries: entries.slice(0, take) };
+  },
+  async ACTIVATIONS(ctx, take, q) {
+    const where = { organizationId: ctx.orgId, status: "REQUESTED" as const };
+    return found(db.policyActivation.count({ where }), take, (n) => db.policyActivation.findMany({ where, select: { id: true, requestedAt: true }, orderBy: { requestedAt: "asc" }, take: n }), (r) => item(r.id, q.href, r.requestedAt, null));
+  },
+};
+
+/** The roles that hold the right to decide, in words; a queue decided by named people or a site supervisor has no such right. */
+const decidersOf = (q: QueueDef): string =>
+  q.decidePerm ? (Object.entries(ROLE_PERMISSIONS) as [keyof typeof ROLE_NAMES, Permission[]][]).filter(([role, perms]) => role !== "SUPER_ADMIN" && perms.includes(q.decidePerm!)).map(([role]) => ROLE_NAMES[role]).join(", ") : "Named people or the site supervisor";
+
+export interface OverviewRow {
+  key: QueueKey;
+  area: QueueDef["area"];
+  title: string;
+  href: string;
+  count: number;
+  overdue: number;
+  /** When the longest-waiting item was raised, where the queue records it. */
+  oldest: string | null;
+  deciders: string;
+}
+
+/**
+ * Everything waiting in the company, whoever it is waiting for, for the person who manages its users. Numbers and dates only: no name, amount or typed text. It covers the queues on pages
+ * the person may already open (it shows nothing new to them) and decides nothing. A support session gets nothing.
+ */
+export async function approvalOverview(ctx: Ctx): Promise<{ total: number; rows: OverviewRow[]; recent: { action: string; record: string; by: string; at: Date }[] }> {
+  assertCan(ctx, "users.manage");
+  if (ctx.supportGrant) return { total: 0, rows: [], recent: [] };
+  const queues = queuesFor({ can: (p) => canCtx(ctx, p), allowed: (href) => pageAllowed(ctx.entitlements, href) });
+  const observer: Ctx = { ...ctx, userId: OBSERVER, name: OBSERVER, employeeId: null, role: "COMPANY_ADMIN" };
+  const all = await Promise.all(queues.map(async (q) => ({ q, f: await (COUNTED_DIRECTLY[q.key] ?? SOURCES[q.key])(observer, SCAN, q) })));
+  const rows = all
+    .filter(({ f }) => f.count > 0)
+    .map(({ q, f }): OverviewRow => ({ key: q.key, area: q.area, title: q.title, href: q.href, count: f.count, overdue: f.overdue ?? 0, oldest: f.entries.reduce<string | null>((min, e) => (e.since && (!min || e.since < min) ? e.since : min), null), deciders: decidersOf(q) }));
+  const recent = canCtx(ctx, "audit.view")
+    ? await db.auditLog.findMany({ where: { organizationId: ctx.orgId, OR: [{ action: { contains: "APPROVE" } }, { action: { contains: "REJECT" } }] }, select: { action: true, entity: true, userName: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 25 })
+    : [];
+  return { total: rows.reduce((sum, r) => sum + r.count, 0), rows, recent: recent.map((r) => ({ action: r.action, record: r.entity, by: r.userName, at: r.createdAt })) };
 }

@@ -14,6 +14,7 @@ export type EntryKind = "page" | "action" | "api" | "job";
 
 export const PAGE_MODULES: Record<string, EntryModule> = {
   "/": "core",
+  "/notifications": "core",
   "/accounting/accounts": "accounting",
   "/accounting/ar-report": "accounting",
   "/accounting/balance-sheet": "accounting",
@@ -352,12 +353,14 @@ export const PAGE_MODULES: Record<string, EntryModule> = {
   "/settings/subscription": "core",
   "/settings/training-requirements": "hr",
   "/settings/users": "core",
+  "/settings/approvals": "core",
   "/settings/support-access": "core",
   "/settings/support-requests": "core",
   "/supervisor": "time_attendance",
 };
 
 export const ACTION_MODULES: Record<string, EntryModule> = {
+  "notifications.ts": "core",
   "accounting.ts": "accounting",
   "appraisals.ts": "hr",
   "audit-seal.ts": "core",

@@ -1,7 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BellPanel, NotificationBell } from "@/components/notification-bell";
+
+// the bell is a client component that calls a server action; the action itself is tested with the service
+vi.mock("@/app/actions/notifications", () => ({ markNotificationsReadAction: async () => ({ ok: true }) }));
 import { can, type Role } from "@/lib/auth/permissions";
 import { QUEUES, badgeText, newestFirst, queuesFor, type InboxEntry } from "@/lib/waiting";
 
@@ -59,6 +62,15 @@ describe("what the bell shows", () => {
   });
   it("says when only the newest are listed", () => {
     expect(panel({ total: 140, entries: [entry] })).toContain("Showing the newest 1 of 140");
+  });
+  it("marks what is new, offers to mark it read, and links to the history", () => {
+    const fresh = panel({ total: 1, entries: [{ ...entry, unread: true }], unread: 1 });
+    expect(fresh).toContain(">New<");
+    expect(fresh).toContain("Mark all as read");
+    expect(fresh).toContain('href="/notifications"');
+    const seen = panel({ total: 1, entries: [{ ...entry, unread: false }], unread: 0 });
+    expect(seen).not.toContain(">New<");
+    expect(seen).not.toContain("Mark all as read");
   });
   it("starts with no number and says so to a screen reader", () => {
     const html = renderToStaticMarkup(createElement(NotificationBell));

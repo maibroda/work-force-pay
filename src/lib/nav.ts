@@ -543,6 +543,7 @@ export const SETTINGS_AREA: Area = {
     { group: "Company", href: "/settings/numbering", label: "Numbering rules", perm: "employee.view" },
     { group: "Company", href: "/settings/cost-centers", label: "Cost centers", perm: "payroll.view" },
     { group: "People & access", href: "/settings/users", label: "Users", perm: "users.manage" },
+    { group: "People & access", href: "/settings/approvals", label: "Waiting approvals", perm: "users.manage" },
     { group: "People & access", href: "/settings/support-access", label: "Support access", perm: "support.access.manage" },
     { group: "People & access", href: "/settings/support-requests", label: "Support requests", perm: "support.access.request" },
     { group: "People & access", href: "/settings/roles", label: "Roles", perm: "dashboard.view" },

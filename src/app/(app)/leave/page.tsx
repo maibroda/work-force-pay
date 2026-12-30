@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
-import { getLeavePolicy, listLeave } from "@/server/services/leave";
+import { getLeavePolicy, leaveOverrides, listLeave } from "@/server/services/leave";
 import { listMedicalCertificates, listSickSpells } from "@/server/services/sick-leave";
 import { options } from "@/server/options";
 import { fmtDate, iso } from "@/lib/dates";
@@ -50,6 +50,8 @@ export default async function LeavePage({
   ]);
   const canApprove = can(ctx.role, "leave.approve");
   const ownLeave = await ownEntryStates(ctx, ["leave.approve", "leave.manage"]);
+  // for a company administrator: the requests that are a site supervisor's to decide, with that supervisor's name
+  const insteadOf = await leaveOverrides(ctx, rows.filter((r) => r.status === "PENDING"));
   const today = iso(new Date());
   const pending = rows.filter((r) => r.status === "PENDING");
   const onLeave = rows.filter(
@@ -145,10 +147,19 @@ export default async function LeavePage({
                   <TD className="space-x-1 whitespace-nowrap">
                     {canApprove && !mine(r) ? (
                       <>
-                        <ApproveButton own={ownLeave(r.requestedByUserId, r.requestedBy)} action={approveLeaveAction.bind(null, r.id)}>
-                          Approve
-                        </ApproveButton>
-                        <ActionButton action={rejectLeaveAction.bind(null, r.id)} reason variant="outline">
+                        {insteadOf.has(r.id) ? (
+                          <>
+                            <span className="block text-xs text-muted-foreground">For {insteadOf.get(r.id)} to decide</span>
+                            <ActionButton action={approveLeaveAction.bind(null, r.id)} reason variant="success" reasonPlaceholder="Why you are deciding instead of the supervisor (20+ characters)">
+                              Approve instead
+                            </ActionButton>
+                          </>
+                        ) : (
+                          <ApproveButton own={ownLeave(r.requestedByUserId, r.requestedBy)} action={approveLeaveAction.bind(null, r.id)}>
+                            Approve
+                          </ApproveButton>
+                        )}
+                        <ActionButton action={rejectLeaveAction.bind(null, r.id)} reason variant="outline" reasonPlaceholder={insteadOf.has(r.id) ? "Why you are deciding instead of the supervisor (20+ characters)" : undefined}>
                           Reject
                         </ActionButton>
                       </>
