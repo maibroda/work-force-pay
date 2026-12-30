@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch job-timer (not yet merged, no migration): a timer for the scheduled jobs
+
+**What changed for you.** On Netlify the app can now call its own scheduled jobs (payroll reminders, audit sealing and the rest). It does nothing until `JOB_TIMER` is set to `on`, and records retention needs a second switch. See docs/going-live.md.
+
 ## Branch library-upgrade-zod4 (not yet merged, no migration): libraries moved to newer releases
 
 **What changed for you.** Nothing to see. The library that checks what is typed into forms (zod) moved to version 4, and other libraries were updated. Editing part of a record still changes only the fields that were sent.
