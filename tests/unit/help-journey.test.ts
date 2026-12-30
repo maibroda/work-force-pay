@@ -79,8 +79,9 @@ describe("the first release of the manual", () => {
     for (const slug of ["roles-and-rights", "glossary"]) expect(chapters.map((c) => c.slug)).toContain(slug);
   });
 
-  it("opens nothing new to a client's own people: they still read Getting started alone", () => {
-    for (const role of ["CLIENT_APPROVER", "CLIENT_HR"] as const) expect(chapters.filter((c) => canReadChapter(role, c)).map((c) => c.slug)).toEqual(["getting-started"]);
+  // the founder, 2026-12-22 and 2026-12-30: a client's people read the chapters for everyone and the portal chapter, and nothing else
+  it("opens to a client's own people Getting started and the portal chapter alone", () => {
+    for (const role of ["CLIENT_APPROVER", "CLIENT_HR"] as const) expect(chapters.filter((c) => canReadChapter(role, c)).map((c) => c.slug)).toEqual(["getting-started", "client-portal"]);
   });
 
   it("uses bold in a journey chapter only for names that are really in the app", () => {
