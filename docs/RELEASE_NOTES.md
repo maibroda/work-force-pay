@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch security-headers (not yet merged, no migration): standard browser security instructions
+
+**What changed for you.** Nothing to see. Pages now tell the browser not to show them inside another site's frame, not to guess file types, and to keep using a secure connection.
+
 ## Branch manual-journey-chapters (not yet merged, no migration): four more draft manual chapters
 
 **What changed for you.** Draft manual chapters on recruitment, cases and discipline, sales, and the client portal. A client's own people can read Getting started and the client portal chapter, and nothing else.
@@ -17,6 +21,7 @@ Draft chapters on setting up, employees, deployment and attendance, leave, accou
 ## Merged in #473 (branch manual-statutory-rules, NO migration): manual chapter on statutory rules
 
 A draft chapter, **Statutory rules and their review**, is added to the user manual. It waits for the founder's review.
+
 ## Merged in #471 (branch library-security-updates, NO migration): libraries with security notices moved to fixed releases
 
 Nothing you see changes. Several libraries, including two that read uploaded Excel files, move to releases that fix published security notices. Some notices need a new major version (`zod`, `minimatch`, the Prisma command-line tool) and are left for their own change.
@@ -245,6 +250,7 @@ A new rule version, typed in or published by the bureau, is now refused if its s
 **What changed for you.** Adding a user, inviting a client's user, removing someone's two-factor and the launch checklist's test email used to write the person's email address into the audit log, which cannot be edited and so could never be cleared when a person is erased. They now record the role and the names of the fields instead (for the test email, only whether email is live); the person is still identified by their user id, and the sender of the test email is still told where it went. A guard test reads every audit call in the code and fails if one carries an address again. Lines already written are untouched. One entry still stores addresses and waits for your decision: the audit-alert settings keep the outside recipients' addresses, because that line is the setting's before and after. No screen, permission or migration changed. Explain-back note: docs/plans/audit-no-user-email-explain-back.md.
 
 ## Merged in #435 (branch audit-no-user-email-plan, DOCUMENTATION ONLY, nothing built): how to keep people's email addresses out of the audit log (docs/plans/audit-no-user-email.md)
+
 ## Merged in #436 (branch manual-m3, NO migration): the user manual as PDF and Word files, step M3 (plan docs/plans/user-manual.md)
 
 **What changed for you.**
@@ -270,6 +276,7 @@ A new rule version, typed in or published by the bureau, is now refused if its s
 - **Safeguards:** only inside a bureau, one per bureau, created **switched OFF** with a random password nobody sees (you set your own through "forgot password" once it is switched on), refused until the bureau's staff two-factor day is in force, every create, switch-on and switch-off is audited with the operator and a reason (names of fields only, never the email or name), switching off ends every session and voids an unused reset link. It holds no payroll right.
 - **Not reachable from the web app** (a unit test keeps it so), and the add-a-user screen still cannot create a SUPER_ADMIN.
 - **Procedure:** `docs/ops/platform-administrator.md`. Explain-back note: `docs/plans/platform-admin-tool-explain-back.md`.
+
 ## Merged in #432 (branch manual-m2, NO migration): the screenshot pipeline for the user manual, step M2 (plan docs/plans/user-manual.md, section 6)
 
 **What changed for you.** Nothing you can see in the app. There is now a command, `npm run manual:shots`, that takes the manual's pictures by itself, and the first ten pictures are in `public/manual/img`. No chapter uses them yet (chapters come in step M4). The Help Centre is still OFF unless `HELP_CENTRE=on`.
@@ -313,6 +320,7 @@ A new rule version, typed in or published by the bureau, is now refused if its s
 - **Not changed:** these are warnings only. They stop nothing, change no pay and write nothing. A client of a bureau is judged by its bureau as before; a company with no bureau that is not a bureau still always reads as "not verified"; a rule changed after it was signed, or signed by another bureau, still reads as "not verified". No migration, no permission.
 
 **Tests.** New: `own-library-minimum-wage-warnings.test.ts` (6 cases, each in its own companies). One case failed before the change (a signed bureau still read as unverified); the other five pin that nothing else moved. No existing test was changed. Explain-back note: `docs/plans/own-library-minimum-wage-warnings-explain-back.md`.
+
 ## Merged in #427 (branch help-centre-m1, NO migration): the Help Centre shell, step M1 of the user manual (plan docs/plans/user-manual.md)
 
 **What changed for you.** There is now a **Help Centre** at `/help`, with one chapter, **Getting started**. **It is OFF**: nothing appears until the person who looks after the server sets `HELP_CENTRE=on`. Then a **Help** link shows at the foot of the menu. Until then `/help` answers with a short "not switched on" notice and the menu has no Help link.
@@ -366,6 +374,7 @@ A new rule version, typed in or published by the bureau, is now refused if its s
 - **Tested on my private test database only, never on the development database:** the migration applied with existing data present; a drift check of the migrated database against the schema file is empty; the rollback refused while test rows existed and changed nothing; after clearing my own test rows the rollback restored a database identical to `main`'s schema (drift check empty); the migration applied again with no drift. `docs/data-dictionary.md` regenerated (only these additions).
 - **Tests:** 8 new in `tests/integration/onboarding-staff-posting-schema.test.ts` (7 failed before the migration): the three statuses and two ledger kinds are stored; the new columns start empty; the switch is OFF for a new company and for the demo company; it can be switched on for one company without changing another; a change request has no batch link by default, accepts a real batch and refuses an unknown one.
 - **Database:** ONE migration, applied to the private test database only. **Not applied to the development database. No permission, no setting changed.**
+
 ## Merged in #418 (branch onboarding-override-expiry, NO migration): a gross override on the bulk onboarding workbook must end on a date (plan docs/plans/bulk-onboarding-3b4-guards-posting.md, question 2, first build step of 3b-4)
 
 **What changed for you.** The GUARDS sheet has a new column, **Override valid to**, right after the override reason. A guard with a **gross override** and **no date** is now an **error** on that row, so the workbook cannot be posted until a date is given (your rule of 2026-12-13: a personal gross from the workbook always ends on a date and is never permanent). The template version is now 1.1.0, so **a workbook downloaded before this change is refused** with the existing "made from an older template" message; download the template again. Nothing is posted by this step and no pay figure changes.
