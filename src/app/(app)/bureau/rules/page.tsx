@@ -20,11 +20,11 @@ export default async function RuleLibraryPage() {
     <>
       <PageHeader
         title="Statutory rule library"
-        description="The bureau's own PAYE, pension, employer-contribution and minimum wage tables are the master set. A new version reaches clients only after one person from HR and one from Finance have verified it, and neither may be whoever proposed it. Clients cannot change these rules themselves."
+        description="The bureau's own PAYE, pension, employer-contribution and minimum wage tables are the master set. A new version reaches clients only after one person from HR and one from Finance have verified it, and neither may be whoever proposed it. Clients cannot change these rules themselves. The NHF rate is signed here the same way, but never published."
       />
 
       {options.length > 0 && (
-        <Section title="Put a rule version forward" description="Create the new version in the bureau's own tables first (Payroll → PAYE / Pension, or the minimum wage form below), then put it forward here with where the rate comes from.">
+        <Section title="Put a rule version forward" description="Create the new version in the bureau's own tables first (Payroll → PAYE / Pension, Payroll rules for the NHF rate, or the minimum wage form below), then put it forward here with where the rate comes from.">
           <SmartForm
             columns={2}
             submitLabel="Propose for verification"
@@ -32,6 +32,8 @@ export default async function RuleLibraryPage() {
             fields={[
               { name: "rule", label: "Rule version", type: "select", required: true, options: options.map((o) => ({ value: `${o.kind}:${o.id}`, label: `${o.label} — from ${fmtDate(o.effectiveFrom)}` })) },
               { name: "source", label: "Source (law, gazette, circular)", required: true, placeholder: "e.g. Nigeria Tax Act 2025, s. 58; FIRS circular 2026/04" },
+              { name: "jurisdiction", label: "Jurisdiction", required: true, placeholder: "e.g. Federal Republic of Nigeria" },
+              { name: "category", label: "Employee category it applies to", required: true, placeholder: "e.g. All employees", help: "Recorded for the reviewers. It does not change who the rule is applied to." },
               { name: "summary", label: "What changed and why", type: "textarea", required: true, span: 2 },
             ]}
           />

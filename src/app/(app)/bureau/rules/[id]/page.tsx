@@ -42,7 +42,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
                 Verify as {slotOf === "HR" ? "HR" : "Finance"}
               </ActionButton>
             )}
-            {canManage && (rel.status === "VERIFIED" || (rel.status === "PUBLISHED" && pendingClients.length > 0)) && intact && (
+            {canManage && rel.kind !== "NHF" && (rel.status === "VERIFIED" || (rel.status === "PUBLISHED" && pendingClients.length > 0)) && intact && (
               <ActionButton action={publishReleaseAction.bind(null, rel.id)} confirm={`Publish to ${pendingClients.length} client(s)?`}>
                 Publish to {pendingClients.length} client(s)
               </ActionButton>
@@ -67,6 +67,8 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
           cols={2}
           items={[
             ["Source", rel.source],
+            ["Jurisdiction", rel.jurisdiction ?? "Not recorded"],
+            ["Employee category", rel.category ?? "Not recorded"],
             ["Proposed by", `${rel.proposedBy} on ${fmtDate(rel.createdAt)}`],
             ["Fingerprint", <code key="c" className="text-xs">{rel.checksum.slice(0, 16)}…</code>],
             ["Published", rel.publishedAt ? `${rel.publishedBy} on ${fmtDate(rel.publishedAt)}` : "Not yet"],
@@ -119,6 +121,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
               {master.row.legalBasis && <p className="mt-3 text-xs text-muted-foreground">Legal basis recorded on the rule: {master.row.legalBasis}</p>}
             </>
           )}
+          {master.kind === "NHF" && <KV cols={3} items={[["Employee rate", `${num(master.row.nhfEmployeeRatePct)}% of basic pay`], ["From payroll rule", `v${master.row.version}`], ["Taken from", "Employees who chose to contribute"]]} />}
           {master.kind === "PENSION" && (
             <KV cols={3} items={[["Employee rate", `${num(master.row.employeeRate)}%`], ["Employer rate", `${num(master.row.employerRate)}%`], ["Pensionable pay", master.row.pensionableCodes.join(", ")]]} />
           )}
@@ -197,6 +200,11 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
         </Table>
       </Section>
 
+      {rel.kind === "NHF" ? (
+        <Section title="Published to clients">
+          <p className="text-sm text-muted-foreground">The NHF rate is signed, not published. Each company keeps its own payroll rule and is verified when its rate matches what was signed.</p>
+        </Section>
+      ) : (
       <Section title="Published to clients" flush>
         <Table>
           <THead>
@@ -223,6 +231,7 @@ export default async function ReleasePage({ params }: { params: Promise<{ id: st
           <p className="border-t px-4 py-3 text-xs text-muted-foreground">Still to receive it: {pendingClients.map((c) => c.name).join(", ")}</p>
         )}
       </Section>
+      )}
     </>
   );
 }

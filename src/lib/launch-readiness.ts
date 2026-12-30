@@ -162,7 +162,8 @@ export function checkScheduler(runs: readonly JobRunRow[], now: Date): CheckResu
 
 // ─────────────────────────────── The rate tables ───────────────────────────────
 
-export type RuleRow = { label: string; release: "PROPOSED" | "VERIFIED" | "PUBLISHED" | null; verifications: number };
+/** `signedOnly` is a rule that is signed and never published (the NHF rate): both signatures finish it. */
+export type RuleRow = { label: string; release: "PROPOSED" | "VERIFIED" | "PUBLISHED" | null; verifications: number; signedOnly?: boolean };
 
 /** `inForce` is every master rule in force today; `missingKinds` are the kinds with none at all. */
 export function checkRules(inForce: readonly RuleRow[], missingKinds: readonly string[]): CheckResult {
@@ -173,14 +174,14 @@ export function checkRules(inForce: readonly RuleRow[], missingKinds: readonly s
     todo = true;
   }
   for (const r of inForce) {
-    if (r.release === "PUBLISHED") continue;
+    if (r.release === "PUBLISHED" || (r.signedOnly && r.release === "VERIFIED")) continue;
     if (r.release === null) {
       out.push(`${r.label} was never put through verification.`);
       todo = true;
     } else if (r.release === "PROPOSED") out.push(`${r.label} is waiting for HR and Finance (${r.verifications} of 2 signed).`);
     else out.push(`${r.label} is verified by both but not yet published.`);
   }
-  if (!out.length) return { status: "DONE", evidence: inForce.map((r) => `${r.label}: verified by HR and Finance and published.`) };
+  if (!out.length) return { status: "DONE", evidence: inForce.map((r) => `${r.label}: ${r.signedOnly ? "signed by HR and Finance" : "verified by HR and Finance and published"}.`) };
   return { status: todo ? "TODO" : "ATTENTION", evidence: out };
 }
 

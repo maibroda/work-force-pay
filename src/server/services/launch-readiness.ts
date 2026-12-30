@@ -27,6 +27,7 @@ import {
   type RuleRow,
 } from "@/lib/launch-readiness";
 import { assertCan, BusinessError, db } from "./_base";
+import { inForceRules, nhfApplies } from "./statutory-verification";
 import { logAudit } from "./audit";
 import { staffTwoFactorStatus } from "./bureau";
 
@@ -47,6 +48,27 @@ async function bureauFor(ctx: Ctx) {
   const org = await db.organization.findUnique({ where: { id: ctx.homeOrgId ?? ctx.orgId } });
   if (!org?.isBureau) throw new BusinessError("The launch checklist belongs to a payroll bureau.");
   return org;
+}
+
+/**
+ * One row for each NHF rate that a payroll would take today, in the bureau itself or a client whose engagement has not ended (docs/plans/rule-approval-record.md), with the companies using it.
+ * A rate nobody has chosen to pay is not asked for, exactly as the payroll gate does not ask for it.
+ */
+async function nhfRows(bureauId: string, today: Date, releases: ReadonlyArray<{ kind: string; checksum: string; status: string; verifications: ReadonlyArray<unknown> }>): Promise<RuleRow[]> {
+  const companies = await db.organization.findMany({ where: { OR: [{ id: bureauId }, { bureauOrganizationId: bureauId, engagement: { status: { not: "ENDED" } } }] }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const rates = new Map<string, { rate: string; names: string[] }>();
+  for (const c of companies) {
+    if (!(await nhfApplies(db, c.id, today))) continue;
+    const rule = (await inForceRules(db, c.id, today, ["NHF"])).NHF!;
+    const held = rates.get(rule.fingerprint) ?? { rate: rule.label.split(" (")[0]!, names: [] };
+    held.names.push(c.name);
+    rates.set(rule.fingerprint, held);
+  }
+  return [...rates].map(([fingerprint, { rate, names }]): RuleRow => {
+    const same = releases.filter((r) => r.kind === "NHF" && r.checksum === fingerprint);
+    const best = same.find((r) => r.status === "PUBLISHED" || r.status === "VERIFIED") ?? same[0];
+    return { label: `${rate} used by ${names.join(", ")}`, release: (best?.status as RuleRow["release"]) ?? null, verifications: best?.verifications.length ?? 0, signedOnly: true };
+  });
 }
 
 /** The master rules in force today, each with how far through verification its release has got. */
@@ -72,6 +94,7 @@ async function ruleRows(bureauId: string, today: Date) {
     ...pension.map((r) => row(r.id, `Pension v${r.version}`)),
     ...employer.map((r) => row(r.id, `Employer contributions v${r.version}`)),
     ...minimumWage.map((r) => row(r.id, `Minimum wage (pay floor) v${r.version}`)),
+    ...(await nhfRows(bureauId, today, releases)),
   ];
   const missing = [tax.length ? null : "PAYE", pension.length ? null : "pension", employer.length ? null : "employer contribution", minimumWage.length ? null : "statutory minimum wage"].filter((x): x is string => !!x);
   return checkRules(rows, missing);
@@ -105,7 +128,7 @@ export async function launchChecklist(ctx: Ctx, now = new Date(), env: Record<st
 
   const jobRows: JobRunRow[] = runs.filter((r): r is NonNullable<typeof r> => !!r).map((r) => ({ name: r.name, startedAt: r.startedAt, ok: r.ok, error: r.error }));
   const auto: ChecklistItem[] = [
-    { key: "RULES", title: "The starting PAYE, pension, employer-contribution and minimum wage tables are verified by HR and Finance and published", ...rules, how: "Bureau → Statutory Rule Library: propose each table in force, have HR and Finance (two different people, neither the proposer) check it against the law and sign, then publish. Clients already holding the version are recorded as such.", points: RATE_POINTS, manual: false },
+    { key: "RULES", title: "The starting PAYE, pension, employer-contribution and minimum wage tables are verified by HR and Finance and published, and any NHF rate in use is signed", ...rules, how: "Bureau → Statutory Rule Library: propose each table in force, have HR and Finance (two different people, neither the proposer) check it against the law and sign, then publish. Clients already holding the version are recorded as such. An NHF rate is put forward from a payroll rule and signed the same way; it is not published.", points: RATE_POINTS, manual: false },
     { key: "EMAIL", title: "Email is really configured", ...checkEmail(env), how: "Set RESEND_API_KEY and EMAIL_FROM (an address on a domain you have verified with Resend). Use “Send me a test email” below to prove it.", manual: false },
     { key: "APP_URL", title: "The app's public address is set", ...checkAppUrl(env), how: "Set APP_URL to the https address clients will use.", manual: false },
     { key: "SECRETS", title: "The secrets are real", ...checkSecrets(env), how: "Generate long random values for AUTH_SECRET and CRON_SECRET; never reuse the example ones.", manual: false },

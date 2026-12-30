@@ -41,16 +41,27 @@ Each version carries one of two labels.
 | **Verified** | One person from HR and one from Finance have signed exactly what the rule holds |
 | **Awaiting Professional Review** | Nobody has signed it yet, or it was changed after it was signed |
 
-**Verified** records that two people checked it. It does not prove the figure is right. The label stops nothing by itself. The voluntary NHF rate always reads **Awaiting Professional Review**, because it cannot be signed yet.
+**Verified** records that two people checked it. It does not prove the figure is right. The label stops nothing by itself.
+
+Under the label, a rule that has been put forward shows its approval record: the source, the jurisdiction, the employee category, who proposed it, and who signed with the date. The jurisdiction and category are notes for the people signing; they do not change who the rule is applied to. Older records read "Not recorded" for those two.
 
 ## Signing a rule, in a payroll bureau
 
 1. Create the new version in the bureau's own rules.
-2. In the [rule library](/bureau/rules), put it forward with where the figure comes from.
+2. In the [rule library](/bureau/rules), put it forward with where the figure comes from, the jurisdiction and the employee category.
 3. One person from HR and one from Finance verify it. Neither may be the person who put it forward.
 4. Publish it to the client companies.
 
-For a client company that is live, payroll is stopped while a rule it needs has not been verified. A client still being set up is not stopped. Clients cannot change these rules themselves.
+For a client company that is live, payroll is stopped while a rule it needs has not been verified. A client still being set up is not stopped. Clients cannot change their PAYE or pension rules themselves.
+
+## The NHF rate
+
+The voluntary NHF rate is signed in the same way, with two differences:
+
+- It is signed, not published. Each company keeps its own payroll rule and is verified when its rate matches the signed one. A new payroll rule version with the same rate stays signed.
+- It is needed only when the rate is above zero and someone on the payroll has chosen to contribute.
+
+Sign the rate before the first payroll that needs it, or that payroll cannot be calculated.
 
 ## If you see
 

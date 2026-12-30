@@ -65,7 +65,7 @@ describe("the rate tables item", () => {
     const src = "Nigeria Tax Act 2025, schedule effective 1 January 2026";
     const rels = [];
     for (const [kind, id] of [["TAX", w.tax!.id], ["PENSION", w.pension!.id], ["EMPLOYER_COST", w.employer!.id], ["MINIMUM_WAGE", w.minimumWage!.id]] as const)
-      rels.push(await proposeRelease(w.founder, { kind, ruleId: id, summary: "Baseline tables in use at launch", source: src }));
+      rels.push(await proposeRelease(w.founder, { kind, ruleId: id, summary: "Baseline tables in use at launch", jurisdiction: "Test jurisdiction", category: "All employees", source: src }));
     expect((await item(w, "RULES")).status).toBe("ATTENTION");
     expect((await item(w, "RULES")).evidence[0]).toMatch(/waiting for HR and Finance \(0 of 2 signed\)/);
 
@@ -88,7 +88,7 @@ describe("the rate tables item", () => {
     const w = await world();
     const src = "Nigeria Tax Act 2025, schedule effective 1 January 2026";
     for (const [kind, id] of [["TAX", w.tax!.id], ["PENSION", w.pension!.id], ["EMPLOYER_COST", w.employer!.id]] as const) {
-      const r = await proposeRelease(w.founder, { kind, ruleId: id, summary: "Baseline tables in use at launch", source: src });
+      const r = await proposeRelease(w.founder, { kind, ruleId: id, summary: "Baseline tables in use at launch", jurisdiction: "Test jurisdiction", category: "All employees", source: src });
       await verifyRelease(w.hr, r.id, "Checked against the Act and the tax authority's guidance");
       await verifyRelease(w.finance, r.id, "Checked against the Act and our payroll advisers' note");
       await publishRelease(w.founder, r.id);
@@ -96,7 +96,7 @@ describe("the rate tables item", () => {
     const before = await item(w, "RULES");
     expect(before.status).toBe("TODO");
     expect(before.evidence.join(" ")).toMatch(/Minimum wage \(pay floor\) v2024\.1 was never put through verification/);
-    const rel = await proposeRelease(w.founder, { kind: "MINIMUM_WAGE", ruleId: w.minimumWage!.id, summary: "Provisional national figure, demo data", source: "Demo data: synthetic sign-off" });
+    const rel = await proposeRelease(w.founder, { kind: "MINIMUM_WAGE", ruleId: w.minimumWage!.id, summary: "Provisional national figure, demo data", jurisdiction: "Test jurisdiction", category: "All employees", source: "Demo data: synthetic sign-off" });
     expect((await item(w, "RULES")).evidence.join(" ")).toMatch(/Minimum wage \(pay floor\) v2024\.1 is waiting for HR and Finance \(0 of 2 signed\)/);
     await verifyRelease(w.hr, rel.id, "Checked against the circular (demo data)");
     await verifyRelease(w.finance, rel.id, "Checked against the circular (demo data)");
@@ -259,4 +259,50 @@ describe("the test email", () => {
     await expect(sendTestEmail(w.officer)).rejects.toThrow(/permission/);
     expect(mail).not.toHaveBeenCalled();
   });
+});
+
+/** docs/plans/rule-approval-record.md: the NHF rate is one more thing the gate stops a live client for, so the checklist must not read ready without it. */
+describe("the rate tables item and NHF", () => {
+  const contributor = async (orgId: string) => {
+    const cat = await db.employeeCategory.create({ data: { organizationId: orgId, code: `N${uid()}`, name: "Staff" } });
+    await db.employee.create({ data: { organizationId: orgId, employeeNumber: `E${uid()}`, firstName: "Nhf", lastName: "Chooser", categoryId: cat.id, employmentDate: d("2026-01-01"), nhfContributes: true } });
+  };
+  const put = (w: W, kind: string, ruleId: string) =>
+    proposeRelease(w.founder, { kind, ruleId, summary: "Baseline tables in use at launch", jurisdiction: "Test jurisdiction", category: "All employees", source: "Invented source for a test" } as never);
+  const sign = async (w: W, id: string) => {
+    await verifyRelease(w.hr, id, "Checked against the invented source");
+    await verifyRelease(w.finance, id, "Agrees with the invented source");
+  };
+  const publishTables = async (w: W) => {
+    for (const [kind, id] of [["TAX", w.tax!.id], ["PENSION", w.pension!.id], ["EMPLOYER_COST", w.employer!.id], ["MINIMUM_WAGE", w.minimumWage!.id]] as const) {
+      const r = await put(w, kind, id);
+      await sign(w, r.id);
+      await publishRelease(w.founder, r.id);
+    }
+  };
+
+  it("is not done while a client with an NHF contributor uses an unsigned rate, and names the client; signing the rate is enough, with nothing to publish", async () => {
+    const w = await world();
+    await publishTables(w);
+    await contributor(w.client.id);
+    const before = await item(w, "RULES");
+    expect(before.status).toBe("TODO");
+    expect(before.evidence).toEqual([`NHF 2.5% used by ${w.client.name} was never put through verification.`]);
+
+    const rel = await put(w, "NHF", (await db.payrollRule.findFirstOrThrow({ where: { organizationId: w.t.org.id } })).id);
+    expect((await item(w, "RULES")).evidence).toEqual([`NHF 2.5% used by ${w.client.name} is waiting for HR and Finance (0 of 2 signed).`]);
+    await sign(w, rel.id);
+    const done = await item(w, "RULES");
+    expect(done.status).toBe("DONE");
+    expect(done.evidence).toContain(`NHF 2.5% used by ${w.client.name}: signed by HR and Finance.`);
+  }, 300_000);
+
+  // guard: true before the change too, and must stay true
+  it("says nothing about NHF when nobody has chosen to contribute", async () => {
+    const w = await world();
+    await publishTables(w);
+    const done = await item(w, "RULES");
+    expect(done.status).toBe("DONE");
+    expect(done.evidence.join(" ")).not.toMatch(/NHF/);
+  }, 300_000);
 });

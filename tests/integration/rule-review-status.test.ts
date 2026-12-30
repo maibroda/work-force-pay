@@ -16,7 +16,7 @@ async function sign(staff: { officer: Ctx; hr: Ctx; reviewer: Ctx }, orgId: stri
   const where = { organizationId: orgId };
   const rules = [["TAX", await db.taxRule.findFirstOrThrow({ where })], ["PENSION", await db.pensionRule.findFirstOrThrow({ where })], ["EMPLOYER_COST", await db.employerCostRule.findFirstOrThrow({ where })]] as const;
   for (const [kind, rule] of rules) {
-    const release = await proposeRelease(staff.officer, { kind, ruleId: rule.id, summary: "Invented change for a test", source: "Invented source for a test" } as never);
+    const release = await proposeRelease(staff.officer, { kind, ruleId: rule.id, summary: "Invented change for a test", jurisdiction: "Test jurisdiction", category: "All employees", source: "Invented source for a test" } as never);
     await verifyRelease(staff.hr, release.id, "Checked for the test");
     await verifyRelease(staff.reviewer, release.id, "Agrees, for the test");
   }

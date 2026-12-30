@@ -134,7 +134,7 @@ describe("3. Changing a statutory rate creates a new effective-dated rule; old p
       reliefs: master.reliefs.map((r) => ({ code: r.code, name: r.name, type: r.type, rate: r.rate === null ? null : Number(r.rate), amount: r.amount === null ? null : Number(r.amount), cap: r.cap === null ? null : Number(r.cap) })),
       exemptions: master.exemptions.map((x) => ({ code: x.code, description: x.description, annualGrossCeiling: Number(x.annualGrossCeiling) })),
     } as never);
-    const rel = await proposeRelease(staff.officer, { kind: "TAX", ruleId: created.id, summary: "Second band raised by one point from December", source: "Test amendment 2026" } as never);
+    const rel = await proposeRelease(staff.officer, { kind: "TAX", ruleId: created.id, summary: "Second band raised by one point from December", jurisdiction: "Test jurisdiction", category: "All employees", source: "Test amendment 2026" } as never);
     await verifyRelease(staff.hr, rel.id, "Checked the bands against the amendment");
     await verifyRelease(staff.reviewer, rel.id, "Agrees with the published schedule");
     const published = await publishRelease(staff.officer, rel.id, [demo.client.id]);

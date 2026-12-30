@@ -105,7 +105,7 @@ describe("a rule the bureau publishes dated back", () => {
     await db.payrollPeriod.create({ data: { organizationId: client.id, name: "2026-06", year: 2026, month: 6, startDate: d("2026-06-01"), endDate: d("2026-06-30"), status: "APPROVED" } });
 
     const rule = await createPensionRule(staff.founder, { version: `T-${uid()}`, employeeRate: 8, employerRate: 11, pensionableCodes: ["BASIC", "HOUSING", "TRANSPORT"], effectiveFrom: BACK });
-    const release = await proposeRelease(staff.officer, { kind: "PENSION", ruleId: rule.id, summary: "Invented change for a test", source: "Invented source for a test" } as never);
+    const release = await proposeRelease(staff.officer, { kind: "PENSION", ruleId: rule.id, summary: "Invented change for a test", jurisdiction: "Test jurisdiction", category: "All employees", source: "Invented source for a test" } as never);
     await verifyRelease(staff.hr, release.id, "Checked for the test");
     await verifyRelease(staff.reviewer, release.id, "Agrees, for the test");
     const results = await publishRelease(staff.officer, release.id);

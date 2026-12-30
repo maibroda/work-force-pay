@@ -1083,6 +1083,8 @@ A statutory rule version held by the bureau (its master set), put forward for re
 | effectiveFrom | DateTime | yes |  |
 | summary | String | yes | What changed and why. |
 | source | String | yes | The legal basis or source: the law, gazette, circular or notice this comes from. |
+| jurisdiction | String |  | Where the rule applies and to whom, as the proposer recorded it. Null on releases made before these were asked for. Neither changes who a rule is applied to. |
+| category | String |  |  |
 | checksum | String | yes |  |
 | status | RuleReleaseStatus |  |  |
 | proposedBy | String | yes |  |
@@ -8834,7 +8836,7 @@ What was found for one control. "In place" means the control was seen operating,
 
 ### RuleKind
 
-`TAX`, `PENSION`, `EMPLOYER_COST`, `MINIMUM_WAGE`
+`TAX`, `PENSION`, `EMPLOYER_COST`, `MINIMUM_WAGE`, `NHF`
 
 ### RuleReleaseStatus
 
