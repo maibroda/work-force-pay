@@ -2,7 +2,7 @@
 
 Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edit by hand**: a test fails if this file is out of date with the schema. To add a description, write a `///` comment above the table or field in the schema.
 
-336 tables and 246 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
+337 tables and 246 sets of fixed values. Money is stored as exact decimals (`Decimal`). "Required" means the field must always have a value (a field with a default is filled in for you). Fields shown as `→ Name` link to another table.
 
 ## Tables
 
@@ -131,6 +131,7 @@ Generated from `prisma/schema.prisma` by `npm run docs:dictionary`. **Do not edi
 | subscriptionModules | → SubscriptionModule[] |  |  |
 | subscriptionEvents | → SubscriptionEvent[] |  |  |
 | moduleRequests | → ModuleRequest[] |  |  |
+| approvalNotifications | → ApprovalNotification[] |  |  |
 | clientBlueprints | → ClientBlueprint[] |  |  |
 | auditSeals | → AuditSeal[] |  |  |
 | leavePolicy | → LeavePolicy |  |  |
@@ -8445,6 +8446,23 @@ The Nigeria 2026 starter pack, staged as DRAFT and UNVERIFIED (docs/plans/nigeri
 | activatedAt | DateTime |  |  |
 | activatedByUserId | String |  |  |
 | activatedRuleId | String |  | The rule the activation created. |
+
+### ApprovalNotification
+
+What has been waiting for a person's decision (docs/plans/admin-approvals-steps-2-5.md, step 2). Holds which queue, which record and the link: no name, amount or typed text. Rows are never deleted by the app. At most one open row (leftAt empty) per person and record: the database holds that with a partial unique index.
+
+| Field | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| id | String |  | (key) |
+| organizationId | String | yes |  |
+| organization | → Organization |  |  |
+| userId | String | yes |  |
+| queue | String | yes |  |
+| recordId | String | yes |  |
+| href | String | yes |  |
+| firstSeenAt | DateTime |  |  |
+| readAt | DateTime |  | When the person marked it read. Empty means it still shows as new. |
+| leftAt | DateTime |  | When it stopped waiting for this person (decided, returned or passed to someone else). |
 
 ## Fixed sets of values
 

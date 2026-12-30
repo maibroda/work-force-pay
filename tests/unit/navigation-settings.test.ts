@@ -18,6 +18,7 @@ const OLD_SETTINGS: Record<string, Permission> = {
   "/settings/probation-deciders": "probation.designate", // added with the probation workflow
   "/settings/support-access": "support.access.manage", // added with break-glass support access (payroll controls P3)
   "/settings/support-requests": "support.access.request", // same
+  "/settings/approvals": "users.manage", // added with the administrator overview of waiting approvals (step 3)
   "/settings/subscription": "subscription.view",
   "/settings/entitlements": "subscription.manage",
   "/settings/module-requests": "subscription.manage",

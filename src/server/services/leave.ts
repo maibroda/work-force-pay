@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
 import { can } from "@/lib/auth/permissions";
 import { d, fmtDate, iso } from "@/lib/dates";
+import { enteredBy } from "@/lib/second-person";
 import { leaveEligibility, workingDatesBetween, type LeaveCycle } from "@/lib/leave";
 import { hourlyLeaveDates, hourlyLeaveNotice } from "@/lib/payroll/hourly-leave";
 import { assertCan, BusinessError, db, type Tx } from "./_base";
@@ -291,6 +292,37 @@ export async function applyForLeave(ctx: Ctx, raw: z.input<typeof applySchema>) 
 
 // ───────────────────────────── Decide ─────────────────────────────
 
+/*
+ * DECIDING INSTEAD OF THE SUPERVISOR (docs/plans/admin-approvals-steps-2-5.md, step 5; leave only). A request for a guard on a supervised site is that supervisor's to decide. A company
+ * administrator may decide it instead, but only with a reason, and the audit entry then says whose decision it was, who entered it and what changed. It is not an override when the
+ * administrator or the supervisor entered the request (the person-who-entered rules apply as before), nor when the site has nobody who could decide it.
+ */
+const OVERRIDE_REASON_MIN = 20;
+
+type Decidable = { id: string; employeeId: string; requestedBy: string | null; requestedByUserId: string | null };
+
+/** For each request the signed-in administrator would be deciding in a supervisor's place: the supervisor's name. */
+export async function leaveOverrides(ctx: Ctx, requests: Decidable[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if ((ctx.role !== "COMPANY_ADMIN" && ctx.role !== "SUPER_ADMIN") || !requests.length) return out;
+  const people = await db.employee.findMany({
+    where: { organizationId: ctx.orgId, id: { in: requests.map((r) => r.employeeId) } },
+    select: { id: true, currentBeat: { select: { supervisorId: true } } },
+  });
+  const siteOf = new Map(people.map((p) => [p.id, p.currentBeat?.supervisorId ?? null]));
+  const supervisors = await db.user.findMany({
+    where: { organizationId: ctx.orgId, active: true, id: { in: [...new Set([...siteOf.values()].filter((v): v is string => !!v))], not: ctx.userId } },
+    select: { id: true, name: true, role: true, employeeId: true },
+  });
+  for (const r of requests) {
+    const s = supervisors.find((x) => x.id === siteOf.get(r.employeeId));
+    if (!s || s.employeeId === r.employeeId || !can(s.role, "leave.approve")) continue;
+    if (enteredBy(ctx, r.requestedByUserId, r.requestedBy) || r.requestedByUserId === s.id) continue;
+    out.set(r.id, s.name);
+  }
+  return out;
+}
+
 async function loadRequest(ctx: Ctx, id: string) {
   const req = await db.leaveRequest.findFirst({
     where: { id, organizationId: ctx.orgId },
@@ -332,6 +364,10 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
     throw new BusinessError(`This request is already ${req.status.toLowerCase()}.`);
   if (decision === "REJECTED" && (!note || note.trim().length < 3))
     throw new BusinessError("Give a reason when rejecting leave.");
+  const insteadOf = (await leaveOverrides(ctx, [req])).get(req.id);
+  const why = (opts.reason ?? note)?.trim() ?? "";
+  if (insteadOf && why.length < OVERRIDE_REASON_MIN)
+    throw new BusinessError(`${insteadOf} supervises this site, so this decision is theirs. To decide it instead, give a reason of at least ${OVERRIDE_REASON_MIN} characters.`);
   // rejecting what you entered is allowed; approving it is not, while somebody else could
   const second = decision === "APPROVED" ? await assertMayApproveLeave(ctx, req, opts.reason) : null;
 
@@ -407,7 +443,7 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
         decidedById: ctx.userId,
         ...second,
         decidedAt: new Date(),
-        decisionNote: note?.trim() || null,
+        decisionNote: note?.trim() || (insteadOf ? why : null),
       },
     });
     await logAudit(
@@ -423,8 +459,9 @@ export async function decideLeave(ctx: Ctx, id: string, decision: "APPROVED" | "
           workingDays: req.workingDays,
           workRegisterDaysMarked: marked,
           ...(second ? { approvedSingleHolder: second.approvedSingleHolder } : {}),
+          ...(insteadOf ? { override: true, assignedApprover: insteadOf, initiator: req.requestedBy, statusBefore: req.status, statusAfter: decision } : {}),
         },
-        reason: note ?? null,
+        reason: insteadOf ? why : (note ?? null),
       },
       tx,
     );

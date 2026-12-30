@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell } from "lucide-react";
 import { badgeText, type InboxEntry } from "@/lib/waiting";
+import { markNotificationsReadAction } from "@/app/actions/notifications";
 
 /** How often the number is checked while the page is in view. */
 const EVERY_MS = 30_000;
@@ -12,11 +13,18 @@ const EVERY_MS = 30_000;
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" });
 
 /** The list inside the bell. Plain text and links, so it reads well with a screen reader and on a slow connection. */
-export function BellPanel({ total, entries, failed, onFollow }: { total: number; entries: InboxEntry[] | null; failed: boolean; onFollow?: () => void }) {
+export function BellPanel({ total, entries, failed, unread = 0, onFollow, onMarkRead }: { total: number; entries: (InboxEntry & { unread?: boolean })[] | null; failed: boolean; unread?: number; onFollow?: () => void; onMarkRead?: () => void }) {
   return (
     // below a wide screen the header wraps and the bell can sit anywhere across it, so the list spans the screen just under the bell; on a wide screen it hangs from the bell
     <div role="dialog" aria-label="Waiting for you" className="fixed inset-x-2 z-50 mt-1 max-h-[60vh] overflow-auto rounded-md border bg-card text-left shadow-lg lg:absolute lg:inset-x-auto lg:right-0 lg:top-full lg:max-h-[70vh] lg:w-96">
-      <h2 className="border-b px-3 py-2 font-semibold">Waiting for you</h2>
+      <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+        <h2 className="font-semibold">Waiting for you</h2>
+        {!failed && unread > 0 && (
+          <button type="button" onClick={onMarkRead} className="text-sm underline">
+            Mark all as read
+          </button>
+        )}
+      </div>
       {failed && <p role="alert" className="px-3 py-2 text-red-800">The list could not be loaded. Check your connection and open it again.</p>}
       {!failed && entries === null && <p className="px-3 py-2 text-muted-foreground">Loading…</p>}
       {!failed && entries?.length === 0 && <p className="px-3 py-2 text-muted-foreground">Nothing is waiting for you.</p>}
@@ -24,7 +32,10 @@ export function BellPanel({ total, entries, failed, onFollow }: { total: number;
         <ul className="divide-y">
           {entries.map((e) => (
             <li key={`${e.queue}:${e.id}`} className="px-3 py-2">
-              <p className="font-medium">{e.title}</p>
+              <p className="font-medium">
+                {e.title}
+                {e.unread && <span className="ml-2 rounded bg-blue-100 px-1.5 text-xs font-semibold text-blue-900">New</span>}
+              </p>
               <p className="text-muted-foreground">
                 {e.area}
                 {e.reference ? ` · ${e.reference}` : ""}
@@ -44,6 +55,11 @@ export function BellPanel({ total, entries, failed, onFollow }: { total: number;
           Showing the newest {entries.length} of {total}. Open a queue to see the rest.
         </p>
       )}
+      <p className="border-t px-3 py-2">
+        <Link href="/notifications" onClick={onFollow} className="underline">
+          Notification history
+        </Link>
+      </p>
     </div>
   );
 }
@@ -52,7 +68,8 @@ export function BellPanel({ total, entries, failed, onFollow }: { total: number;
 export function NotificationBell() {
   // null until the first answer: the bell does not say "nothing" before it knows
   const [total, setTotal] = useState<number | null>(null);
-  const [entries, setEntries] = useState<InboxEntry[] | null>(null);
+  const [entries, setEntries] = useState<(InboxEntry & { unread?: boolean })[] | null>(null);
+  const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -71,8 +88,9 @@ export function NotificationBell() {
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
-      const body = (await res.json()) as { total: number; entries?: InboxEntry[] };
+      const body = (await res.json()) as { total: number; unread?: number; entries?: (InboxEntry & { unread?: boolean })[] };
       setTotal(body.total);
+      setUnread(body.unread ?? 0);
       if (body.entries) setEntries(body.entries);
       setFailed(false);
     } catch {
@@ -131,7 +149,19 @@ export function NotificationBell() {
           </span>
         )}
       </button>
-      {open && <BellPanel total={total ?? 0} entries={entries} failed={failed} onFollow={() => setOpen(false)} />}
+      {open && (
+        <BellPanel
+          total={total ?? 0}
+          entries={entries}
+          failed={failed}
+          unread={unread}
+          onFollow={() => setOpen(false)}
+          onMarkRead={async () => {
+            await markNotificationsReadAction();
+            await load();
+          }}
+        />
+      )}
     </div>
   );
 }
