@@ -305,7 +305,8 @@ export async function resetUserTwoFactor(ctx: Ctx, userId: string, reason: strin
   assertCan(ctx, "users.manage");
   if (userId === ctx.userId) throw new BusinessError("You can't reset your own two-factor — use your backup codes, or ask another administrator.");
   if (!reason || reason.trim().length < 10) throw new BusinessError("Say why (and how you checked it's really them) — this removes a safeguard from their account.");
-  const u = await db.user.findFirst({ where: { id: userId, organizationId: ctx.orgId } });
+  // only what is needed: a secret that cannot be opened must not stop an administrator clearing it
+  const u = await db.user.findFirst({ where: { id: userId, organizationId: ctx.orgId }, select: { totpEnabled: true } });
   if (!u) throw new BusinessError("User not found.");
   if (!u.totpEnabled) throw new BusinessError("They don't have two-factor turned on.");
   await db.user.update({
