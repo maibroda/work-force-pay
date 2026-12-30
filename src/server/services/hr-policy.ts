@@ -3,6 +3,7 @@
  * code change: probation/notice defaults, alert windows, the end-of-service rules, and the
  * onboarding / exit-clearance steps that get stamped onto each new hire and each approved exit.
  */
+import { parsePatch } from "@/lib/parse-patch";
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { addDays, d } from "@/lib/dates";
@@ -217,7 +218,7 @@ export async function updateTemplateItem(
   assertCan(ctx, "hr.configure");
   const old = await db.checklistTemplateItem.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!old) throw new BusinessError("Checklist step not found.");
-  const patch = templateItemSchema.partial().extend({ active: z.boolean().optional() }).parse(raw);
+  const patch = parsePatch(templateItemSchema.extend({ active: z.boolean().optional() }), raw);
   const clearLink = raw.documentTypeId === null;
   if (patch.documentTypeId && !(await db.employeeDocumentType.findFirst({ where: { id: patch.documentTypeId, organizationId: ctx.orgId } }))) throw new BusinessError("Document type not found.");
   if (patch.taskName && patch.taskName !== old.taskName) {

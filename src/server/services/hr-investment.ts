@@ -51,7 +51,7 @@ const optionalText = (max: number, what: string) =>
 // ───────────────────────────── Benefit cost lines ─────────────────────────────
 
 const costSchema = z.object({
-  category: z.enum(BENEFIT_CATEGORIES, { errorMap: () => ({ message: "Choose a cost category." }) }),
+  category: z.enum(BENEFIT_CATEGORIES, { error: "Choose a cost category." }),
   amount: z.union([z.string(), z.number()]),
   incurredOn: z.string().refine(isRealDay, "Enter the day the cost belongs to as a real date, like 2026-10-08."),
   note: optionalText(200, "The note"),
@@ -176,7 +176,7 @@ export async function createInitiative(ctx: Ctx, raw: z.input<typeof initiativeS
 }
 
 const closeSchema = z.object({
-  status: z.enum(["COMPLETED", "CANCELLED"], { errorMap: () => ({ message: "Choose completed or cancelled." }) }),
+  status: z.enum(["COMPLETED", "CANCELLED"], { error: "Choose completed or cancelled." }),
   closedOn: z
     .string()
     .optional()

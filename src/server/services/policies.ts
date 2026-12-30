@@ -7,6 +7,7 @@
  * the later of the version taking effect and the employee joining. Which version is "current" is worked
  * out from effective dates, so a future-dated version can be scheduled without anyone being chased early.
  */
+import { parsePatch } from "@/lib/parse-patch";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import type { Ctx } from "@/lib/auth/context";
@@ -121,7 +122,7 @@ export async function updatePolicy(ctx: Ctx, id: string, raw: Partial<Pick<z.inp
   const old = await db.companyPolicy.findFirst({ where: { id, organizationId: ctx.orgId } });
   if (!old) throw new BusinessError("Policy not found.");
   // the kind is fixed when an item is made, so it is not read here; the acknowledgement switch and the review date can change
-  const v = policySchema.pick({ title: true, summary: true, categoryId: true, graceDays: true, acknowledgementRequired: true }).partial().parse(raw);
+  const v = parsePatch(policySchema.pick({ title: true, summary: true, categoryId: true, graceDays: true, acknowledgementRequired: true }), raw);
   const reviewGiven = "reviewDueOn" in raw;
   const reviewDueOn = reviewGiven && raw.reviewDueOn ? dayText.parse(raw.reviewDueOn) : null;
   // a procedure: a date that is given must be within the window and can never be cleared; one made before this rule, with no date, must be given one by its next edit

@@ -40,7 +40,7 @@ const isRealDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(
 
 const costSchema = z.object({
   requisitionId: z.string().min(1, "Choose a requisition"),
-  category: z.enum(COST_CATEGORIES, { errorMap: () => ({ message: "Choose a cost category." }) }),
+  category: z.enum(COST_CATEGORIES, { error: "Choose a cost category." }),
   amount: z.union([z.string(), z.number()]),
   incurredOn: z.string().refine(isRealDay, "Enter the day the cost was incurred as a real date, like 2026-10-08."),
   note: z

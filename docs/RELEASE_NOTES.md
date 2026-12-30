@@ -2,6 +2,10 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch library-upgrade-zod4 (not yet merged, no migration): libraries moved to newer releases
+
+**What changed for you.** Nothing to see. The library that checks what is typed into forms (zod) moved to version 4, and other libraries were updated. Editing part of a record still changes only the fields that were sent.
+
 ## Branch security-headers (not yet merged, no migration): standard browser security instructions
 
 **What changed for you.** Nothing to see. Pages now tell the browser not to show them inside another site's frame, not to guess file types, and to keep using a secure connection.

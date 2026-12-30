@@ -9,6 +9,7 @@
  *
  * Audit entries carry ids and the names of changed fields, never the text of a description or a target.
  */
+import { parsePatch } from "@/lib/parse-patch";
 import { z } from "zod";
 import type { Ctx } from "@/lib/auth/context";
 import { DEFAULT_KPI_BANDS, KPI_DIRECTIONS, KPI_UNITS, parseKpiNumber, validateBands, type KpiBand } from "@/lib/performance";
@@ -191,7 +192,7 @@ export async function addKpi(ctx: Ctx, jobDescriptionId: string, raw: z.input<ty
 
 export async function updateKpi(ctx: Ctx, id: string, raw: Partial<z.input<typeof kpiSchema>>) {
   assertCan(ctx, "appraisal.manage");
-  const v = kpiSchema.partial().parse(raw);
+  const v = parsePatch(kpiSchema, raw);
   const k = await loadKpi(ctx, id);
   await assertDraft(k.jobDescription);
   const data: Record<string, unknown> = {};

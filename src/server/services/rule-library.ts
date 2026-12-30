@@ -111,8 +111,8 @@ export const proposeSchema = z.object({
   ruleId: z.string().min(1, "Choose the rule version"),
   summary: z.string().trim().min(10, "Say what changed and why (at least 10 characters)"),
   source: z.string().trim().min(5, "Give the law, gazette or circular this comes from"),
-  jurisdiction: z.string({ required_error: "Say which jurisdiction this applies in" }).trim().min(2, "Say which jurisdiction this applies in"),
-  category: z.string({ required_error: "Say which employee category this applies to" }).trim().min(2, "Say which employee category this applies to"),
+  jurisdiction: z.string({ error: (issue) => (issue.input === undefined ? "Say which jurisdiction this applies in" : undefined) }).trim().min(2, "Say which jurisdiction this applies in"),
+  category: z.string({ error: (issue) => (issue.input === undefined ? "Say which employee category this applies to" : undefined) }).trim().min(2, "Say which employee category this applies to"),
 });
 
 export async function proposeRelease(ctx: Ctx, raw: z.input<typeof proposeSchema>) {
