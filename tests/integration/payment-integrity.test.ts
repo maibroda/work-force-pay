@@ -232,13 +232,13 @@ describe("a payment hold", () => {
     await expect(resolvePaymentException(intruder, ex.id, "Joint account, confirmed by an HR letter on file")).rejects.toThrow(/not found/i);
   }, 120_000);
 
-  it("cannot be raised, resolved or cleared by platform staff, who hold no payment right", async () => {
+  it("may be resolved by the platform administrator, who holds the payment right since 2026-12-31 and follows the same separation rules", async () => {
     const w = await world([{ account: "0123456789", bank: "GTBank" }, { account: "0123456789", bank: "GTBank" }]);
     await expect(createPaymentBatches(w.releaser, w.run.id)).rejects.toThrow();
     const [ex] = await listPaymentExceptions(w.releaser, w.run.id);
     const platform = { ...w.t.ctx("SUPER_ADMIN", null, 1) };
-    await expect(resolvePaymentException(platform, ex.id, "Joint account, confirmed by an HR letter on file")).rejects.toThrow();
-    await expect(createPaymentBatches(platform, w.run.id)).rejects.toThrow();
+    await resolvePaymentException(platform, ex.id, "Joint account, confirmed by an HR letter on file");
+    expect((await db.paymentException.findUniqueOrThrow({ where: { id: ex.id } })).resolvedByUserId).toBe(platform.userId);
   }, 120_000);
 });
 
@@ -369,7 +369,8 @@ describe("each payment has its own outcome", () => {
     const o = await isolatedOrg();
     await expect(recordPaymentOutcome(o.ctx("FINANCE", null, 9), first.id, "FAILED", { reason: "Bank returned the transfer: timeout" })).rejects.toThrow(/not found/i);
     await expect(recordPaymentOutcome(w.t.ctx("HR_ADMIN", null, 1), first.id, "FAILED", { reason: "Bank returned the transfer: timeout" })).rejects.toThrow();
-    await expect(recordPaymentOutcome(w.t.ctx("SUPER_ADMIN", null, 1), first.id, "FAILED", { reason: "Bank returned the transfer: timeout" })).rejects.toThrow();
+    // the platform administrator holds the payment right since 2026-12-31
+    await recordPaymentOutcome(w.t.ctx("SUPER_ADMIN", null, 1), first.id, "FAILED", { reason: "Bank returned the transfer: timeout" });
   }, 120_000);
 });
 

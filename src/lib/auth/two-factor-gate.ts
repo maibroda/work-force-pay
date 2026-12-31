@@ -25,8 +25,9 @@ export const CLIENT_ROLES: readonly string[] = ["CLIENT_APPROVER", "CLIENT_HR"];
 
 export async function twoFactorStateFor(who: { userId: string; orgId: string; role: string }): Promise<{ state: TwoFactorState; enforceFrom: Date | null }> {
   // a client's own people, and a Delegated HR Officer (who may hold welfare cases and other sensitive records, and may be outsourced), always sign in with a second factor: no grace period, no policy to switch off
+  // the platform administrator too (founder, 2026-12-31): it can approve pay and open welfare cases
   // a break-glass support session (P3) always needs a second factor too: its role name is in no organization's role policy, so the policy cannot be left to say so
-  if (CLIENT_ROLES.includes(who.role) || who.role === "HR_OFFICER" || who.role === supportCtxRole) {
+  if (CLIENT_ROLES.includes(who.role) || who.role === "HR_OFFICER" || who.role === "SUPER_ADMIN" || who.role === supportCtxRole) {
     const u = await db.user.findUnique({ where: { id: who.userId }, select: { totpEnabled: true } });
     return { state: u?.totpEnabled ? "ENROLLED" : "BLOCKED", enforceFrom: null };
   }

@@ -32,8 +32,8 @@ async function world() {
   return { t, hr, guard, other, me, meOther, raise, welfareCase };
 }
 type W = Awaited<ReturnType<typeof world>>;
-/** Roles that read HR records (or hold every other permission) but must not see welfare cases: the founder's decision of 2026-11-10 is that only the HR administrator reads them, so the company and super administrators are refused too. */
-const readers = async (w: W) => [await login(w.t, "AUDITOR"), await login(w.t, "FINANCE"), await login(w.t, "COMPANY_ADMIN"), await login(w.t, "SUPER_ADMIN")];
+/** Roles that read HR records (or hold every other permission) but must not see welfare cases: the founder's decision of 2026-11-10, so the company administrator is refused too. The platform administrator left this list on 2026-12-31 (platform-admin-full-access.test.ts). */
+const readers = async (w: W) => [await login(w.t, "AUDITOR"), await login(w.t, "FINANCE"), await login(w.t, "COMPANY_ADMIN")];
 
 describe("raising a welfare case", () => {
   it("an employee raises one for themselves with a kind; it is always confidential and open", async () => {

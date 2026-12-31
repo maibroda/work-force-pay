@@ -9,8 +9,8 @@ import { QUEUES, badgeText, newestFirst, queuesFor, type InboxEntry } from "@/li
 const keysFor = (role: Role) => queuesFor({ can: (p) => can(role, p), allowed: () => true }).filter((q) => q.decidePerm).map((q) => q.key);
 
 describe("which queues a role can be shown", () => {
-  it("gives the platform administrator no payroll approval queue (founder decision D1)", () => {
-    for (const key of ["PAYROLL_RUNS", "OVERTIME", "DEDUCTIONS", "OTHER_EARNINGS", "ARREARS", "HOLIDAY_ADJUSTMENTS", "CLIENT_INPUTS"]) expect(keysFor("SUPER_ADMIN")).not.toContain(key);
+  it("gives the platform administrator the payroll approval queues (founder decision of 2026-12-31)", () => {
+    for (const key of ["PAYROLL_RUNS", "OVERTIME", "DEDUCTIONS", "OTHER_EARNINGS", "ARREARS", "HOLIDAY_ADJUSTMENTS", "CLIENT_INPUTS"]) expect(keysFor("SUPER_ADMIN")).toContain(key);
   });
   it("gives the company administrator the queues of every department", () => {
     const areas = new Set(queuesFor({ can: (p) => can("COMPANY_ADMIN", p), allowed: () => true }).map((q) => q.area));

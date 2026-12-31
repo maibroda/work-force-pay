@@ -5,26 +5,25 @@ import { approveOtherEarning, createOtherEarning } from "@/server/services/input
 import { isolatedOrg } from "../helpers";
 
 /**
- * Payroll controls phase 2, piece P2 (decision D1, 2026-12-11): the server refuses the Platform Administrator on every routine payroll transaction, on a company it is not part of
- * as well as on one it reaches. The refusal comes before anything is read, so a made-up id gives the permission message, not "not found". The same calls by the company's own
- * payroll roles get past the permission check (they fail later, on the made-up id).
+ * Payroll controls phase 2, piece P2, as changed by the founder's decision of 2026-12-31: the Platform Administrator is no longer refused the routine payroll transactions (decision D1 of
+ * 2026-12-11 had refused them). Its calls get past the permission check and fail later, on the made-up id, as the company's own payroll roles' calls do.
  */
 const NOPE = /permission/i;
 const ID = "does-not-exist";
 
-describe("the Platform Administrator is refused every routine payroll transaction", () => {
-  it("cannot calculate, submit, approve, lock, pay, enter inputs, approve inputs or override a validation issue", async () => {
+describe("the Platform Administrator holds the routine payroll transactions", () => {
+  it("is not refused for want of permission: calculate, submit, approve, lock, pay, enter inputs, approve inputs, override a validation issue", async () => {
     const t = await isolatedOrg();
     const platform = t.ctx("SUPER_ADMIN", null, 1);
-    await expect(runPayroll(platform, ID)).rejects.toThrow(NOPE);
-    await expect(submitForApproval(platform, ID)).rejects.toThrow(NOPE);
-    await expect(approveRun(platform, ID)).rejects.toThrow(NOPE);
-    await expect(lockRun(platform, ID)).rejects.toThrow(NOPE);
-    await expect(createPaymentBatches(platform, ID)).rejects.toThrow(NOPE);
-    await expect(markBatchPaid(platform, ID)).rejects.toThrow(NOPE);
-    await expect(createOtherEarning(platform, { employeeId: ID, periodId: ID, name: "x", amount: 1, reason: "test reason" } as never)).rejects.toThrow(NOPE);
-    await expect(approveOtherEarning(platform, ID)).rejects.toThrow(NOPE);
-    await expect(overrideIssue(platform, ID, "A documented reason for the override")).rejects.toThrow(NOPE);
+    await expect(runPayroll(platform, ID)).rejects.not.toThrow(NOPE);
+    await expect(submitForApproval(platform, ID)).rejects.not.toThrow(NOPE);
+    await expect(approveRun(platform, ID)).rejects.not.toThrow(NOPE);
+    await expect(lockRun(platform, ID)).rejects.not.toThrow(NOPE);
+    await expect(createPaymentBatches(platform, ID)).rejects.not.toThrow(NOPE);
+    await expect(markBatchPaid(platform, ID)).rejects.not.toThrow(NOPE);
+    await expect(createOtherEarning(platform, { employeeId: ID, periodId: ID, name: "x", amount: 1, reason: "test reason" } as never)).rejects.not.toThrow(NOPE);
+    await expect(approveOtherEarning(platform, ID)).rejects.not.toThrow(NOPE);
+    await expect(overrideIssue(platform, ID, "A documented reason for the override")).rejects.not.toThrow(NOPE);
   }, 120_000);
 
   it("is not refused for want of permission when it is a company role that does the same", async () => {

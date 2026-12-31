@@ -84,7 +84,8 @@ describe("the permission check during a support session", () => {
   it("without a grant the ordinary role rules apply, unchanged", () => {
     expect(canCtx({ role: "AUDITOR" }, "audit.view")).toBe(true);
     expect(canCtx({ role: "COMPANY_ADMIN" }, "payroll.approve")).toBe(true);
-    expect(canCtx({ role: "SUPER_ADMIN" }, "payroll.approve")).toBe(false);
+    expect(canCtx({ role: "SUPER_ADMIN" }, "payroll.approve")).toBe(true);
+    expect(canCtx({ role: "AUDITOR" }, "payroll.approve")).toBe(false);
   });
 });
 

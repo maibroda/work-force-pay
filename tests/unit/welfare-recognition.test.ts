@@ -97,9 +97,9 @@ describe("milestone anniversaries coming up", () => {
 });
 
 describe("who holds the welfare right", () => {
-  // the founder's decision of 2026-11-10: welfare cases are read by the HR administrator only, not by the company or super administrators who otherwise hold every permission
-  it("is held by the HR administrator alone", () => {
+  // the founder's decision of 2026-11-10: welfare cases are not for the company administrator who otherwise holds every permission; on 2026-12-31 the platform administrator was added
+  it("is held by the HR administrator and the platform administrator alone", () => {
     const holders = (Object.keys(ROLE_PERMISSIONS) as Role[]).filter((r) => ROLE_PERMISSIONS[r].includes("welfare.manage"));
-    expect(holders).toEqual(["HR_ADMIN"]);
+    expect(holders.sort()).toEqual(["HR_ADMIN", "SUPER_ADMIN"]);
   });
 });

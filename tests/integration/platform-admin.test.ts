@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { Ctx } from "@/lib/auth/context";
-import { can, PLATFORM_ADMIN_NO_PAYROLL } from "@/lib/auth/permissions";
+import { can } from "@/lib/auth/permissions";
 import { twoFactorStateFor } from "@/lib/auth/two-factor-gate";
 import { createPlatformAdmin, setPlatformAdminActive } from "@/server/services/platform-admin";
 import { setProductionFlag } from "@/server/services/policy-activation";
@@ -167,7 +167,7 @@ describe("switching it on and off", () => {
 });
 
 describe("what it is for", () => {
-  it("lets the switched-on administrator mark the bureau's own company as production, which turns the payroll gate on (#423) — and nothing else about payroll", async () => {
+  it("lets the switched-on administrator mark the bureau's own company as production, which turns the payroll gate on (#423)", async () => {
     const b = await bureau();
     const r = await created(b);
     await setPlatformAdminActive({ bureauCode: b.code, email: r.email, active: true, operator: "Test Operator", reason: REASON });
@@ -176,7 +176,7 @@ describe("what it is for", () => {
     await setProductionFlag(ctx, true, REASON);
     expect((await db.organization.findUniqueOrThrow({ where: { id: b.id } })).isProduction).toBe(true);
     expect((await statutoryVerification(db, b.id, day(0))).gated).toBe(true);
-    // a platform administrator holds no payroll right
-    for (const p of PLATFORM_ADMIN_NO_PAYROLL) expect(can("SUPER_ADMIN", p)).toBe(false);
+    // since the founder's decision of 2026-12-31 it also holds the payroll rights
+    for (const p of ["payroll.run", "payroll.approve", "payroll.lock", "payment.manage"] as const) expect(can("SUPER_ADMIN", p), p).toBe(true);
   });
 });
