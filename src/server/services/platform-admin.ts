@@ -15,7 +15,7 @@ import { logAudit } from "./audit";
  * What it guarantees: it acts only inside a bureau, only one per bureau, only once the bureau's staff two-factor day is in force (so the person cannot use it before setting up two-factor); it is created
  * SWITCHED OFF with a random password nobody sees (the person sets their own through the existing "forgot password" link once it is switched on); every create, switch-on and switch-off is audited with
  * the operator's name and a written reason and with the NAMES of the fields only, never the email or name; switching off ends every session and voids a reset link that was not used.
- * It grants no payroll right: a SUPER_ADMIN holds none (PLATFORM_ADMIN_NO_PAYROLL).
+ * Note what it creates: since 2026-12-31 a SUPER_ADMIN may run, approve, lock and pay payroll and open welfare cases, here and in the bureau's client companies. Keep it switched off between uses.
  */
 
 /** A reason for the platform's widest role must be a real sentence, not "ok". */

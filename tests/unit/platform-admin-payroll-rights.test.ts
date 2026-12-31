@@ -3,14 +3,14 @@ import { can, type Permission } from "@/lib/auth/permissions";
 import type { Role } from "@/lib/auth/permissions";
 
 /**
- * Payroll controls phase 2, piece P2 (docs/plans/payroll-controls-phase2-plan.md; founder's decision D1, 2026-12-11): the Platform Administrator can no longer calculate, approve,
- * lock or pay out a company's payroll, nor enter or approve its payroll inputs, nor override a validation issue. Platform-level administration and technical support stay.
+ * The founder's decision of 2026-12-31: the Platform Administrator may calculate, approve, lock and pay out a payroll, enter and approve its inputs and override a validation issue.
+ * It replaces decision D1 of 2026-12-11, which had removed those rights. Platform-level administration and technical support stay.
  */
-const REMOVED: Permission[] = ["payroll.run", "payroll.inputs", "payroll.inputs.approve", "payroll.approve", "payroll.lock", "payroll.override", "payment.manage"];
+const PAYROLL_RIGHTS: Permission[] = ["payroll.run", "payroll.inputs", "payroll.inputs.approve", "payroll.approve", "payroll.lock", "payroll.override", "payment.manage"];
 
 describe("the Platform Administrator and routine payroll transactions", () => {
-  it.each(REMOVED)("does not hold %s", (perm) => {
-    expect(can("SUPER_ADMIN", perm)).toBe(false);
+  it.each(PAYROLL_RIGHTS)("holds %s", (perm) => {
+    expect(can("SUPER_ADMIN", perm)).toBe(true);
   });
 
   it("still holds the platform-level functions it is there for", () => {
@@ -24,6 +24,6 @@ describe("the Platform Administrator and routine payroll transactions", () => {
     expect(holders("payroll.approve")).toEqual(expect.arrayContaining(["COMPANY_ADMIN", "FINANCE"]));
     expect(holders("payroll.lock")).toEqual(expect.arrayContaining(["COMPANY_ADMIN"]));
     expect(holders("payment.manage")).toEqual(expect.arrayContaining(["COMPANY_ADMIN", "FINANCE"]));
-    for (const perm of REMOVED) expect(can("AUDITOR", perm), `auditor ${perm}`).toBe(false);
+    for (const perm of PAYROLL_RIGHTS) expect(can("AUDITOR", perm), `auditor ${perm}`).toBe(false);
   });
 });

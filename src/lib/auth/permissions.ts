@@ -55,7 +55,7 @@ export const PERMISSIONS = [
   "payroll.inputs", // overtime / arrears / deductions entry
   "payroll.inputs.approve",
   "payroll.approve",
-  "payroll.issue", // release an approved payroll's payslips and register to employees and the client (the Issue step); separate from approving. Payroll Administrator and Company Administrator; not Finance, not the platform administrator
+  "payroll.issue", // release an approved payroll's payslips and register to employees and the client (the Issue step); separate from approving. Payroll Administrator, Company Administrator and the platform administrator; not Finance
   "payroll.lock",
   "payroll.override", // finance override of critical validation issues
   "payroll.review", // checks a calculated payroll before it is submitted; never the preparer. Payroll Administrator and Finance only: NOT administrators
@@ -94,7 +94,7 @@ export const PERMISSIONS = [
   "appraisal.approve", // sign off a submitted appraisal (never its reviewer)
   "feedback.give", // write feedback about your own direct reports (HR: about anyone); read the feedback you gave and your team's
   "feedback.manage", // read everyone's feedback and void an entry made in error (with a reason)
-  "welfare.manage", // read and work welfare support cases and see the welfare counts: the HR administrator ONLY (withheld from the administrators below)
+  "welfare.manage", // read and work welfare support cases and see the welfare counts: the HR administrator and the platform administrator (withheld from the company administrator below)
   "recognition.nominate", // nominate an employee for an award: HR about anyone, a manager about their own direct reports
   "career.propose", // propose that an employee moves to another role (category): HR about anyone, a manager about their own direct reports; a record of a decision only
   "training.request", // ask for a course for an employee and evaluate a course they attended: HR about anyone, a manager about their own direct reports
@@ -188,14 +188,12 @@ const READ_ALL: Permission[] = [
   "bureau.view",
 ];
 
-/** Routine payroll transactions the Platform Administrator does not hold (decision D1, 2026-12-11): calculate, enter and approve inputs, approve, lock, override a validation issue, pay. */
-export const PLATFORM_ADMIN_NO_PAYROLL: Permission[] = ["payroll.run", "payroll.inputs", "payroll.inputs.approve", "payroll.approve", "payroll.issue", "payroll.lock", "payroll.override", "payment.manage", "payroll.reconcile"];
-
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
-  // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that ONLY the HR administrator reads them, so neither administrator role holds welfare.manage
-  // The platform administrator is not a payroll user (founder decision D1, 2026-12-11): it holds no routine payroll transaction right, so it can never be a hidden extra approver.
+  // welfare cases are the most sensitive records we hold: the founder decided (2026-11-10) that only the HR administrator reads them, so the company administrator does not hold welfare.manage
+  // The founder's decision of 2026-12-31: the platform administrator may run, approve, lock and pay payroll and open welfare cases (it replaces D1 of 2026-12-11 and, for this role, the
+  // welfare decision above). One person still cannot do two steps of one payroll, and the role always signs in with a second factor (src/lib/auth/two-factor-gate.ts).
   // Platform-level administration and read access stay; support access to a company's sensitive records is by an explicit, time-limited, audited grant (piece P3).
-  SUPER_ADMIN: ALL.filter((p) => !PLATFORM_ADMIN_NO_PAYROLL.includes(p) && p !== "minimumwage.setting.approve" && p !== "support.access.manage" && p !== "payroll.review" && p !== "payroll.controls.report" && p !== "payroll.exception.request" && p !== "reconciliation.waiver" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
+  SUPER_ADMIN: ALL.filter((p) => p !== "minimumwage.setting.approve" && p !== "support.access.manage" && p !== "payroll.review" && p !== "payroll.controls.report" && p !== "payroll.exception.request" && p !== "reconciliation.waiver" && p !== "subscription.request" && p !== "attendance.approve" && p !== "onboarding.manage" && p !== "onboarding.post" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   // a company's administrator holds everything EXCEPT changing its own subscription (otherwise any company could give itself every module) and the welfare right
   COMPANY_ADMIN: ALL.filter((p) => p !== "support.access.request" && p !== "payroll.review" && p !== "payroll.review.setting" && p !== "policy.grants.manage" && p !== "policy.founder.decide" && p !== "policy.production.set" && p !== "subscription.manage" && p !== "pricebook.manage" && p !== "welfare.manage" && p !== "succession.manage" && p !== "survey.manage" && p !== "survey.assist" && p !== "recruitment.assess" && p !== "enquiry.respond"),
   HR_ADMIN: [

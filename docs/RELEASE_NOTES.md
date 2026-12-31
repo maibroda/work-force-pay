@@ -2,6 +2,13 @@
 
 What changed, in the order it was merged, in plain words. Each entry names the pull request and the database migration (if any). **Nothing has been deployed yet**: no host has been chosen, so "released" here means merged into `main`. The most recent work is at the top.
 
+## Branch platform-admin-access (not yet merged, no migration): the platform administrator may run payroll and open welfare cases
+
+**What changed for you.** The platform administrator can now calculate, approve, lock and pay payroll and read welfare cases, in its own company and in its bureau's client companies. It now always signs in with two-factor, and cannot switch it off.
+
+- Founder decision of 2026-12-31. It replaces D1 of 2026-12-11 and, for this role only, the welfare decision of 2026-11-10.
+- One person still cannot prepare or submit a payroll and also approve it. The company administrator still has no welfare right. A support session stays read-only. The payroll review step is unchanged.
+
 ## Branch job-timer (not yet merged, no migration): a timer for the scheduled jobs
 
 **What changed for you.** On Netlify the app can now call its own scheduled jobs (payroll reminders, audit sealing and the rest). It does nothing until `JOB_TIMER` is set to `on`, and records retention needs a second switch. See docs/going-live.md.

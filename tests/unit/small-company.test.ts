@@ -47,8 +47,8 @@ describe("who counts towards a company being small", () => {
     for (const role of ["PAYROLL_ADMIN", "FINANCE", "COMPANY_ADMIN"] as Role[]) expect(countsTowardsSmallCompany({ role, external: false }), role).toBe(true);
   });
 
-  it("never counts the platform administrator: that role holds no payroll-control right (decision D1, 2026-12-11), and the explicit exclusion stays as a second guard", () => {
-    expect(holdsPayrollControl("SUPER_ADMIN")).toBe(false);
+  it("never counts the platform administrator, although that role holds payroll-control rights since 2026-12-31: a platform sign-in is not one of the company's people", () => {
+    expect(holdsPayrollControl("SUPER_ADMIN")).toBe(true);
     expect(countsTowardsSmallCompany({ role: "SUPER_ADMIN", external: false })).toBe(false);
   });
 
@@ -57,7 +57,7 @@ describe("who counts towards a company being small", () => {
   });
 
   it("says why somebody is left out", () => {
-    expect(notCountedReason({ role: "SUPER_ADMIN", external: false })).toBeNull(); // holds no payroll-control right, so is not in the owner's list at all
+    expect(notCountedReason({ role: "SUPER_ADMIN", external: false })).toMatch(/platform administrator/i);
     expect(notCountedReason({ role: "FINANCE", external: true })).toMatch(/external/i);
     expect(notCountedReason({ role: "FINANCE", external: false })).toBeNull();
   });

@@ -23,7 +23,7 @@ export const AUDIENCE_LABELS: Record<Audience, string> = {
 };
 
 const BY_ROLE: Record<Role, Audience[]> = {
-  SUPER_ADMIN: ["platform_admin"],
+  SUPER_ADMIN: ["platform_admin", "payroll_officer", "approver"],
   COMPANY_ADMIN: ["payroll_officer", "approver", "operations", "administration"],
   HR_ADMIN: ["approver", "administration"],
   HR_OFFICER: ["administration"],

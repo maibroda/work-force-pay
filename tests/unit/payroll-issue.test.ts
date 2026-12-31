@@ -10,8 +10,8 @@ const run = (status: string, by: string | null = null, when: Date | null = null)
 describe("who holds payroll.issue", () => {
   const holders = (perm: Permission) => (["COMPANY_ADMIN", "PAYROLL_ADMIN", "FINANCE", "HR_ADMIN", "AUDITOR", "OPERATIONS", "SUPER_ADMIN", "EMPLOYEE", "SUPERVISOR"] as Role[]).filter((r) => can(r, perm));
 
-  it("is the Payroll Administrator and the Company Administrator, and nobody else", () => {
-    expect(holders("payroll.issue").sort()).toEqual(["COMPANY_ADMIN", "PAYROLL_ADMIN"]);
+  it("is the Payroll Administrator, the Company Administrator and the platform administrator, and nobody else", () => {
+    expect(holders("payroll.issue").sort()).toEqual(["COMPANY_ADMIN", "PAYROLL_ADMIN", "SUPER_ADMIN"]);
   });
 
   it("is a different right from approving and from distributing: Finance approves but does not issue", () => {
@@ -21,8 +21,8 @@ describe("who holds payroll.issue", () => {
     expect(can("PAYROLL_ADMIN", "payroll.issue")).toBe(true);
   });
 
-  it("is not held by the platform administrator (it is not a payroll user)", () => {
-    expect(can("SUPER_ADMIN", "payroll.issue")).toBe(false);
+  it("is held by the platform administrator since the founder's decision of 2026-12-31", () => {
+    expect(can("SUPER_ADMIN", "payroll.issue")).toBe(true);
   });
 });
 

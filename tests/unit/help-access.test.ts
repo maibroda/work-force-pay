@@ -31,7 +31,7 @@ describe("who is which audience", () => {
     expect(audiencesFor("CLIENT_APPROVER")).toEqual(["client"]);
     expect(audiencesFor("CLIENT_HR")).toEqual(["client"]);
     expect(audiencesFor("AUDITOR")).toEqual(["auditor"]);
-    expect(audiencesFor("SUPER_ADMIN")).toEqual(["platform_admin"]);
+    expect(audiencesFor("SUPER_ADMIN")).toEqual(["platform_admin", "payroll_officer", "approver"]);
     expect(isClientRole("CLIENT_APPROVER") && isClientRole("CLIENT_HR")).toBe(true);
     expect(isClientRole("PAYROLL_ADMIN")).toBe(false);
   });

@@ -21,7 +21,7 @@ It **never holds or moves money**. A bank file is a list for your bank; the paym
 2. If you have forgotten your password, use **Forgot password?** under the password box.
 3. Some roles must also use **two-factor sign-in**. If yours is one of them, a reminder at the top of the page tells you the date it becomes compulsory. After that date the app lets you open only [My security](/settings/security) until you have set it up, so set it up as soon as you see the reminder.
 
-> **Note.** A client's own approver and HR contact always sign in with two-factor.
+> **Note.** A client's own approver and HR contact, and the Platform Administrator, always sign in with two-factor.
 
 ## Finding your way
 

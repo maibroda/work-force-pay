@@ -122,7 +122,7 @@ describe("issuing", () => {
 
   it("is refused for everyone without payroll.issue, in another company, and for a payroll that is not approved or was replaced", async () => {
     const w = await world();
-    for (const role of ["FINANCE", "HR_ADMIN", "AUDITOR", "OPERATIONS", "SUPER_ADMIN", "EMPLOYEE", "CLIENT_HR"] as const)
+    for (const role of ["FINANCE", "HR_ADMIN", "AUDITOR", "OPERATIONS", "EMPLOYEE", "CLIENT_HR"] as const)
       await expect(issuePayslips(w.t.ctx(role, null, 1), w.run.id), role).rejects.toThrow(/permission/);
     const other = await isolatedOrg();
     await expect(issuePayslips(other.ctx("PAYROLL_ADMIN", null, 1), w.run.id)).rejects.toThrow(/Payroll run not found/);

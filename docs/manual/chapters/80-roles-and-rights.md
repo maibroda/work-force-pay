@@ -11,7 +11,7 @@ This table is made from the application's own permissions each time the manual i
 
 {{payroll-roles}}
 
-The Platform Administrator is the sign-in of whoever runs the platform, not one of your company's people. It has no right to prepare, check, approve, lock or pay a payroll.
+The Platform Administrator is the sign-in of whoever runs the platform, not one of your company's people. It may prepare, approve, lock and pay a payroll and open welfare cases, in its own company and, for a bureau, in the bureau's client companies, so it always signs in with two-factor. It does not have the review step, and it cannot approve a payroll it prepared itself.
 
 ## A role is not the whole answer
 

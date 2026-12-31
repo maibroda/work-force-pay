@@ -134,9 +134,9 @@ describe("stage 1: reconciled before payment", () => {
     expect((await w.row()).prePaymentReconciledByUserId).toBe(w.reviewer.userId);
   }, 120_000);
 
-  it("needs the reconcile right: not the payroll officer, not the HR administrator, not platform staff", async () => {
+  it("needs the reconcile right: not the payroll officer, not the HR administrator, not the auditor", async () => {
     const w = await world();
-    for (const role of ["PAYROLL_ADMIN", "HR_ADMIN", "SUPER_ADMIN", "AUDITOR"] as const) await expect(certifyPrePayment(w.t.ctx(role, null, 7), w.run.id)).rejects.toThrow(/permission/i);
+    for (const role of ["PAYROLL_ADMIN", "HR_ADMIN", "AUDITOR"] as const) await expect(certifyPrePayment(w.t.ctx(role, null, 7), w.run.id)).rejects.toThrow(/permission/i);
     expect((await w.row()).prePaymentReconciledAt).toBeNull();
   }, 120_000);
 
